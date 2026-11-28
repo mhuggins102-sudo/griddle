@@ -9,6 +9,7 @@
 // the words on the board and offers Undo; a practice board is not counted. The daily grid ignores it.
 
 import { randomSeed } from './rng.js';
+import { gameSlot } from './game.js';
 import { dailyKey, dailySpec, shiftDay, isDailyKey, dayPossessive } from './daily.js';
 import { CHALLENGE_BY_ID, challengeState, trophyFor, betterTrophy, TROPHIES, TROPHY_NAMES } from './challenges.js';
 import { openSheet, closeSheet } from './sheet.js';
@@ -148,7 +149,7 @@ export function initWordMode(ctx) {
 
   function persist() {
     if (w.over) return; // a finished board has already been recorded and cleared from the store
-    ctx.store.wordGame = w.game;
+    ctx.store[gameSlot(w.game.mode)] = w.game; // each kind of game keeps its own slot
     ctx.saveStore(ctx.store);
   }
 
@@ -287,8 +288,9 @@ export function initWordMode(ctx) {
 
   async function startGame(resume, opts) {
     if (!(await ensureDict())) return;
-    if (resume && ctx.store.wordGame) {
-      w.game = ctx.store.wordGame;
+    const slot = gameSlot(opts.mode || 'free'); // start(true, { mode }) resumes that kind of game; without a mode, a Single or Multi Round
+    if (resume && ctx.store[slot]) {
+      w.game = ctx.store[slot];
       if (w.game.mode === undefined) w.game.mode = 'free';
       if (w.game.botScore === undefined) w.game.botScore = null;
       if (w.game.goal === undefined) w.game.goal = null;
@@ -2698,7 +2700,7 @@ export function initWordMode(ctx) {
       store.word.history.unshift(entry);
       store.word.history = store.word.history.slice(0, 200);
     }
-    store.wordGame = null;
+    store[gameSlot(g.mode)] = null;
     ctx.saveStore(store);
     // the leaderboard hears about every finished board; replays, retries and practice never count, a perk run
     // goes to the perk boards, a daily grid to its day's board as well, and the name question waits for a
