@@ -311,7 +311,7 @@ export function initWordMode(ctx) {
         w.game.pendingCard = null;
         refund(paid, id);
       }
-      if (practiceOption() && !NO_PRACTICE.has(w.game.mode)) w.game.practice = true; // once played in practice mode, the board stays practice
+      if (practiceOption() && !NO_PRACTICE.has(w.game.mode) && !w.game.practiceFixed) w.game.practice = true; // once played in practice mode, the board stays practice (a replay keeps the original's setting)
     } else {
       const daily = opts.mode === 'daily' ? dailySpec(isDailyKey(opts.day) ? opts.day : dailyKey()) : null; // a day's grid (today's unless told otherwise): the day decides its size, letters and draws
       const ch = opts.mode === 'challenge' ? CHALLENGE_BY_ID[opts.challenge] || null : null; // a challenge: a fresh board dealt under its rule, its effects; the draws are random
@@ -357,7 +357,8 @@ export function initWordMode(ctx) {
         botWords: prepared ? prepared.botWords : null,
         history: [], // states to undo back to; emptied by a draw, since a draw cannot be undone
         replay: !!opts.replay,
-        practice: !daily && !ch && practiceOption(), // practice mode: Undo offered (and the words, if switched on); nothing saved to stats or the leaderboard
+        practice: opts.practice !== undefined ? !!opts.practice && practiceOption() : !daily && !ch && practiceOption(), // practice mode: Undo offered (and the words, if switched on); nothing saved to stats or the leaderboard; a replay keeps the original's setting
+        practiceFixed: opts.practice !== undefined, // a replay's practice setting stays as the original's, even when the setting changes
         daily: daily ? daily.key : null, // the day a daily grid belongs to
         challenge: ch ? ch.id : null, // the challenge this board plays
         retry: null, // a single-round replay of the board that ended a run: its goal stays on show
@@ -2620,7 +2621,7 @@ export function initWordMode(ctx) {
     w.over = true;
     const perkGame = !!(g.perks && !g.perks.retry); // a run with perk cards: its own best level and its own leaderboard boards
     const handSnap = perkGame ? { gold: g.perks.levelStart.gold, deck: (g.perks.levelStart.deck || g.perks.deck).slice() } : g.retry && g.retry.perks ? g.retry.perks : null;
-    w.lastBoard = { seed: g.seed, drawSeed: g.drawSeed, size: g.size, challenge: g.challenge || null, retry: g.mode === 'levels' ? { level: g.level, goal: g.goal, botScore: g.botScore, perks: handSnap } : g.retry ? { ...g.retry, botScore: g.botScore } : null };
+    w.lastBoard = { seed: g.seed, drawSeed: g.drawSeed, size: g.size, challenge: g.challenge || null, practice: !!g.practice, retry: g.mode === 'levels' ? { level: g.level, goal: g.goal, botScore: g.botScore, perks: handSnap } : g.retry ? { ...g.retry, botScore: g.botScore } : null };
     w.pending = null;
     w.first = null;
     closeMenu();
@@ -3176,7 +3177,7 @@ export function initWordMode(ctx) {
       if (w.over) w.game = null;
       return ctx.showChallenges();
     }
-    if (b) start(false, { mode: 'free', seed: b.seed, drawSeed: b.drawSeed, size: b.size, replay: true, retry: b.retry });
+    if (b) start(false, { mode: 'free', seed: b.seed, drawSeed: b.drawSeed, size: b.size, replay: true, retry: b.retry, practice: b.practice }); // under the conditions of the original: a daily's replay gets no undo or word list
   });
   $('#w-home').addEventListener('click', () => {
     cancelGesture();
