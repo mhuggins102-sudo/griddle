@@ -47,7 +47,9 @@ async function boot() {
   $('#opt-practice').checked = !!ui.store.settings.practice;
   $('#opt-show-words').checked = !!ui.store.settings.showWords;
   syncPracticeSub();
-  $('#opt-perks').checked = !!ui.store.settings.perks;
+  $(ui.store.settings.perks ? '#opt-perks-advanced' : '#opt-perks-base').checked = true;
+  $(ui.store.settings.freeMode === 'levels' ? '#opt-mode-levels' : '#opt-mode-free').checked = true;
+  syncPerksSeg();
   $('#opt-sound').checked = ui.store.settings.sound !== false;
   setSoundEnabled(ui.store.settings.sound !== false);
   if (THEME_ALIASES[ui.store.settings.theme]) ui.store.settings.theme = THEME_ALIASES[ui.store.settings.theme]; // a look renamed or replaced since the save
@@ -85,11 +87,20 @@ async function boot() {
     ui.store.settings.showWords = e.target.checked; // practice mode's word list; nothing else changes
     saveStore(ui.store);
   });
-  $('#opt-perks').addEventListener('change', (e) => {
-    ui.store.settings.perks = e.target.checked; // new runs only: a run in progress keeps its mode
-    saveStore(ui.store);
-    showHome();
-  });
+  // Free Play: the mode, and Base or Advanced (perk cards) for Multi Round; new runs only, a run in progress keeps its mode
+  for (const r of document.querySelectorAll('input[name="opt-mode"]')) {
+    r.addEventListener('change', () => {
+      ui.store.settings.freeMode = document.querySelector('input[name="opt-mode"]:checked').value;
+      saveStore(ui.store);
+      syncPerksSeg();
+    });
+  }
+  for (const r of document.querySelectorAll('input[name="opt-perks"]')) {
+    r.addEventListener('change', () => {
+      ui.store.settings.perks = document.querySelector('input[name="opt-perks"]:checked').value === 'advanced';
+      saveStore(ui.store);
+    });
+  }
   // the rules list every perk card from the catalogue, so the two never drift apart
   const perkList = () => { $('#help-perk-cards').innerHTML = CARDS.map((c) => `<li><b>${escapeHtml(c.name)}</b> <span class="perk-cost">◆ ${cardCost(c, boardSize())}</span> · <small>${escapeHtml(FAMILIES[c.family])}</small><br>${escapeHtml(cardText(c, boardSize()))}</li>`).join(''); };
   perkList();
@@ -127,6 +138,23 @@ function showScreen(id) {
   window.scrollTo(0, 0);
 }
 
+/** Perk cards belong to Multi Round: the Base / Advanced switch is dimmed while Single Round is chosen. */
+function syncPerksSeg() {
+  const single = document.querySelector('input[name="opt-mode"]:checked').value === 'free';
+  $('#opt-perks-seg').classList.toggle('disabled', single);
+  for (const r of document.querySelectorAll('input[name="opt-perks"]')) r.disabled = single;
+}
+
+/** The Free Play sheet: the switches as last set, and a note when a Single or Multi Round is in progress. */
+function openFreePlay() {
+  const g = ui.store.wordGame;
+  const live = g && g.state && (g.mode === 'levels' || g.mode === 'free');
+  $('#freeplay-live').hidden = !live;
+  if (live) $('#freeplay-live').textContent = `${MODE_NAMES[g.mode]} in progress · ${describeSaved(g)}`;
+  syncPerksSeg();
+  openSheet($('#freeplay'));
+}
+
 /** The word-list switch belongs to practice mode: shown only while practice mode is on. */
 function syncPracticeSub() {
   const on = !!ui.store.settings.practice;
@@ -144,8 +172,6 @@ function showHome() {
   // the mode with a game in progress takes the primary slot and says so under its name; pressing it offers
   // to continue or start over (no button is primary when nothing is in progress)
   const live = g && g.state ? g.mode : null;
-  $('#btn-word').classList.toggle('btn-primary', live === 'levels');
-  $('#btn-free').classList.toggle('btn-primary', live === 'free');
   $('#btn-daily').classList.toggle('btn-primary', live === 'daily');
   $('#btn-challenges').classList.toggle('btn-primary', live === 'challenge');
   // Free Play gathers the size switch, Multi Round and Single Round in a sheet; the home button carries a game in progress
@@ -153,8 +179,6 @@ function showHome() {
   $('#freeplay-sub').textContent = live === 'levels' || live === 'free' ? `${MODE_NAMES[live]} · ${describeSaved(g)} · Continue` : 'Multi Round or Single Round · 5×5 or 6×6';
   const tc = trophyCount(s.word);
   $('#challenges-sub').textContent = live === 'challenge' ? `${describeSaved(g)} · Continue` : tc.total ? `${tc.total} of ${tc.of} trophies won` : `${tc.of} challenges · trophies to win`;
-  $('#word-sub').textContent = live === 'levels' ? `${describeSaved(g)} · Continue` : s.settings.perks ? 'Levels with a goal to beat · perk cards' : 'Levels with a goal to beat';
-  $('#free-sub').textContent = live === 'free' ? `${describeSaved(g)} · Continue` : 'One board, no goal';
   // the daily grid: today's until it is played (or given up), then yesterday's if that one was missed, then
   // it waits for tomorrow; a daily in progress (today's or yesterday's) carries on from the button
   const today = dailyKey();
@@ -877,7 +901,9 @@ function resetData() {
   $('#opt-practice').checked = false;
   $('#opt-show-words').checked = false;
   syncPracticeSub();
-  $('#opt-perks').checked = false;
+  $('#opt-perks-base').checked = true;
+  $('#opt-mode-free').checked = true;
+  syncPerksSeg();
   $('#opt-sound').checked = true;
   $('#opt-size-5').checked = true;
   $('#opt-theme').value = 'system';
@@ -920,19 +946,14 @@ function wireEvents() {
     startNewGame();
   });
   $('#btn-continue').addEventListener('click', continueGame);
-  $('#btn-freeplay').addEventListener('click', () => openSheet($('#freeplay')));
+  $('#btn-freeplay').addEventListener('click', openFreePlay);
   $('#btn-freeplay-close').addEventListener('click', () => closeSheet($('#freeplay')));
-  $('#btn-freeplay-cancel').addEventListener('click', () => closeSheet($('#freeplay')));
+  $('#btn-freeplay-go').addEventListener('click', () => {
+    closeSheet($('#freeplay'));
+    chooseMode(document.querySelector('input[name="opt-mode"]:checked').value);
+  });
   $('#freeplay').addEventListener('click', (e) => {
     if (e.target === $('#freeplay')) closeSheet($('#freeplay'));
-  });
-  $('#btn-word').addEventListener('click', () => {
-    closeSheet($('#freeplay'));
-    chooseMode('levels');
-  });
-  $('#btn-free').addEventListener('click', () => {
-    closeSheet($('#freeplay'));
-    chooseMode('free');
   });
   $('#btn-daily').addEventListener('click', () => chooseMode('daily'));
   $('#btn-resume-continue').addEventListener('click', () => {
