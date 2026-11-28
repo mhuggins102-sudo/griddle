@@ -1,5 +1,9 @@
 # Handoff notes (session of 15 Nov 2026, updated 18 Nov)
 
+28 Nov: the Free Play sheet is three switches (size; Single Round / Multi Round, Single first and the default, kept as
+`settings.freeMode`; Base / Advanced for perk cards, `settings.perks`, dimmed under Single Round) and a Play button;
+the perk-cards toggle left the settings menu.
+
 19 Nov: the home screen's size switch, Multi Round and Single Round now live in a Free Play sheet (`#freeplay`, opened by
 `#btn-freeplay`; the radios keep their ids, so `boardSize()` is unchanged); Daily Grid, Free Play and Challenges sit in one
 button group. Challenges (home button, page of 38 twists on a fresh 5x5 board each time, three trophies each; engine rules in

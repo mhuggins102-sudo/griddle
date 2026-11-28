@@ -310,7 +310,6 @@
             </label>
             <label class="toggle"><span>Practice mode <small>Unlimited undos; no stats/leaderboard</small></span><input type="checkbox" class="switch" role="switch" id="opt-practice"></label>
             <label class="toggle toggle-sub" id="opt-show-words-row" hidden><span>Show available words</span><input type="checkbox" class="switch" role="switch" id="opt-show-words" disabled></label>
-            <label class="toggle"><span>Perk cards (variant) <small>Earn gold for spare turns and buy one-time action cards in the shop</small></span><input type="checkbox" class="switch" role="switch" id="opt-perks"></label>
             <label class="toggle" id="opt-numerals-row" hidden><span>Number game: numerals instead of dice pips</span><input type="checkbox" class="switch" role="switch" id="opt-numerals"></label>
           </div>
         </div>
@@ -432,10 +431,17 @@
             <label><input type="radio" name="opt-size" id="opt-size-5" value="5" checked><span>5×5<small>20 turns</small></span></label>
             <label><input type="radio" name="opt-size" id="opt-size-6" value="6"><span>6×6<small>25 turns</small></span></label>
           </div>
-          <button id="btn-word" class="btn btn-big"><span class="btn-main">Multi Round</span><span class="btn-sub" id="word-sub">Levels with a goal to beat</span></button>
-          <button id="btn-free" class="btn btn-big"><span class="btn-main">Single Round</span><span class="btn-sub" id="free-sub">One board, no goal</span></button>
+          <div class="seg" role="radiogroup" aria-label="Mode">
+            <label><input type="radio" name="opt-mode" id="opt-mode-free" value="free" checked><span>Single Round<small>one board, no goal</small></span></label>
+            <label><input type="radio" name="opt-mode" id="opt-mode-levels" value="levels"><span>Multi Round<small>levels with a goal</small></span></label>
+          </div>
+          <div class="seg" id="opt-perks-seg" role="radiogroup" aria-label="Perk cards (Multi Round)">
+            <label><input type="radio" name="opt-perks" id="opt-perks-base" value="base" checked><span>Base<small>no perk cards</small></span></label>
+            <label><input type="radio" name="opt-perks" id="opt-perks-advanced" value="advanced"><span>Advanced<small>gold and perk cards</small></span></label>
+          </div>
+          <p class="hint freeplay-live" id="freeplay-live" hidden></p>
         </div>
-        <div class="sheet-foot"><button id="btn-freeplay-cancel" class="btn btn-wide">Cancel</button></div>
+        <div class="sheet-foot"><button id="btn-freeplay-go" class="btn btn-primary btn-wide">Play</button></div>
       </div>
     </div>
 
@@ -532,7 +538,7 @@
           <details class="chapter">
             <summary><span class="chapter-num">9</span><span class="chapter-title">Perk cards</span></summary>
             <div class="chapter-body">
-              <p>Switch <strong>Perk cards</strong> on in the settings and your next run of levels earns <strong>gold</strong>: every turn you have to spare when a level's goal is reached is one gold coin. The gold button in the header opens the <strong>shop</strong> at any time: every card not yet bought this run is on sale, in one list by price or (on a phone) under type headings, and a card you buy is played at once (if you cancel a card that needs a target, its gold comes back).</p>
+              <p>Choose <strong>Advanced</strong> under Free Play (it applies to Multi Round) and your next run of levels earns <strong>gold</strong>: every turn you have to spare when a level's goal is reached is one gold coin. The gold button in the header opens the <strong>shop</strong> at any time: every card not yet bought this run is on sale, in one list by price or (on a phone) under type headings, and a card you buy is played at once (if you cancel a card that needs a target, its gold comes back).</p>
               <p>Every card can be bought <strong>once per run</strong> and is <strong>one use</strong>; play as many as you like in a level. Cards the board cannot take right now are dimmed, most with the reason. A card that asks a question (how far to rotate or slide, which letter, how many moves back) shows each answer on the board first: step through the choices, then press Lock in. The goal is fixed by the level, and the board is chosen to fit it as always. Points from cards are added up in one perks tile on the result card; tap it to see each card's share. A few cards cost less on 6×6, where they are worth less. Runs with perk cards keep their own best level in Stats and post to their own leaderboard boards, apart from the plain runs.</p>
               <ul id="help-perk-cards" class="perk-list"></ul>
             </div>
