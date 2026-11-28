@@ -143,11 +143,14 @@ function showScreen(id) {
   window.scrollTo(0, 0);
 }
 
-/** Perk cards belong to Multi Round: the Base / Advanced switch is dimmed while Single Round is chosen. */
+/** Perk cards belong to Multi Round, outside practice mode: the Base / Advanced switch is dimmed while Single Round is chosen or practice mode is on. */
 function syncPerksSeg() {
   const single = document.querySelector('input[name="opt-mode"]:checked').value === 'free';
-  $('#opt-perks-seg').classList.toggle('disabled', single);
-  for (const r of document.querySelectorAll('input[name="opt-perks"]')) r.disabled = single;
+  const practice = !!ui.store.settings.practice;
+  const off = single || practice;
+  $('#opt-perks-seg').classList.toggle('disabled', off);
+  for (const r of document.querySelectorAll('input[name="opt-perks"]')) r.disabled = off;
+  $('#freeplay-perknote').hidden = !(practice && !single);
 }
 
 /** The Free Play sheet: the switches as last set, and a note when a Single or Multi Round is in progress. */
