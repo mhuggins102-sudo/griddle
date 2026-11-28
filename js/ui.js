@@ -8,7 +8,7 @@ import { ANIM_MS, wait, neighbours, buildBoardSkeleton, tileIn, animateAction, c
 import { initWordMode } from './wordui.js';
 import { initTutorial } from './tutorial.js';
 import { initLeaderboard, bestReachedBySize, seedReached } from './leaderboard.js';
-import { dailyKey, shiftDay, dailyRecords, dailyTarget } from './daily.js';
+import { dailyKey, shiftDay, dailyRecords, dailyTarget, dayPossessive, archiveMonths, calendarWeeks, dayState } from './daily.js';
 import { CHALLENGES, CHALLENGE_BY_ID, challengeRecords, trophyCount, TROPHIES, TROPHY_NAMES } from './challenges.js';
 import { openSheet, closeSheet } from './sheet.js';
 import { setSoundEnabled, setSoundStyle, audioState } from './sound.js';
@@ -185,11 +185,11 @@ function showHome() {
   const yday = shiftDay(today, -1);
   const recs = dailyRecords(s.word);
   const target = dailyTarget(s.word, today);
-  const inPlay = live === 'daily' && (g.daily === today || g.daily === yday);
-  $('#btn-daily').disabled = !target && !inPlay;
+  const inPlay = live === 'daily'; // a daily in progress, whatever its day, carries on from the button
+  $('#btn-daily').disabled = false; // with today's and yesterday's done the button opens the archive
   let dailySub;
-  if (inPlay) dailySub = `${g.daily === yday ? "Yesterday's grid · " : ''}${describeSaved(g)} • Continue`;
-  else if (recs[today]) dailySub = `${recs[today].abandoned ? 'Given up today' : `Today's Score: ${recs[today].score} points`} • ${target ? "Play yesterday's grid" : 'Back tomorrow'}`;
+  if (inPlay) dailySub = `${g.daily === today ? '' : `${dayPossessive(g.daily)} grid · `}${describeSaved(g)} • Continue`;
+  else if (recs[today]) dailySub = `${recs[today].abandoned ? 'Given up today' : `Today's Score: ${recs[today].score} points`} • ${target ? "Play yesterday's grid" : 'Archive'}`;
   else dailySub = 'Same for everyone • One try';
   $('#daily-sub').textContent = dailySub;
   showScreen('screen-home'); // the figures live on the Stats screen
@@ -197,6 +197,67 @@ function showHome() {
 }
 
 const MODE_NAMES = { levels: 'Multi Round', free: 'Single Round', daily: 'Daily Grid', challenge: 'Challenge' };
+
+// ---- the Daily Grid archive: a calendar of every day since the first grid --------------------------------
+let archiveMonth = null; // 'YYYY-MM' on show
+
+/** The Daily Grid button: the day on offer, the grid in progress, or (both today's and yesterday's done) the archive. */
+function pressDaily() {
+  const g = ui.store.wordGame;
+  if (g && g.state && g.mode === 'daily') return chooseMode('daily', g.daily);
+  if (dailyTarget(ui.store.word)) return chooseMode('daily');
+  openDailyArchive();
+}
+
+function openDailyArchive() {
+  const months = archiveMonths();
+  archiveMonth = months[months.length - 1];
+  renderDailyArchive();
+  openSheet($('#daily-archive'));
+}
+
+function renderDailyArchive() {
+  const today = dailyKey();
+  const months = archiveMonths(today);
+  const i = months.indexOf(archiveMonth);
+  const [y, m] = archiveMonth.split('-').map(Number);
+  $('#archive-month').textContent = new Date(y, m - 1, 1, 12).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  $('#archive-prev').disabled = i <= 0;
+  $('#archive-next').disabled = i < 0 || i >= months.length - 1;
+  const recs = dailyRecords(ui.store.word);
+  const g = ui.store.wordGame;
+  const live = g && g.state && g.mode === 'daily' ? g.daily : null;
+  const grid = $('#archive-grid');
+  grid.innerHTML = calendarWeeks(y, m).flat().map((key) => {
+    if (!key) return '<span class="cal-day off"></span>';
+    const state = dayState(recs, key, today, live);
+    const day = Number(key.slice(-2));
+    const r = recs[key];
+    const sub = state === 'played' ? String(r.score) : state === 'given-up' ? '✕' : state === 'open' ? 'play' : state === 'live' ? 'go on' : '';
+    const tappable = state === 'open' || state === 'live' || state === 'played';
+    const label = `${dayPossessive(key, today)} grid: ${state === 'played' ? `${r.score} points` : state === 'given-up' ? 'given up' : state === 'open' ? 'open to play' : state === 'live' ? 'in progress' : state === 'future' ? 'not yet' : 'before the first grid'}`;
+    const cls = `cal-day ${state}${key === today ? ' today' : ''}`;
+    return tappable
+      ? `<button type="button" class="${cls}" data-day="${key}" data-state="${state}" aria-label="${label}"><b>${day}</b><small>${sub}</small></button>`
+      : `<span class="${cls}" aria-label="${label}"><b>${day}</b><small>${sub}</small></span>`;
+  }).join('');
+  for (const b of grid.querySelectorAll('button.cal-day')) {
+    b.addEventListener('click', () => {
+      const day = b.dataset.day;
+      if (b.dataset.state === 'played') return ui.leaderboard.openDaily(day); // that day's top ten, over the calendar
+      closeSheet($('#daily-archive'));
+      chooseMode('daily', day);
+    });
+  }
+}
+
+function stepArchive(dir) {
+  const months = archiveMonths();
+  const i = months.indexOf(archiveMonth) + dir;
+  if (i < 0 || i >= months.length) return;
+  archiveMonth = months[i];
+  renderDailyArchive();
+}
 
 /** The Challenges page: every challenge with its twist, its targets, the device's best and the trophies won; the one in progress is marked. */
 function renderChallenges() {
@@ -245,7 +306,7 @@ function startMode(mode, id = null) {
   ui.store.wordGame = null;
   if (mode === 'levels') ui.word.start(false, { mode: 'levels', level: 1, size: boardSize() });
   else if (mode === 'challenge') ui.word.start(false, { mode: 'challenge', challenge: id });
-  else if (mode === 'daily') ui.word.start(false, { mode: 'daily', day: dailyTarget(ui.store.word) || dailyKey() });
+  else if (mode === 'daily') ui.word.start(false, { mode: 'daily', day: id || dailyTarget(ui.store.word) || dailyKey() });
   else ui.word.start(false, { mode: 'free', size: boardSize() });
 }
 
@@ -271,20 +332,20 @@ let resumeChoice = null; // the mode (and challenge) the player pressed while a 
 function chooseMode(mode, id = null) {
   const g = ui.store.wordGame;
   if (!g || !g.state) return startMode(mode, id);
-  if (mode === 'daily' && g.mode === 'daily' && (g.daily === dailyKey() || g.daily === shiftDay(dailyKey(), -1))) return ui.word.start(true); // a daily in progress is only ever continued
+  const wantDay = mode === 'daily' ? id || dailyTarget(ui.store.word) || dailyKey() : null;
+  if (mode === 'daily' && g.mode === 'daily' && g.daily === wantDay) return ui.word.start(true); // the daily in progress is only ever continued
   if (mode === 'challenge' && g.mode === 'challenge' && g.challenge === id) return ui.word.start(true); // the challenge in progress carries on
   const saved = g.mode === 'challenge' ? `${savedChallengeName(g)} challenge` : MODE_NAMES[g.mode] || 'Game';
   const dailySaved = g.mode === 'daily' && g.daily;
   resumeChoice = { mode, id };
   $('#resume-title').textContent = `${saved} in progress`;
   // the day named as the home screen and the leaderboard name it; giving a daily up spends that day's one try, whatever the day
-  const dayName = !dailySaved ? '' : g.daily === dailyKey() ? "Today's" : g.daily === shiftDay(dailyKey(), -1) ? "Yesterday's" : `${g.daily}'s`;
+  const dayName = !dailySaved ? '' : dayPossessive(g.daily);
   const tryOf = dayName === "Today's" ? "today's" : dayName === "Yesterday's" ? "yesterday's" : "that day's";
   $('#resume-detail').textContent = (dailySaved ? `${dayName} grid · ` : '') + describeSaved(g) + (dailySaved ? `. Giving it up counts as ${tryOf} try.` : '');
   $('#btn-resume-continue').textContent = `Continue ${saved}`;
-  const target = dailyTarget(ui.store.word);
-  const chosen = mode === 'challenge' ? `the ${CHALLENGE_BY_ID[id] ? CHALLENGE_BY_ID[id].name : ''} challenge` : MODE_NAMES[mode];
-  $('#btn-resume-new').textContent = mode === g.mode && mode !== 'challenge' ? (mode === 'levels' ? 'Start a new run' : mode === 'daily' ? `Start ${target === dailyKey() ? "today's" : "yesterday's"} grid` : 'Start a new board') : `Start ${chosen} instead`;
+  const chosen = mode === 'challenge' ? `the ${CHALLENGE_BY_ID[id] ? CHALLENGE_BY_ID[id].name : ''} challenge` : mode === 'daily' ? `${dayPossessive(wantDay)} grid` : MODE_NAMES[mode];
+  $('#btn-resume-new').textContent = mode === g.mode && mode !== 'challenge' ? (mode === 'levels' ? 'Start a new run' : mode === 'daily' ? `Start ${dayPossessive(wantDay).toLowerCase()} grid` : 'Start a new board') : `Start ${chosen} instead`;
   openSheet($('#resume'));
 }
 
@@ -955,7 +1016,14 @@ function wireEvents() {
   $('#freeplay').addEventListener('click', (e) => {
     if (e.target === $('#freeplay')) closeSheet($('#freeplay'));
   });
-  $('#btn-daily').addEventListener('click', () => chooseMode('daily'));
+  $('#btn-daily').addEventListener('click', pressDaily);
+  $('#btn-archive-close').addEventListener('click', () => closeSheet($('#daily-archive')));
+  $('#btn-archive-done').addEventListener('click', () => closeSheet($('#daily-archive')));
+  $('#daily-archive').addEventListener('click', (e) => {
+    if (e.target === $('#daily-archive')) closeSheet($('#daily-archive'));
+  });
+  $('#archive-prev').addEventListener('click', () => stepArchive(-1));
+  $('#archive-next').addEventListener('click', () => stepArchive(1));
   $('#btn-resume-continue').addEventListener('click', () => {
     closeResume();
     ui.word.start(true);

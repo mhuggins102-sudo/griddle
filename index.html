@@ -422,6 +422,20 @@
       </div>
     </div>
 
+    <!-- Daily Grid archive: a calendar of the days, each played (its score) or open to play -->
+    <div id="daily-archive" class="sheet" hidden>
+      <div class="sheet-body">
+        <div class="sheet-head"><h2>Daily Grid</h2><button id="btn-archive-close" class="btn btn-icon" aria-label="Close">✕</button></div>
+        <div class="sheet-scroll archive-scroll">
+          <p class="hint">Every day's grid is the same for everyone and is played once. Tap an open day to play it; a day played shows its score.</p>
+          <div class="cal-nav"><button id="archive-prev" class="btn btn-icon" aria-label="Earlier month">◀</button><b id="archive-month"></b><button id="archive-next" class="btn btn-icon" aria-label="Later month">▶</button></div>
+          <div class="cal-head" aria-hidden="true"><span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span></div>
+          <div id="archive-grid" class="cal" role="grid" aria-label="Days"></div>
+        </div>
+        <div class="sheet-foot"><button id="btn-archive-done" class="btn btn-primary btn-wide">Close</button></div>
+      </div>
+    </div>
+
     <!-- Free Play sheet: the board size, then Multi Round or Single Round -->
     <div id="freeplay" class="sheet" hidden>
       <div class="sheet-body">
@@ -456,7 +470,7 @@
             <div class="chapter-body">
               <p>You get a grid of letter tiles and a fixed number of turns: a <strong>5×5</strong> board with <strong>20 turns</strong>, or a <strong>6×6</strong> board with <strong>25 turns</strong> (pick under Free Play on the home screen). Every move costs one turn (Wild costs two).</p>
               <p>Rearrange the grid into words, <strong>lock</strong> the words in to bank their points, and lock as many tiles as you can before the turns run out. The score counts at the end of the board; the header always shows it as it stands.</p>
-              <p><strong>Multi Round</strong> is a run of levels, each with a goal score to reach: the moment your score reaches it the level is passed and play on that board stops. <strong>Single Round</strong> is one board with no goal. The <strong>Daily Grid</strong> is one board a day, the same for everyone, 5×5 or 6×6 as the day decides, with one try at it and a leaderboard of its own.</p>
+              <p><strong>Multi Round</strong> is a run of levels, each with a goal score to reach: the moment your score reaches it the level is passed and play on that board stops. <strong>Single Round</strong> is one board with no goal. The <strong>Daily Grid</strong> is one board a day, the same for everyone, 5×5 or 6×6 as the day decides, with one try at it and a leaderboard of its own. Once today's and yesterday's grids are done, the button opens the <strong>archive</strong>: a calendar of every day since the first grid, each showing your score or waiting to be played (a day older than two days keeps its score on your device and is not posted to the leaderboard).</p>
             </div>
           </details>
           <details class="chapter">

@@ -9,7 +9,7 @@
 // the words on the board and offers Undo; a practice board is not counted. The daily grid ignores it.
 
 import { randomSeed } from './rng.js';
-import { dailyKey, dailySpec, shiftDay, isDailyKey } from './daily.js';
+import { dailyKey, dailySpec, shiftDay, isDailyKey, dayPossessive } from './daily.js';
 import { CHALLENGE_BY_ID, challengeState, trophyFor, betterTrophy, TROPHIES, TROPHY_NAMES } from './challenges.js';
 import { openSheet, closeSheet } from './sheet.js';
 import { buildBoardSkeleton, tileIn, tileStep, animateAction, animateMoves, beginMoves, removeGhosts, clearTileEffects, wait, ANIM_MS } from './board.js';
@@ -398,7 +398,7 @@ export function initWordMode(ctx) {
     if (opts.note) say(opts.note, 'good', 2800);
     else if (opts.retry) say(`Replaying the board that ended your run · goal ${opts.retry.goal} · not counted in stats`, '', 3500);
     else if (opts.replay) say('Replaying this board · not counted in your stats', '', 3000);
-    else if (w.game.mode === 'daily') say(`${w.game.daily === dailyKey() ? "Today's" : w.game.daily === shiftDay(dailyKey(), -1) ? "Yesterday's" : w.game.daily} Daily Grid · the same board for everyone · one try`, '', 3500);
+    else if (w.game.mode === 'daily') say(`${dayPossessive(w.game.daily)} Daily Grid · the same board for everyone · one try`, '', 3500);
     else if (challenge()) {
       const goal = runGoal(challenge(), heldTrophy(challenge()));
       say(`${challenge().name} · ${challenge().tag}${goal ? ` · ${TROPHY_NAMES[goal.name]} at ${goal.value}` : ''} · no undo`, '', 5000);
@@ -2619,8 +2619,7 @@ export function initWordMode(ctx) {
         // the day's one try: kept per day (the last few days), and as the single field older code read
         const rec = { size: g.size, score: total, at: new Date().toISOString() };
         store.word.dailies ||= {};
-        store.word.dailies[g.daily] = rec;
-        for (const k of Object.keys(store.word.dailies).sort().slice(0, -10)) delete store.word.dailies[k];
+        store.word.dailies[g.daily] = rec; // every day is kept: the archive shows them all
         store.word.daily = { day: g.daily, ...rec };
       }
       if (passed && !perkGame) store.word.bestLevel = Math.max(store.word.bestLevel || 0, g.level);
@@ -2667,7 +2666,7 @@ export function initWordMode(ctx) {
         score: total,
         levelReached: g.mode === 'levels' ? store.word[perkGame ? `bestReachedPerks${g.size}` : `bestReached${g.size}`] : 0,
         perks: perkGame,
-        daily: g.mode === 'daily' ? g.daily : null,
+        daily: g.mode === 'daily' && g.daily >= shiftDay(dailyKey(), -2) ? g.daily : null, // the server takes the last days only; an archive day stays on the device
         replay: !!g.replay || !!g.practice,
         prompt: !silent,
       });

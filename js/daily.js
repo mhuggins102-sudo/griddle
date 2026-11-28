@@ -36,7 +36,7 @@ export function dailyRecords(word) {
   return out;
 }
 
-/** The grid the Daily Grid button offers: today's if not yet played, else yesterday's if not yet played, else null. */
+/** The grid the Daily Grid button offers: today's if not yet played, else yesterday's if not yet played, else null (the archive then). */
 export function dailyTarget(word, today = dailyKey()) {
   const recs = dailyRecords(word);
   if (!recs[today]) return today;
@@ -48,4 +48,66 @@ export function dailyTarget(word, today = dailyKey()) {
 /** True for a well-formed key. */
 export function isDailyKey(key) {
   return /^\d{4}-\d{2}-\d{2}$/.test(String(key));
+}
+
+/** The first day there was a Daily Grid: the archive reaches back to it and no further. */
+export const DAILY_FIRST = '2026-11-15';
+
+/** A day as people say it: Today, Yesterday, or a short date such as "Nov 10". */
+export function dayLabel(key, today = dailyKey()) {
+  if (key === today) return 'Today';
+  if (key === shiftDay(today, -1)) return 'Yesterday';
+  const [y, m, d] = String(key).split('-').map(Number);
+  return new Date(y, m - 1, d, 12).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+/** The same, possessive: "Today's", "Yesterday's", "Nov 10's". */
+export function dayPossessive(key, today = dailyKey()) {
+  return `${dayLabel(key, today)}'s`;
+}
+
+/** The months the archive spans, oldest first, as 'YYYY-MM': from the first daily's month to today's. */
+export function archiveMonths(today = dailyKey()) {
+  const out = [];
+  let [y, m] = DAILY_FIRST.split('-').map(Number);
+  const [ty, tm] = String(today).split('-').map(Number);
+  while (y < ty || (y === ty && m <= tm)) {
+    out.push(`${y}-${String(m).padStart(2, '0')}`);
+    m++;
+    if (m > 12) {
+      m = 1;
+      y++;
+    }
+  }
+  return out;
+}
+
+/** A month as a calendar, Sunday first: rows of seven day keys, null where the month has no day. */
+export function calendarWeeks(year, month) {
+  const first = new Date(year, month - 1, 1, 12);
+  const days = new Date(year, month, 0, 12).getDate();
+  const rows = [];
+  let row = new Array(first.getDay()).fill(null);
+  for (let d = 1; d <= days; d++) {
+    row.push(`${year}-${String(month).padStart(2, '0')}-${String(d).padStart(2, '0')}`);
+    if (row.length === 7) {
+      rows.push(row);
+      row = [];
+    }
+  }
+  if (row.length) rows.push(row.concat(new Array(7 - row.length).fill(null)));
+  return rows;
+}
+
+/**
+ * A day's standing in the archive: 'future' (not yet), 'before' (before the first daily), 'live' (the grid in
+ * progress), 'played' (a score), 'given-up' (spent without a score) or 'open' (still to play).
+ */
+export function dayState(recs, key, today = dailyKey(), live = null) {
+  if (key > today) return 'future';
+  if (key < DAILY_FIRST) return 'before';
+  if (live && live === key) return 'live';
+  const r = recs[key];
+  if (!r) return 'open';
+  return r.abandoned || typeof r.score !== 'number' ? 'given-up' : 'played';
 }

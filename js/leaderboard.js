@@ -6,7 +6,7 @@
 
 import { SUPABASE_URL, SUPABASE_KEY } from './leaderboard-config.js';
 import { openSheet, closeSheet } from './sheet.js';
-import { dailyKey, shiftDay, dailySpec, isDailyKey, dailyRecords } from './daily.js';
+import { dailyKey, shiftDay, dailySpec, isDailyKey, dailyRecords, dayPossessive } from './daily.js';
 
 export const NAME_MAX = 16;
 export const TOP_N = 10;
@@ -386,7 +386,7 @@ export function initLeaderboard(ctx) {
   /** The day the daily view shows, as a key. */
   const viewDay = () => view.fixedDay || (view.day === 'yesterday' ? shiftDay(dailyKey(), -1) : dailyKey());
   /** "Today's", "Yesterday's" or the date, for a day key. */
-  const dayLabel = (key) => (key === dailyKey() ? "Today's" : key === shiftDay(dailyKey(), -1) ? "Yesterday's" : `${key}'s`);
+  const dayLabel = (key) => dayPossessive(key);
 
   function describe() {
     if (view.kind === 'daily') return `${dayLabel(viewDay())} daily grid`;
