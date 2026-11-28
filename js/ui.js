@@ -78,7 +78,7 @@ async function boot() {
   });
   $('#opt-practice').addEventListener('change', (e) => {
     ui.store.settings.practice = e.target.checked;
-    if (e.target.checked && ui.store.wordGame && !ui.store.wordGame.practice && ui.store.wordGame.mode !== 'daily' && ui.store.wordGame.mode !== 'challenge') {
+    if (e.target.checked && ui.store.wordGame && !ui.store.wordGame.practice && !ui.store.wordGame.practiceFixed && ui.store.wordGame.mode !== 'daily' && ui.store.wordGame.mode !== 'challenge') {
       ui.store.wordGame.practice = true; // the board in progress becomes practice, for good
       showHome(); // its button says so
     }
@@ -216,7 +216,7 @@ function showHome() {
   const inPlay = live === 'daily'; // a daily in progress, whatever its day, carries on from the button
   $('#btn-daily').disabled = false; // with today's and yesterday's done the button opens the archive
   let dailySub;
-  if (inPlay) dailySub = `${g.daily === today ? '' : `${dayPossessive(g.daily)} grid · `}${describeSaved(g)} • Continue`;
+  if (inPlay) dailySub = `${g.daily === today ? '' : `${dayPossessive(g.daily)} grid · `}${describeSaved(g)}`;
   else if (recs[today]) dailySub = `${recs[today].abandoned ? 'Given up today' : `Today's Score: ${recs[today].score} points`} • ${target ? "Play yesterday's grid" : 'Archive'}`;
   else dailySub = 'Same for everyone • One try';
   $('#daily-sub').textContent = dailySub;
@@ -301,7 +301,7 @@ function renderChallenges() {
     const held = r && r.trophy ? TROPHIES.indexOf(r.trophy) : -1;
     const medals = TROPHIES.map((t, i) => `<i class="medal ${t}${i <= held ? ' won' : ''}" title="${TROPHY_NAMES[t]}${c.targets ? ` at ${c.targets[i]}` : ''}"></i>`).join('');
     const targets = c.targets ? `Bronze ${c.targets[0]} · Silver ${c.targets[1]} · Gold ${c.targets[2]}` : 'Targets to come';
-    const standing = live ? 'In progress · Continue' : r && r.best != null ? `Best ${r.best}` : 'Not played yet';
+    const standing = live ? 'In progress' : r && r.best != null ? `Best ${r.best}` : 'Not played yet';
     const won = r && r.trophy ? `${TROPHY_NAMES[r.trophy]} trophy` : '';
     return `<button type="button" class="ch-row${live ? ' live' : ''}" data-id="${c.id}" role="listitem" aria-label="${escapeHtml(c.name)}: ${escapeHtml(c.tag)}. ${standing}${won ? `, ${won}` : ''}"><span class="ch-main"><span class="ch-name">${escapeHtml(c.name)}</span><span class="ch-tag">${escapeHtml(c.tag)}</span><span class="ch-meta">${standing} · ${targets}</span></span><span class="ch-medals" aria-hidden="true">${medals}</span></button>`;
   }).join('');
