@@ -112,6 +112,8 @@ export function initWordMode(ctx) {
   const NO_PRACTICE = new Set(['daily', 'challenge']); // the modes practice mode never touches: no undo, no word list
   /** Practice mode as it applies to the board in play: Undo is offered (and the words listed, if that switch is on). Never on the daily grid or a challenge. */
   const practiceLive = () => !!(w.game && w.game.practice && !NO_PRACTICE.has(w.game.mode) && practiceOption());
+  /** Mamacita mode: practice mode's house rules (a word may lock on locked tiles alone; Boggle redraws every unlocked tile). */
+  const mamacitaLive = () => practiceLive() && !!(ctx.store.settings && ctx.store.settings.mamacita);
   const isChallenge = () => !!(w.game && w.game.mode === 'challenge');
   const challenge = () => (isChallenge() && CHALLENGE_BY_ID[w.game.challenge]) || null; // the challenge in play, from the catalogue
   const rules = () => (w.game && w.game.state.rules) || null; // a challenge's rules, as the engine reads them
@@ -423,7 +425,22 @@ export function initWordMode(ctx) {
   // ---------------------------------------------------------------------------
   // Rendering
 
+  /** Mamacita mode rides on the state so the engine sees it (lockConflict, Boggle): on while the setting is, off otherwise. */
+  function syncRules() {
+    const g = w.game;
+    if (!g) return;
+    const on = mamacitaLive();
+    const r = g.state.rules;
+    if (on && !(r && r.mamacita)) g.state.rules = { ...(r || {}), mamacita: true };
+    else if (!on && r && r.mamacita) {
+      const rest = { ...r };
+      delete rest.mamacita;
+      g.state.rules = Object.keys(rest).length ? rest : undefined;
+    }
+  }
+
   function renderAll() {
+    syncRules();
     renderHud();
     renderRule();
     renderBoard();
@@ -451,6 +468,9 @@ export function initWordMode(ctx) {
       seg.classList.toggle('spent', i < st.turns);
       seg.classList.toggle('last', urgent && i >= st.turns);
     });
+    const boggle = $('#w-boggle');
+    boggle.hidden = w.over || !mamacitaLive(); // Boggle belongs to Mamacita mode
+    boggle.disabled = !canInteract() || bagTotal(st.bag) === 0 || st.locked.length === st.board.length;
     const undo = $('#w-undo');
     undo.hidden = w.over || !practiceLive(); // Undo belongs to practice mode
     undo.disabled = !undoable() || goalReached(); // a level passed is settled: no taking the pass back
@@ -1407,6 +1427,7 @@ export function initWordMode(ctx) {
       renderBoard(); // drop any drag or preview visuals
       return;
     }
+    syncRules();
     const before = w.game.state;
     let next;
     try {
@@ -1416,9 +1437,10 @@ export function initWordMode(ctx) {
       say(e.message, 'bad');
       return;
     }
-    // A draw is random, so Undo cannot go back past one; a perk run keeps the snapshot for Rewind, which
-    // rerolls the next draw when it takes one back.
-    if (action.type !== 'draw') w.game.history.push(snapshotForUndo(before));
+    // A draw (or a Boggle) is random, so Undo cannot go back past one; a perk run keeps the snapshot for Rewind,
+    // which rerolls the next draw when it takes one back.
+    const random = action.type === 'draw' || action.type === 'boggle';
+    if (!random) w.game.history.push(snapshotForUndo(before));
     else if (perks()) w.game.history.push(Object.assign(snapshotForUndo(before), { undoneDraw: true }));
     else w.game.history = [];
     w.game.state = next;
@@ -1428,6 +1450,7 @@ export function initWordMode(ctx) {
     w.animating = true;
     play(action.type === 'nudge' ? (action.delta === -1 ? 'nudgeDown' : 'nudge') : action.type);
     if (action.type === 'slide') await animateMoves(boardEl, slideMoves(before, action));
+    else if (action.type === 'boggle') await animateBoggle(next);
     else if (action.type === 'wild') {
       const t = tileEl(grid().idx(action.r, action.c));
       t.classList.add('wild-pop');
@@ -1440,7 +1463,27 @@ export function initWordMode(ctx) {
       const d = next.lastDraw;
       floatAt(d.cell, `${d.tossed === WILD ? '★' : d.tossed} → ${d.drawn}`, 'neutral');
     }
+    if (action.type === 'boggle') say(`Boggle! ${(next.lastRedraw || []).length} tiles redrawn`, 'good', 2200);
     afterTurn(next, 0);
+  }
+
+  /** Boggle's show: the tray rattles while every redrawn tile spins to its new letter. */
+  async function animateBoggle(next) {
+    if (reduceMotion()) return;
+    const cells = (next.lastRedraw || []).map((x) => x.cell);
+    boardEl.classList.add('boggling');
+    for (const cell of cells) tileEl(cell).classList.add('spin');
+    setTimeout(() => cells.forEach((cell) => setFace(tileEl(cell), next.board[cell])), 260);
+    await wait(520);
+    boardEl.classList.remove('boggling');
+  }
+
+  /** Mamacita mode's Boggle: every unlocked tile redrawn, for a turn. */
+  function boggle() {
+    if (!mamacitaLive() || !canInteract()) return;
+    closeMenu();
+    cancelGesture();
+    doAction({ type: 'boggle' });
   }
 
   function commitLock(cand) {
@@ -3050,6 +3093,7 @@ export function initWordMode(ctx) {
     else startNextLevel(w.nextLevel || 1);
   });
   $('#w-hand').addEventListener('click', openShop);
+  $('#w-boggle').addEventListener('click', boggle);
   $('#w-shop-close').addEventListener('click', () => {
     closeCardDialog();
     closeSheet($('#w-shop'));

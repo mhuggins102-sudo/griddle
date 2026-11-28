@@ -196,6 +196,11 @@ export function validateWordAction(state, action) {
     case 'draw':
       if (!inRange(action.r) || !inRange(action.c)) throw new Error('Draw cell out of range');
       return true; // locked tiles may be drawn over: they stay locked, only the letter changes
+    case 'boggle':
+      if (!(state.rules && state.rules.mamacita)) throw new Error('Boggle is a Mamacita mode move');
+      if (bagTotal(state.bag) <= 0) throw new Error('The bag is empty');
+      if (!state.board.some((_, i) => !isLocked(state, i))) throw new Error('Every tile is locked');
+      return true;
     case 'wild':
       if (!inRange(action.r) || !inRange(action.c)) throw new Error('Wild cell out of range');
       if (!isLocked(state, idx(action.r, action.c))) throw new Error('Only a locked tile can be made wild');
@@ -205,6 +210,19 @@ export function validateWordAction(state, action) {
     default:
       throw new Error(`Unknown action type: ${action.type}`);
   }
+}
+
+/** One letter drawn from a bag (counts per letter) with the engine's generator: { letter, state } or null when the bag is empty. The bag is not touched. */
+export function drawFromBag(bag, rngState) {
+  const total = bagTotal(bag);
+  if (total <= 0) return null;
+  const r = rngNext(rngState);
+  let pick = Math.floor(r.value * total);
+  for (const ch of LETTERS) {
+    if (pick < bag[ch]) return { letter: ch, state: r.state };
+    pick -= bag[ch];
+  }
+  return null;
 }
 
 export function nudgeLetter(ch, delta) {
@@ -240,6 +258,26 @@ export function applyWordAction(state, action) {
     case 'wild': {
       next.board[idx(action.r, action.c)] = WILD;
       next.wilds = (next.wilds || 0) + 1;
+      break;
+    }
+    case 'boggle': {
+      // Mamacita mode: every unlocked tile is redrawn. The new letters come out first and the old ones go back
+      // after, so none comes straight back; with a small bag the last tiles keep their letters.
+      const cells = state.board.map((_, i) => i).filter((i) => !isLocked(state, i));
+      const drawn = [];
+      for (const cell of cells) {
+        const d = drawFromBag(next.bag, next.rngState);
+        if (!d) break;
+        next.bag[d.letter]--;
+        next.rngState = d.state;
+        drawn.push({ cell, letter: d.letter });
+      }
+      for (const { cell, letter } of drawn) {
+        const old = next.board[cell];
+        next.board[cell] = letter;
+        if (old !== WILD && bagKeeps(state, old)) next.bag[old]++;
+      }
+      next.lastRedraw = drawn;
       break;
     }
     case 'draw': {
@@ -325,7 +363,7 @@ export function lockConflict(state, word, cells, dict = null) {
     if (w.key === key) return 'those tiles are already locked as a word';
     if (w.cells.every((c) => cells.includes(c)) && sameWordInflected(word, w.word, dict)) return `${word} is just ${w.word} with an ending`;
   }
-  if (cells.every((c) => state.locked.includes(c))) return 'a new word needs at least one unlocked tile';
+  if (cells.every((c) => state.locked.includes(c)) && !(state.rules && state.rules.mamacita)) return 'a new word needs at least one unlocked tile'; // Mamacita mode (practice) lets a word lock on locked tiles alone
   return wordRuleReason(state, word, cells);
 }
 

@@ -46,6 +46,7 @@ async function boot() {
   $('#opt-numerals').checked = !!ui.store.settings.numerals;
   $('#opt-practice').checked = !!ui.store.settings.practice;
   $('#opt-show-words').checked = !!ui.store.settings.showWords;
+  $('#opt-mamacita').checked = !!ui.store.settings.mamacita;
   syncPracticeSub();
   $(ui.store.settings.perks ? '#opt-perks-advanced' : '#opt-perks-base').checked = true;
   $(ui.store.settings.freeMode === 'levels' ? '#opt-mode-levels' : '#opt-mode-free').checked = true;
@@ -85,6 +86,10 @@ async function boot() {
   });
   $('#opt-show-words').addEventListener('change', (e) => {
     ui.store.settings.showWords = e.target.checked; // practice mode's word list; nothing else changes
+    saveStore(ui.store);
+  });
+  $('#opt-mamacita').addEventListener('change', (e) => {
+    ui.store.settings.mamacita = e.target.checked; // practice mode's house rules: words on locked tiles, and Boggle
     saveStore(ui.store);
   });
   // Free Play: the mode, and Base or Advanced (perk cards) for Multi Round; new runs only, a run in progress keeps its mode
@@ -160,6 +165,8 @@ function syncPracticeSub() {
   const on = !!ui.store.settings.practice;
   $('#opt-show-words-row').hidden = !on;
   $('#opt-show-words').disabled = !on;
+  $('#opt-mamacita-row').hidden = !on;
+  $('#opt-mamacita').disabled = !on;
 }
 
 function showHome() {
@@ -961,6 +968,7 @@ function resetData() {
   $('#opt-numerals').checked = false;
   $('#opt-practice').checked = false;
   $('#opt-show-words').checked = false;
+  $('#opt-mamacita').checked = false;
   syncPracticeSub();
   $('#opt-perks-base').checked = true;
   $('#opt-mode-free').checked = true;

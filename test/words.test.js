@@ -350,3 +350,33 @@ test('6x6: geometry, 25 turns, 6-letter words score +30, the coverage ladder run
   assert.equal(five.size, 5);
   assert.ok(!findWords(five, dict).some((w) => w.word.length > 5));
 });
+
+test('Mamacita mode (practice): a word may lock on locked tiles alone, and Boggle redraws every unlocked tile for a turn', () => {
+  const board = boardFrom(['CATSX', 'XXXXX', 'XXXXX', 'XXXXX', 'XXXXX']);
+  let s = createWordState(board, { E: 3, O: 2, N: 2, D: 1 }, 5);
+  s = lockWord(s, findWords(s, dict).find((w) => w.word === 'CATS'));
+  assert.equal(findWords(s, dict).find((w) => w.word === 'CAT').reason, 'a new word needs at least one unlocked tile');
+  const m = { ...s, rules: { mamacita: true } };
+  const cat = findWords(m, dict).find((w) => w.word === 'CAT');
+  assert.equal(cat.lockable, true, 'CAT on the locked C A T counts under Mamacita mode');
+  const locked = lockWord(m, cat);
+  assert.equal(locked.score, s.score + 5);
+  assert.equal(findWords(locked, dict).find((w) => w.word === 'CAT').reason, 'CAT is already locked', 'the repeat rule still holds');
+  assert.equal(findWords(m, dict).find((w) => w.word === 'CATS').reason, 'CATS is already locked');
+  // Boggle
+  assert.throws(() => applyWordAction(s, { type: 'boggle' }), /Mamacita/);
+  const b = applyWordAction(m, { type: 'boggle' });
+  assert.equal(b.turns, m.turns + 1, 'one turn');
+  assert.deepEqual(b.board.slice(0, 4), ['C', 'A', 'T', 'S'], 'locked tiles keep their letters');
+  assert.equal(b.lastRedraw.length, 8, 'the bag held eight letters: eight tiles redrawn');
+  assert.ok(b.lastRedraw.every((x) => x.cell >= 4 && ['E', 'O', 'N', 'D'].includes(x.letter)));
+  assert.equal(bagTotal(b.bag), 8, 'eight came out, eight went back');
+  assert.equal(b.bag.X, 8, 'the Xs went back');
+  assert.ok(b.board.slice(4).filter((ch) => ch === 'X').length === 13, 'the tiles the bag could not cover keep theirs');
+  const big = { ...m, bag: Object.fromEntries(Object.keys(m.bag).map((k) => [k, k === 'E' ? 30 : 0])) };
+  const all = applyWordAction(big, { type: 'boggle' });
+  assert.equal(all.lastRedraw.length, 21);
+  assert.ok(all.board.slice(4).every((ch) => ch === 'E'));
+  assert.throws(() => applyWordAction({ ...m, bag: {} }, { type: 'boggle' }), /empty/);
+  assert.throws(() => applyWordAction({ ...m, locked: m.board.map((_, i) => i) }, { type: 'boggle' }), /Every tile is locked/);
+});
