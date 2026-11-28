@@ -2,8 +2,8 @@
 
 28 Nov: the Daily Grid has an archive: with today's and yesterday's done the button opens a calendar sheet
 (`#daily-archive`, helpers `archiveMonths`/`calendarWeeks`/`dayState`/`dayPossessive` in `js/daily.js`) of every day since
-`DAILY_FIRST`, each tappable to play or showing its score; every day's record is kept now; days older than two days are
-not posted to the leaderboard (the server would refuse them). Probe `.scratch/dailyarchive.cjs`.
+`DAILY_FIRST`, each tappable to play or showing its score; every day's record is kept now and posts to its day's board
+(`submit_daily` takes any day since the first grid: rerun `supabase/schema.sql`). Probe `.scratch/dailyarchive.cjs`.
 
 28 Nov: the Free Play sheet is three switches (size; Single Round / Multi Round, Single first and the default, kept as
 `settings.freeMode`; Base / Advanced for perk cards, `settings.perks`, dimmed under Single Round) and a Play button;

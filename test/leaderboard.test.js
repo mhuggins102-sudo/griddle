@@ -117,7 +117,8 @@ test('the daily grid has an outbox entry per day and a local best of its own', (
     { kind: 'daily', day: today, size: 6, value: 130 },
   ]);
   assert.deepEqual(localBests({ daily: { day: today, size: 6, score: null, abandoned: true } }), []); // a grid given up posts nothing
-  assert.deepEqual(localBests({ dailies: { '2020-01-01': { size: 5, score: 50 } } }), []); // a day the server would refuse is not offered
+  assert.deepEqual(localBests({ dailies: { '2020-01-01': { size: 5, score: 50 } } }), []); // a day before the first grid is not offered
+  assert.deepEqual(localBests({ dailies: { '2026-11-16': { size: 5, score: 50 } } }), [{ kind: 'daily', day: '2026-11-16', size: 5, value: 50 }]); // an archive day posts to its board
 });
 
 test('listRows puts a gap before a player row that sits outside the top 10', () => {

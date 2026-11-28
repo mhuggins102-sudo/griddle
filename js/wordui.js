@@ -2666,7 +2666,7 @@ export function initWordMode(ctx) {
         score: total,
         levelReached: g.mode === 'levels' ? store.word[perkGame ? `bestReachedPerks${g.size}` : `bestReached${g.size}`] : 0,
         perks: perkGame,
-        daily: g.mode === 'daily' && g.daily >= shiftDay(dailyKey(), -2) ? g.daily : null, // the server takes the last days only; an archive day stays on the device
+        daily: g.mode === 'daily' ? g.daily : null, // an archive day joins its day's board like any other
         replay: !!g.replay || !!g.practice,
         prompt: !silent,
       });
