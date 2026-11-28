@@ -1,5 +1,8 @@
 # Handoff notes (session of 15 Nov 2026, updated 18 Nov)
 
+28 Nov: a daily grid given up (no score) stays open to play again, from the button and the archive (`dayPlayed` in
+js/daily.js); only a scored day is spent.
+
 28 Nov: a save slot per kind of game (`wordGame`, `challengeGame`, `dailyGame`; `gameSlot` in js/game.js; an old single-slot
 save of a daily or a challenge is moved at boot): free play, a challenge and a daily can all be in progress; the resume
 question is asked only within a kind. The Free Play sheet has Continue beside Play; the home buttons drop "Continue".

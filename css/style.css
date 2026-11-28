@@ -204,7 +204,6 @@ svg { display: block; }
 .cal-day.open small { color: var(--accent); }
 .cal-day.played { background: var(--ok-bg); border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); cursor: pointer; }
 .cal-day.played small { color: var(--ok); font-weight: 800; }
-.cal-day.given-up { opacity: 0.6; }
 .cal-day.live { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); cursor: pointer; }
 .cal-day.today b { text-decoration: underline; text-underline-offset: 3px; }
 .freeplay-live { text-align: center; font-size: 13px; }
