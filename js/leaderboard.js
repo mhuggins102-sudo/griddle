@@ -6,7 +6,7 @@
 
 import { SUPABASE_URL, SUPABASE_KEY } from './leaderboard-config.js';
 import { openSheet, closeSheet } from './sheet.js';
-import { dailyKey, shiftDay, dailySpec, isDailyKey, dailyRecords, dayPossessive } from './daily.js';
+import { dailyKey, shiftDay, dailySpec, isDailyKey, dailyRecords, dayPossessive, DAILY_FIRST } from './daily.js';
 
 export const NAME_MAX = 16;
 export const TOP_N = 10;
@@ -127,9 +127,9 @@ export function localBests(word) {
     const reached = bestReachedBySize(word, perks);
     for (const size of [5, 6]) if (reached[size] > 0) out.push({ size, kind: 'level', perks, value: reached[size] });
   }
-  // the last days' daily grids (the server takes nothing older); a grid given up has no score
+  // every daily grid played, back to the first (an archive day joins its day's board); a grid given up has no score
   const recs = dailyRecords(word);
-  const floor = shiftDay(dailyKey(), -2);
+  const floor = DAILY_FIRST;
   for (const day of Object.keys(recs).sort()) {
     const d = recs[day];
     if (day >= floor && typeof d.score === 'number' && d.score >= 0) out.push({ kind: 'daily', day, size: d.size === 6 ? 6 : 5, value: d.score });

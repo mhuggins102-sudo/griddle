@@ -70,8 +70,8 @@ create index if not exists leaderboard_board_idx on public.leaderboard (size, ki
 alter table public.leaderboard enable row level security;
 revoke all on table public.leaderboard from public, anon, authenticated;
 
--- The daily grid: one row per player and day. A post is only taken for a day close to the server's own
--- (the player's local date can be a day either side), so stale or made-up days are refused.
+-- The daily grid: one row per player and day. A post is taken for any day since the first grid (a grid played
+-- from the archive joins its day's board) but never for a day in the future.
 create table if not exists public.daily_leaderboard (
   player_id  uuid        not null,
   day        date        not null,
@@ -138,7 +138,8 @@ begin
 end;
 $$;
 
--- Post a daily grid score. One row per player and day; the highest value stays if a day is posted twice.
+-- Post a daily grid score. One row per player and day; the highest value stays if a day is posted twice. Any day
+-- since the first grid is taken, so a grid played from the archive joins its day's board.
 create or replace function public.submit_daily(p_player uuid, p_name text, p_day date, p_size integer, p_value integer)
 returns void
 language plpgsql
@@ -150,7 +151,7 @@ declare
 begin
   if p_player is null then raise exception 'player required'; end if;
   if v_name is null then raise exception 'name required'; end if;
-  if p_day is null or p_day < current_date - 3 or p_day > current_date + 1 then raise exception 'day out of range'; end if;
+  if p_day is null or p_day < date '2026-11-15' or p_day > current_date + 1 then raise exception 'day out of range'; end if; -- any day since the first grid (the archive), none from the future
   if p_size is null or p_size not in (5, 6) then raise exception 'size must be 5 or 6'; end if;
   if p_value is null or p_value < 0 or p_value > 5000 then raise exception 'value out of range'; end if;
   insert into public.daily_leaderboard as l (player_id, day, size, name, value)
