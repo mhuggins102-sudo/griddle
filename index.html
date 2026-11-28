@@ -313,7 +313,7 @@
             </label>
             <label class="toggle"><span>Practice mode <small>Unlimited undos; no stats/leaderboard</small></span><input type="checkbox" class="switch" role="switch" id="opt-practice"></label>
             <label class="toggle toggle-sub" id="opt-show-words-row" hidden><span>Show available words</span><input type="checkbox" class="switch" role="switch" id="opt-show-words" disabled></label>
-            <label class="toggle toggle-sub" id="opt-mamacita-row" hidden><span>Mamacita mode <small>Lock on locked tiles · Boggle redraws the rest</small></span><input type="checkbox" class="switch" role="switch" id="opt-mamacita" disabled></label>
+            <label class="toggle toggle-sub" id="opt-mamacita-row" hidden><span>Mamacita mode <small>Reuse locked • Plurals ok • Boggle redraws</small></span><input type="checkbox" class="switch" role="switch" id="opt-mamacita" disabled></label>
             <label class="toggle" id="opt-numerals-row" hidden><span>Number game: numerals instead of dice pips</span><input type="checkbox" class="switch" role="switch" id="opt-numerals"></label>
           </div>
         </div>
@@ -460,7 +460,7 @@
           <p class="hint freeplay-note" id="freeplay-perknote" hidden>Perk cards are off while practice mode is on</p>
           <p class="hint freeplay-live" id="freeplay-live" hidden></p>
         </div>
-        <div class="sheet-foot"><button id="btn-freeplay-go" class="btn btn-primary btn-wide">Play</button></div>
+        <div class="sheet-foot freeplay-foot" id="freeplay-foot"><button id="btn-freeplay-continue" class="btn btn-primary btn-wide" hidden>Continue</button><button id="btn-freeplay-go" class="btn btn-primary btn-wide">Play</button></div>
       </div>
     </div>
 

@@ -362,7 +362,7 @@ export function lockConflict(state, word, cells, dict = null) {
   for (const w of state.words) {
     if (w.word === word) return `${word} is already locked`;
     if (w.key === key && !mamacita) return 'those tiles are already locked as a word';
-    if (w.cells.every((c) => cells.includes(c)) && sameWordInflected(word, w.word, dict)) return `${word} is just ${w.word} with an ending`;
+    if (!mamacita && w.cells.every((c) => cells.includes(c)) && sameWordInflected(word, w.word, dict)) return `${word} is just ${w.word} with an ending`; // under the house rules a plural on the same tiles is fine
   }
   if (cells.every((c) => state.locked.includes(c)) && !mamacita) return 'a new word needs at least one unlocked tile';
   return wordRuleReason(state, word, cells);
