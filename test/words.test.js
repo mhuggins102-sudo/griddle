@@ -371,7 +371,8 @@ test('Mamacita mode (practice): a word may lock on locked tiles alone, and Boggl
   assert.equal(findWords(dm, dict).find((w) => w.word === 'GOD').lockable, true);
   let p = createWordState(boardFrom(['PLAYS', 'XXXXX', 'XXXXX', 'XXXXX', 'XXXXX']), { E: 3 }, 5);
   p = lockWord(p, findWords(p, dict).find((w) => w.word === 'PLAY'));
-  assert.match(findWords({ ...p, rules: { mamacita: true } }, dict).find((w) => w.word === 'PLAYS').reason, /with an ending/);
+  assert.match(findWords(p, dict).find((w) => w.word === 'PLAYS').reason, /with an ending/);
+  assert.equal(findWords({ ...p, rules: { mamacita: true } }, dict).find((w) => w.word === 'PLAYS').lockable, true, 'under the house rules a plural over the same tiles counts');
   // Boggle
   assert.throws(() => applyWordAction(s, { type: 'boggle' }), /Mamacita/);
   const b = applyWordAction(m, { type: 'boggle' });

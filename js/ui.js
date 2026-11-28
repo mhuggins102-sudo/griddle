@@ -153,12 +153,20 @@ function syncPerksSeg() {
   $('#freeplay-perknote').hidden = !(practice && !single);
 }
 
-/** The Free Play sheet: the switches as last set, and a note when a Single or Multi Round is in progress. */
+/** Whether the saved game is a Single or Multi Round (the Free Play sheet continues it, or starts afresh over it without asking). */
+function freePlaySaved() {
+  const g = ui.store.wordGame;
+  return !!(g && g.state && (g.mode === 'levels' || g.mode === 'free'));
+}
+
+/** The Free Play sheet: the switches as last set; with a Single or Multi Round in progress, a note and a Continue beside Play. */
 function openFreePlay() {
   const g = ui.store.wordGame;
-  const live = g && g.state && (g.mode === 'levels' || g.mode === 'free');
+  const live = freePlaySaved();
   $('#freeplay-live').hidden = !live;
   if (live) $('#freeplay-live').textContent = `${MODE_NAMES[g.mode]} in progress · ${describeSaved(g)}`;
+  $('#btn-freeplay-continue').hidden = !live;
+  $('#freeplay-foot').classList.toggle('two', live);
   syncPerksSeg();
   openSheet($('#freeplay'));
 }
@@ -186,9 +194,9 @@ function showHome() {
   $('#btn-challenges').classList.toggle('btn-primary', live === 'challenge');
   // Free Play gathers the size switch, Multi Round and Single Round in a sheet; the home button carries a game in progress
   $('#btn-freeplay').classList.toggle('btn-primary', live === 'levels' || live === 'free');
-  $('#freeplay-sub').textContent = live === 'levels' || live === 'free' ? `${MODE_NAMES[live]} · ${describeSaved(g)} · Continue` : 'Multi Round or Single Round · 5×5 or 6×6';
+  $('#freeplay-sub').textContent = live === 'levels' || live === 'free' ? `${MODE_NAMES[live]} · ${describeSaved(g)}` : 'Multi Round or Single Round · 5×5 or 6×6';
   const tc = trophyCount(s.word);
-  $('#challenges-sub').textContent = live === 'challenge' ? `${describeSaved(g)} · Continue` : tc.total ? `${tc.total} of ${tc.of} trophies won` : `${tc.of} challenges · trophies to win`;
+  $('#challenges-sub').textContent = live === 'challenge' ? describeSaved(g) : tc.total ? `${tc.total} of ${tc.of} trophies won` : `${tc.of} challenges · trophies to win`;
   // the daily grid: today's until it is played (or given up), then yesterday's if that one was missed, then
   // it waits for tomorrow; a daily in progress (today's or yesterday's) carries on from the button
   const today = dailyKey();
@@ -344,7 +352,6 @@ function chooseMode(mode, id = null) {
   if (!g || !g.state) return startMode(mode, id);
   const wantDay = mode === 'daily' ? id || dailyTarget(ui.store.word) || dailyKey() : null;
   if (mode === 'daily' && g.mode === 'daily' && g.daily === wantDay) return ui.word.start(true); // the daily in progress is only ever continued
-  if (mode === 'challenge' && g.mode === 'challenge' && g.challenge === id) return ui.word.start(true); // the challenge in progress carries on
   const saved = g.mode === 'challenge' ? `${savedChallengeName(g)} challenge` : MODE_NAMES[g.mode] || 'Game';
   const dailySaved = g.mode === 'daily' && g.daily;
   resumeChoice = { mode, id };
@@ -355,7 +362,8 @@ function chooseMode(mode, id = null) {
   $('#resume-detail').textContent = (dailySaved ? `${dayName} grid · ` : '') + describeSaved(g) + (dailySaved ? `. Giving it up counts as ${tryOf} try.` : '');
   $('#btn-resume-continue').textContent = `Continue ${saved}`;
   const chosen = mode === 'challenge' ? `the ${CHALLENGE_BY_ID[id] ? CHALLENGE_BY_ID[id].name : ''} challenge` : mode === 'daily' ? `${dayPossessive(wantDay)} grid` : MODE_NAMES[mode];
-  $('#btn-resume-new').textContent = mode === g.mode && mode !== 'challenge' ? (mode === 'levels' ? 'Start a new run' : mode === 'daily' ? `Start ${dayPossessive(wantDay).toLowerCase()} grid` : 'Start a new board') : `Start ${chosen} instead`;
+  const sameGame = mode === g.mode && (mode !== 'challenge' || g.challenge === id); // the game in progress itself: continue it, or start it over
+  $('#btn-resume-new').textContent = sameGame ? (mode === 'levels' ? 'Start a new run' : mode === 'daily' ? `Start ${dayPossessive(wantDay).toLowerCase()} grid` : mode === 'challenge' ? 'Start over' : 'Start a new board') : `Start ${chosen} instead`;
   openSheet($('#resume'));
 }
 
@@ -1022,7 +1030,13 @@ function wireEvents() {
   $('#btn-freeplay-close').addEventListener('click', () => closeSheet($('#freeplay')));
   $('#btn-freeplay-go').addEventListener('click', () => {
     closeSheet($('#freeplay'));
-    chooseMode(document.querySelector('input[name="opt-mode"]:checked').value);
+    const mode = document.querySelector('input[name="opt-mode"]:checked').value;
+    if (freePlaySaved()) startMode(mode); // Play over a Single or Multi Round in progress starts afresh; Continue sits beside it
+    else chooseMode(mode); // a daily or a challenge in progress still gets the question (a daily given up is spent)
+  });
+  $('#btn-freeplay-continue').addEventListener('click', () => {
+    closeSheet($('#freeplay'));
+    ui.word.start(true);
   });
   $('#freeplay').addEventListener('click', (e) => {
     if (e.target === $('#freeplay')) closeSheet($('#freeplay'));

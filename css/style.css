@@ -209,6 +209,9 @@ svg { display: block; }
 .cal-day.today b { text-decoration: underline; text-underline-offset: 3px; }
 .freeplay-live { text-align: center; font-size: 13px; }
 .freeplay-note { text-align: center; font-size: 12.5px; margin: -4px 0 0; }
+.freeplay-foot { display: grid; grid-template-columns: 1fr; gap: 10px; }
+.freeplay-foot.two { grid-template-columns: 1fr 1fr; } /* Continue beside Play while a game is in progress */
+.freeplay-foot.two #btn-freeplay-go { background: var(--panel); color: var(--ink); border-color: var(--line); } /* Continue is the primary then */
 .btn-big { min-height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 8px 16px; }
 .btn-big .btn-main { font-size: 18px; font-weight: 700; }
 .btn-big .btn-sub { font-size: 12.5px; font-weight: 500; opacity: 0.75; }
