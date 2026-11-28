@@ -46,3 +46,30 @@ test('dailyRecords merges the per-day map with the old single field; dailyTarget
   assert.equal(dailyTarget({ dailies: { '2026-11-15': { score: 1 }, '2026-11-14': { score: null, abandoned: true } } }, '2026-11-15'), null); // both done (one given up): wait
   assert.equal(dailyTarget({ dailies: { '2026-11-14': { score: 9 } } }, '2026-11-15'), '2026-11-15'); // yesterday done, today not: today
 });
+
+test('the archive: day names, the months it spans, a month as weeks, and each day\'s standing', async () => {
+  const { DAILY_FIRST, dayLabel, dayPossessive, archiveMonths, calendarWeeks, dayState } = await import('../js/daily.js');
+  assert.equal(DAILY_FIRST, '2026-11-15');
+  assert.equal(dayLabel('2026-11-28', '2026-11-28'), 'Today');
+  assert.equal(dayLabel('2026-11-27', '2026-11-28'), 'Yesterday');
+  assert.match(dayLabel('2026-11-10', '2026-11-28'), /10/);
+  assert.equal(dayPossessive('2026-11-28', '2026-11-28'), "Today's");
+  assert.deepEqual(archiveMonths('2026-11-28'), ['2026-11']);
+  assert.deepEqual(archiveMonths('2027-01-05'), ['2026-11', '2026-12', '2027-01']);
+  const nov = calendarWeeks(2026, 11);
+  assert.equal(nov[0][0], '2026-11-01', 'November 2026 starts on a Sunday');
+  assert.equal(nov.flat().filter(Boolean).length, 30);
+  assert.ok(nov.every((row) => row.length === 7));
+  const dec = calendarWeeks(2026, 12);
+  assert.equal(dec[0][2], '2026-12-01', 'December 2026 starts on a Tuesday');
+  assert.equal(dec.flat().filter(Boolean).length, 31);
+  assert.equal(dec[dec.length - 1].filter(Boolean).length > 0, true);
+  const recs = { '2026-11-20': { size: 5, score: 120 }, '2026-11-21': { size: 6, score: null, abandoned: true } };
+  assert.equal(dayState(recs, '2026-11-29', '2026-11-28'), 'future');
+  assert.equal(dayState(recs, '2026-11-14', '2026-11-28'), 'before');
+  assert.equal(dayState(recs, '2026-11-15', '2026-11-28'), 'open');
+  assert.equal(dayState(recs, '2026-11-20', '2026-11-28'), 'played');
+  assert.equal(dayState(recs, '2026-11-21', '2026-11-28'), 'given-up');
+  assert.equal(dayState(recs, '2026-11-22', '2026-11-28', '2026-11-22'), 'live');
+  assert.equal(dayState(recs, '2026-11-28', '2026-11-28'), 'open');
+});
