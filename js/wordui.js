@@ -128,7 +128,7 @@ export function initWordMode(ctx) {
   }
   const isLevels = () => w.game && w.game.mode === 'levels';
   const perks = () => (w.game && w.game.perks) || null; // the run's perk record (gold, deck, hand), or null
-  const perksEnabled = () => !!(ctx.store.settings && ctx.store.settings.perks);
+  const perksEnabled = () => !!(ctx.store.settings && ctx.store.settings.perks && !ctx.store.settings.practice); // Advanced under Free Play; never in practice mode
   /** A run earning gold and shopping between levels (a retry carries a hand but earns nothing). */
   const perkRun = () => !!(w.game && w.game.perks && !w.game.perks.retry);
   const reduceMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;

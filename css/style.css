@@ -208,6 +208,7 @@ svg { display: block; }
 .cal-day.live { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); cursor: pointer; }
 .cal-day.today b { text-decoration: underline; text-underline-offset: 3px; }
 .freeplay-live { text-align: center; font-size: 13px; }
+.freeplay-note { text-align: center; font-size: 12.5px; margin: -4px 0 0; }
 .btn-big { min-height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 8px 16px; }
 .btn-big .btn-main { font-size: 18px; font-weight: 700; }
 .btn-big .btn-sub { font-size: 12.5px; font-weight: 500; opacity: 0.75; }
