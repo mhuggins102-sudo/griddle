@@ -218,7 +218,7 @@ svg { display: block; }
 .btn-gear { padding: 0; display: grid; place-items: center; }
 .btn-gear svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
-.settings { padding: 0; }
+.settings { padding: 0; margin: -10px 0; } /* the rows meet the head and foot lines, so the first and last rows have the same space around their text as the rows between */
 .sheet .footnote { margin: 12px 0 4px; }
 .toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; cursor: pointer; }
 .toggle + .toggle { border-top: 1px solid var(--line); }
