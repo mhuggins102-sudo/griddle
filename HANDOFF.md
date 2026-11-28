@@ -1,5 +1,9 @@
 # Handoff notes (session of 15 Nov 2026, updated 18 Nov)
 
+28 Nov: a save slot per kind of game (`wordGame`, `challengeGame`, `dailyGame`; `gameSlot` in js/game.js; an old single-slot
+save of a daily or a challenge is moved at boot): free play, a challenge and a daily can all be in progress; the resume
+question is asked only within a kind. The Free Play sheet has Continue beside Play; the home buttons drop "Continue".
+
 28 Nov: Mamacita mode, a sub-switch of practice mode (`settings.mamacita`): a word may lock on locked tiles alone
 (`lockConflict` skips that rule when `state.rules.mamacita` is set; `syncRules` in wordui.js keeps the flag on the state
 while the setting is on) and a Boggle button in the HUD redraws every unlocked tile for a turn (engine action

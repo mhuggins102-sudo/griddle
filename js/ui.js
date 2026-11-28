@@ -9,6 +9,7 @@ import { initWordMode } from './wordui.js';
 import { initTutorial } from './tutorial.js';
 import { initLeaderboard, bestReachedBySize, seedReached } from './leaderboard.js';
 import { dailyKey, shiftDay, dailyRecords, dailyTarget, dayPossessive, archiveMonths, calendarWeeks, dayState } from './daily.js';
+import { gameSlot } from './game.js';
 import { CHALLENGES, CHALLENGE_BY_ID, challengeRecords, trophyCount, TROPHIES, TROPHY_NAMES } from './challenges.js';
 import { openSheet, closeSheet } from './sheet.js';
 import { setSoundEnabled, setSoundStyle, audioState } from './sound.js';
@@ -124,8 +125,15 @@ async function boot() {
     ui.store.currentGame = null;
     saveStore(ui.store);
   }
-  if (ui.store.wordGame && ui.store.wordGame.mode === 'challenge' && !CHALLENGE_BY_ID[ui.store.wordGame.challenge]) {
+  if (ui.store.wordGame && (ui.store.wordGame.mode === 'challenge' || ui.store.wordGame.mode === 'daily')) {
+    // a save from the days of one slot for every kind of game: it moves to its kind's slot
+    const g = ui.store.wordGame;
     ui.store.wordGame = null;
+    if (!ui.store[gameSlot(g.mode)]) ui.store[gameSlot(g.mode)] = g;
+    saveStore(ui.store);
+  }
+  if (ui.store.challengeGame && !CHALLENGE_BY_ID[ui.store.challengeGame.challenge]) {
+    ui.store.challengeGame = null;
     saveStore(ui.store);
   }
   ui.tutorial = initTutorial();
@@ -186,17 +194,19 @@ function showHome() {
   $('#opt-numerals-row').hidden = !SHOW_NUMBER_GAME;
   $('#btn-continue').hidden = !ui.store.currentGame;
   const s = ui.store;
-  const g = s.wordGame;
-  // the mode with a game in progress takes the primary slot and says so under its name; pressing it offers
-  // to continue or start over (no button is primary when nothing is in progress)
-  const live = g && g.state ? g.mode : null;
-  $('#btn-daily').classList.toggle('btn-primary', live === 'daily');
-  $('#btn-challenges').classList.toggle('btn-primary', live === 'challenge');
-  // Free Play gathers the size switch, Multi Round and Single Round in a sheet; the home button carries a game in progress
-  $('#btn-freeplay').classList.toggle('btn-primary', live === 'levels' || live === 'free');
-  $('#freeplay-sub').textContent = live === 'levels' || live === 'free' ? `${MODE_NAMES[live]} · ${describeSaved(g)}` : 'Multi Round or Single Round · 5×5 or 6×6';
+  // each kind of game keeps its own slot, so a Single or Multi Round, a challenge and a daily grid can all be in
+  // progress at once: every button with a game in progress is primary and says so under its name
+  const saved = (slot) => (s[slot] && s[slot].state ? s[slot] : null);
+  const fg = saved('wordGame');
+  const cg = saved('challengeGame');
+  const g = saved('dailyGame');
+  const live = g ? 'daily' : null;
+  $('#btn-daily').classList.toggle('btn-primary', !!g);
+  $('#btn-challenges').classList.toggle('btn-primary', !!cg);
+  $('#btn-freeplay').classList.toggle('btn-primary', !!fg);
+  $('#freeplay-sub').textContent = fg ? `${MODE_NAMES[fg.mode]} · ${describeSaved(fg)}` : 'Multi Round or Single Round · 5×5 or 6×6';
   const tc = trophyCount(s.word);
-  $('#challenges-sub').textContent = live === 'challenge' ? describeSaved(g) : tc.total ? `${tc.total} of ${tc.of} trophies won` : `${tc.of} challenges · trophies to win`;
+  $('#challenges-sub').textContent = cg ? describeSaved(cg) : tc.total ? `${tc.total} of ${tc.of} trophies won` : `${tc.of} challenges · trophies to win`;
   // the daily grid: today's until it is played (or given up), then yesterday's if that one was missed, then
   // it waits for tomorrow; a daily in progress (today's or yesterday's) carries on from the button
   const today = dailyKey();
@@ -211,7 +221,7 @@ function showHome() {
   else dailySub = 'Same for everyone • One try';
   $('#daily-sub').textContent = dailySub;
   showScreen('screen-home'); // the figures live on the Stats screen
-  if (!g && ui.word) ui.word.prefetch(1, boardSize()); // a new run's first board is chosen while the player is here
+  if (!fg && ui.word) ui.word.prefetch(1, boardSize()); // a new run's first board is chosen while the player is here
 }
 
 const MODE_NAMES = { levels: 'Multi Round', free: 'Single Round', daily: 'Daily Grid', challenge: 'Challenge' };
@@ -221,7 +231,7 @@ let archiveMonth = null; // 'YYYY-MM' on show
 
 /** The Daily Grid button: the day on offer, the grid in progress, or (both today's and yesterday's done) the archive. */
 function pressDaily() {
-  const g = ui.store.wordGame;
+  const g = ui.store.dailyGame;
   if (g && g.state && g.mode === 'daily') return chooseMode('daily', g.daily);
   if (dailyTarget(ui.store.word)) return chooseMode('daily');
   openDailyArchive();
@@ -243,7 +253,7 @@ function renderDailyArchive() {
   $('#archive-prev').disabled = i <= 0;
   $('#archive-next').disabled = i < 0 || i >= months.length - 1;
   const recs = dailyRecords(ui.store.word);
-  const g = ui.store.wordGame;
+  const g = ui.store.dailyGame;
   const live = g && g.state && g.mode === 'daily' ? g.daily : null;
   const grid = $('#archive-grid');
   grid.innerHTML = calendarWeeks(y, m).flat().map((key) => {
@@ -280,7 +290,7 @@ function stepArchive(dir) {
 /** The Challenges page: every challenge with its twist, its targets, the device's best and the trophies won; the one in progress is marked. */
 function renderChallenges() {
   const recs = challengeRecords(ui.store.word);
-  const g = ui.store.wordGame;
+  const g = ui.store.challengeGame;
   const tc = trophyCount(ui.store.word);
   $('#ch-count').textContent = `${tc.total} / ${tc.of}`;
   $('#ch-count').title = `${tc.gold} gold, ${tc.silver} silver, ${tc.bronze} bronze`;
@@ -321,37 +331,37 @@ function describeSaved(g) {
 
 /** Start a fresh game of a mode; the saved game, if any, is gone by now. The daily is today's grid, or yesterday's once today's is done. */
 function startMode(mode, id = null) {
-  ui.store.wordGame = null;
+  ui.store[gameSlot(mode)] = null;
   if (mode === 'levels') ui.word.start(false, { mode: 'levels', level: 1, size: boardSize() });
   else if (mode === 'challenge') ui.word.start(false, { mode: 'challenge', challenge: id });
   else if (mode === 'daily') ui.word.start(false, { mode: 'daily', day: id || dailyTarget(ui.store.word) || dailyKey() });
   else ui.word.start(false, { mode: 'free', size: boardSize() });
 }
 
-/** The saved game is given up for another: a daily grid given up counts as the day's one try (it cannot be restarted for a better run). */
-function giveUpSaved() {
-  const g = ui.store.wordGame;
+/** The saved game of a kind is given up for another of that kind: a daily grid given up counts as the day's one try (it cannot be restarted for a better run). */
+function giveUpSaved(mode) {
+  const g = ui.store[gameSlot(mode)];
   if (g && g.mode === 'daily' && g.daily) {
     ui.store.word ||= { gamesPlayed: 0, best: null, history: [] };
     ui.store.word.dailies ||= {};
     ui.store.word.dailies[g.daily] = { size: g.size, score: null, abandoned: true, at: new Date().toISOString() };
   }
-  ui.store.wordGame = null;
+  ui.store[gameSlot(mode)] = null;
   saveStore(ui.store);
 }
 
 let resumeChoice = null; // the mode (and challenge) the player pressed while a game was saved
 
 /**
- * A mode button was pressed. With nothing saved the game starts; today's daily grid in progress simply
- * carries on (it is one try, never restarted); otherwise a sheet offers to continue the saved game or to
- * start the chosen one instead.
+ * A mode was chosen. Only a game of the same kind matters (a challenge and a Single Round can both be in
+ * progress): with none saved the game starts; the daily grid in progress simply carries on when it is the
+ * one asked for; otherwise a sheet offers to continue the saved game or to start the chosen one instead.
  */
 function chooseMode(mode, id = null) {
-  const g = ui.store.wordGame;
+  const g = ui.store[gameSlot(mode)];
   if (!g || !g.state) return startMode(mode, id);
   const wantDay = mode === 'daily' ? id || dailyTarget(ui.store.word) || dailyKey() : null;
-  if (mode === 'daily' && g.mode === 'daily' && g.daily === wantDay) return ui.word.start(true); // the daily in progress is only ever continued
+  if (mode === 'daily' && g.mode === 'daily' && g.daily === wantDay) return ui.word.start(true, { mode }); // the daily in progress is only ever continued
   const saved = g.mode === 'challenge' ? `${savedChallengeName(g)} challenge` : MODE_NAMES[g.mode] || 'Game';
   const dailySaved = g.mode === 'daily' && g.daily;
   resumeChoice = { mode, id };
@@ -1031,12 +1041,11 @@ function wireEvents() {
   $('#btn-freeplay-go').addEventListener('click', () => {
     closeSheet($('#freeplay'));
     const mode = document.querySelector('input[name="opt-mode"]:checked').value;
-    if (freePlaySaved()) startMode(mode); // Play over a Single or Multi Round in progress starts afresh; Continue sits beside it
-    else chooseMode(mode); // a daily or a challenge in progress still gets the question (a daily given up is spent)
+    startMode(mode); // Play starts afresh (over a Single or Multi Round in progress too: Continue sits beside it); a challenge or a daily in progress is untouched, in its own slot
   });
   $('#btn-freeplay-continue').addEventListener('click', () => {
     closeSheet($('#freeplay'));
-    ui.word.start(true);
+    ui.word.start(true, { mode: 'free' });
   });
   $('#freeplay').addEventListener('click', (e) => {
     if (e.target === $('#freeplay')) closeSheet($('#freeplay'));
@@ -1050,14 +1059,16 @@ function wireEvents() {
   $('#archive-prev').addEventListener('click', () => stepArchive(-1));
   $('#archive-next').addEventListener('click', () => stepArchive(1));
   $('#btn-resume-continue').addEventListener('click', () => {
+    const choice = resumeChoice;
     closeResume();
-    ui.word.start(true);
+    ui.word.start(true, { mode: choice ? choice.mode : 'free' });
   });
   $('#btn-resume-new').addEventListener('click', () => {
     const choice = resumeChoice;
     closeResume();
-    giveUpSaved();
-    if (choice) startMode(choice.mode, choice.id);
+    if (!choice) return;
+    giveUpSaved(choice.mode);
+    startMode(choice.mode, choice.id);
   });
   $('#btn-challenges').addEventListener('click', showChallenges);
   $('#ch-home').addEventListener('click', showHome);

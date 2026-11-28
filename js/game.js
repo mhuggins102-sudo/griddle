@@ -4,6 +4,16 @@ import { createState, applyAction, encodeAction, allGoalsHold, scoreBreakdown, g
 import { mulberry32, randomSeed, shuffle } from './rng.js';
 
 export const STORAGE_KEY = 'gridbid.v1'; // kept through the rename so saved progress survives
+
+/**
+ * A word game in progress is saved in a slot of its own kind, so a Single or Multi Round, a challenge and a
+ * daily grid can all be in progress at once without one giving up another: wordGame (Single and Multi Round),
+ * challengeGame, dailyGame.
+ */
+export const GAME_SLOTS = ['wordGame', 'challengeGame', 'dailyGame'];
+export function gameSlot(mode) {
+  return mode === 'challenge' ? 'challengeGame' : mode === 'daily' ? 'dailyGame' : 'wordGame';
+}
 export const HISTORY_LIMIT = 50;
 
 export function defaultStore() {
@@ -16,7 +26,9 @@ export function defaultStore() {
     settings: { numerals: false, practice: false, showWords: false, sound: true }, // practice: Undo on, nothing counted; showWords: its word list
     currentGame: null,
     word: { gamesPlayed: 0, best: null, history: [] },
-    wordGame: null,
+    wordGame: null, // a Single or Multi Round in progress
+    challengeGame: null, // a challenge in progress
+    dailyGame: null, // a daily grid in progress
     leaderboard: { playerId: null, name: null, status: 'unasked', pending: [], removals: [], rename: null }, // who this device is on the leaderboard, and what still has to reach it
   };
 }
