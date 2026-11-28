@@ -1,5 +1,10 @@
 # Handoff notes (session of 15 Nov 2026, updated 18 Nov)
 
+28 Nov: Mamacita mode, a sub-switch of practice mode (`settings.mamacita`): a word may lock on locked tiles alone
+(`lockConflict` skips that rule when `state.rules.mamacita` is set; `syncRules` in wordui.js keeps the flag on the state
+while the setting is on) and a Boggle button in the HUD redraws every unlocked tile for a turn (engine action
+'boggle', its own shake and sound). Deliberately absent from the rulebook and the tutorial. Probe `.scratch/mamacita.cjs`.
+
 28 Nov: the Daily Grid has an archive: with today's and yesterday's done the button opens a calendar sheet
 (`#daily-archive`, helpers `archiveMonths`/`calendarWeeks`/`dayState`/`dayPossessive` in `js/daily.js`) of every day since
 `DAILY_FIRST`, each tappable to play or showing its score; every day's record is kept now and posts to its day's board

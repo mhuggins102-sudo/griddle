@@ -155,6 +155,9 @@
           <button class="hud-item hud-button" id="w-score-item" aria-label="Score; tap for the breakdown"><span class="hud-label">Score</span><span id="w-score" class="hud-value">0</span></button>
           <div class="hud-tools">
             <button id="w-hand" class="btn btn-icon hand-btn" aria-label="Shop" hidden><span class="hand-gold" id="w-hand-goldface">◆ 0</span></button>
+            <button id="w-boggle" class="btn btn-icon" aria-label="Boggle: redraw every unlocked tile" hidden>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="5" y="5" width="10" height="10" rx="2"/><circle cx="8" cy="8" r="1.1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none"/><path d="M2.5 6.5 1.5 4.5M17.5 6.5l1-2M2.5 13.5l-1 2M17.5 13.5l1 2"/></svg>
+            </button>
             <button id="w-undo" class="btn btn-icon" aria-label="Undo the last move">
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 4.5 4 8l3.5 3.5M4.5 8H12a4 4 0 0 1 0 8H9"/></svg>
             </button>
@@ -310,6 +313,7 @@
             </label>
             <label class="toggle"><span>Practice mode <small>Unlimited undos; no stats/leaderboard</small></span><input type="checkbox" class="switch" role="switch" id="opt-practice"></label>
             <label class="toggle toggle-sub" id="opt-show-words-row" hidden><span>Show available words</span><input type="checkbox" class="switch" role="switch" id="opt-show-words" disabled></label>
+            <label class="toggle toggle-sub" id="opt-mamacita-row" hidden><span>Mamacita mode <small>Words may lock on locked tiles; Boggle redraws every unlocked tile</small></span><input type="checkbox" class="switch" role="switch" id="opt-mamacita" disabled></label>
             <label class="toggle" id="opt-numerals-row" hidden><span>Number game: numerals instead of dice pips</span><input type="checkbox" class="switch" role="switch" id="opt-numerals"></label>
           </div>
         </div>

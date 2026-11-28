@@ -135,6 +135,12 @@ const CUES = {
     tone(ac, { freq: 880, type: 'sine', start: 0.26, dur: 0.22, gain: 0.16 });
     tone(ac, { freq: 1320, type: 'sine', start: 0.3, dur: 0.25, gain: 0.1 });
   },
+  // Boggle: the tiles rattle in their tray, then settle
+  boggle: (ac) => {
+    for (let i = 0; i < 9; i++) noise(ac, { start: i * 0.04, dur: 0.045, gain: 0.12, from: 1800 + (i % 3) * 500, to: 600, q: 2 });
+    tone(ac, { freq: 660, type: 'triangle', start: 0.4, dur: 0.14, gain: 0.12 });
+    tone(ac, { freq: 990, type: 'triangle', start: 0.48, dur: 0.2, gain: 0.1 });
+  },
   // a rising three-note chord as the word locks in
   lock: (ac) => {
     tone(ac, { freq: 523, type: 'triangle', dur: 0.3, gain: 0.14 });
@@ -196,6 +202,10 @@ const PLAYFUL = {
   slide: (ac) => {
     tone(ac, { freq: 300, to: 900, type: 'square', dur: 0.12, gain: 0.05 });
     tone(ac, { freq: 900, to: 450, type: 'triangle', start: 0.1, dur: 0.12, gain: 0.08 });
+  },
+  boggle: (ac) => {
+    for (let i = 0; i < 8; i++) tone(ac, { freq: 220 + ((i * 137) % 420), to: 160, type: 'square', start: i * 0.045, dur: 0.05, gain: 0.05 });
+    tone(ac, { freq: 500, to: 1200, type: 'triangle', start: 0.4, dur: 0.22, gain: 0.1 });
   },
   swap: (ac) => {
     [660, 990, 660].forEach((f, i) => tone(ac, { freq: f, type: 'square', start: i * 0.07, dur: 0.06, gain: 0.05 }));

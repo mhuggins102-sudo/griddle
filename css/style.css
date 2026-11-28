@@ -186,6 +186,9 @@ svg { display: block; }
 .home-buttons { display: flex; flex-direction: column; gap: 10px; }
 .freeplay-scroll { display: flex; flex-direction: column; gap: 10px; padding-bottom: 4px; }
 .seg.disabled { opacity: 0.45; pointer-events: none; }
+/* Boggle (Mamacita mode): the whole tray rattles while the unlocked tiles spin to their new letters */
+@keyframes boardShake { 0%, 100% { transform: translate(0, 0) rotate(0); } 15% { transform: translate(-4px, 2px) rotate(-0.8deg); } 30% { transform: translate(4px, -2px) rotate(0.8deg); } 45% { transform: translate(-3px, -2px) rotate(-0.6deg); } 60% { transform: translate(3px, 2px) rotate(0.6deg); } 75% { transform: translate(-2px, 1px) rotate(-0.3deg); } }
+.board.boggling { animation: boardShake 480ms ease-in-out; }
 /* the Daily Grid archive: a month at a time */
 .cal-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0 8px; }
 .cal-nav b { font-size: 17px; }
@@ -1055,7 +1058,7 @@ svg { display: block; }
 
 @media (prefers-reduced-motion: reduce) {
   .tile { transition: none; }
-  .tile.bump, .tile.swap-arc, .tile.flip, .tile.flip-down, .tile.spin, .tile.lock-pop, .tile.wild-pop, .tile.shake, .goalbar.celebrate, .btn-advance, .goalbar.reached .goalbar-fill, .tilemenu, .strip-msg, .strip-action { animation: none; }
+  .tile.bump, .tile.swap-arc, .tile.flip, .tile.flip-down, .tile.spin, .tile.lock-pop, .tile.wild-pop, .tile.shake, .board.boggling, .goalbar.celebrate, .btn-advance, .goalbar.reached .goalbar-fill, .tilemenu, .strip-msg, .strip-action { animation: none; }
   .float { animation: floatStill 1100ms linear forwards; }
 }
 
