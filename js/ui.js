@@ -8,7 +8,7 @@ import { ANIM_MS, wait, neighbours, buildBoardSkeleton, tileIn, animateAction, c
 import { initWordMode } from './wordui.js';
 import { initTutorial } from './tutorial.js';
 import { initLeaderboard, bestReachedBySize, seedReached } from './leaderboard.js';
-import { dailyKey, shiftDay, dailyRecords, dailyTarget, dayPossessive, archiveMonths, calendarWeeks, dayState } from './daily.js';
+import { dailyKey, shiftDay, dailyRecords, dailyTarget, dayPlayed, dayPossessive, archiveMonths, calendarWeeks, dayState } from './daily.js';
 import { gameSlot } from './game.js';
 import { CHALLENGES, CHALLENGE_BY_ID, challengeRecords, trophyCount, TROPHIES, TROPHY_NAMES } from './challenges.js';
 import { openSheet, closeSheet } from './sheet.js';
@@ -217,7 +217,7 @@ function showHome() {
   $('#btn-daily').disabled = false; // with today's and yesterday's done the button opens the archive
   let dailySub;
   if (inPlay) dailySub = `${g.daily === today ? '' : `${dayPossessive(g.daily)} grid · `}${describeSaved(g)}`;
-  else if (recs[today]) dailySub = `${recs[today].abandoned ? 'Given up today' : `Today's Score: ${recs[today].score} points`} • ${target ? "Play yesterday's grid" : 'Archive'}`;
+  else if (dayPlayed(recs, today)) dailySub = `Today's Score: ${recs[today].score} points • ${target ? "Play yesterday's grid" : 'Archive'}`;
   else dailySub = 'Same for everyone • One try';
   $('#daily-sub').textContent = dailySub;
   showScreen('screen-home'); // the figures live on the Stats screen
@@ -261,9 +261,9 @@ function renderDailyArchive() {
     const state = dayState(recs, key, today, live);
     const day = Number(key.slice(-2));
     const r = recs[key];
-    const sub = state === 'played' ? String(r.score) : state === 'given-up' ? '✕' : state === 'open' ? 'play' : state === 'live' ? 'go on' : '';
+    const sub = state === 'played' ? String(r.score) : state === 'open' ? 'play' : state === 'live' ? 'go on' : '';
     const tappable = state === 'open' || state === 'live' || state === 'played';
-    const label = `${dayPossessive(key, today)} grid: ${state === 'played' ? `${r.score} points` : state === 'given-up' ? 'given up' : state === 'open' ? 'open to play' : state === 'live' ? 'in progress' : state === 'future' ? 'not yet' : 'before the first grid'}`;
+    const label = `${dayPossessive(key, today)} grid: ${state === 'played' ? `${r.score} points` : state === 'open' ? 'open to play' : state === 'live' ? 'in progress' : state === 'future' ? 'not yet' : 'before the first grid'}`;
     const cls = `cal-day ${state}${key === today ? ' today' : ''}`;
     return tappable
       ? `<button type="button" class="${cls}" data-day="${key}" data-state="${state}" aria-label="${label}"><b>${day}</b><small>${sub}</small></button>`
@@ -338,10 +338,10 @@ function startMode(mode, id = null) {
   else ui.word.start(false, { mode: 'free', size: boardSize() });
 }
 
-/** The saved game of a kind is given up for another of that kind: a daily grid given up counts as the day's one try (it cannot be restarted for a better run). */
+/** The saved game of a kind is given up for another of that kind. A daily grid given up is noted, without a score, and stays open to play again. */
 function giveUpSaved(mode) {
   const g = ui.store[gameSlot(mode)];
-  if (g && g.mode === 'daily' && g.daily) {
+  if (g && g.mode === 'daily' && g.daily && !dayPlayed(dailyRecords(ui.store.word), g.daily)) {
     ui.store.word ||= { gamesPlayed: 0, best: null, history: [] };
     ui.store.word.dailies ||= {};
     ui.store.word.dailies[g.daily] = { size: g.size, score: null, abandoned: true, at: new Date().toISOString() };
@@ -366,10 +366,9 @@ function chooseMode(mode, id = null) {
   const dailySaved = g.mode === 'daily' && g.daily;
   resumeChoice = { mode, id };
   $('#resume-title').textContent = `${saved} in progress`;
-  // the day named as the home screen and the leaderboard name it; giving a daily up spends that day's one try, whatever the day
+  // the day named as the home screen and the leaderboard name it; a daily given up stays open to play again from the start
   const dayName = !dailySaved ? '' : dayPossessive(g.daily);
-  const tryOf = dayName === "Today's" ? "today's" : dayName === "Yesterday's" ? "yesterday's" : "that day's";
-  $('#resume-detail').textContent = (dailySaved ? `${dayName} grid · ` : '') + describeSaved(g) + (dailySaved ? `. Giving it up counts as ${tryOf} try.` : '');
+  $('#resume-detail').textContent = (dailySaved ? `${dayName} grid · ` : '') + describeSaved(g) + (dailySaved ? '. Given up, it can be played again from the start.' : '');
   $('#btn-resume-continue').textContent = `Continue ${saved}`;
   const chosen = mode === 'challenge' ? `the ${CHALLENGE_BY_ID[id] ? CHALLENGE_BY_ID[id].name : ''} challenge` : mode === 'daily' ? `${dayPossessive(wantDay)} grid` : MODE_NAMES[mode];
   const sameGame = mode === g.mode && (mode !== 'challenge' || g.challenge === id); // the game in progress itself: continue it, or start it over

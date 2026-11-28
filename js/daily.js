@@ -36,12 +36,18 @@ export function dailyRecords(word) {
   return out;
 }
 
+/** Whether a day's grid has been played to a score (a grid given up has none, and stays open to play). */
+export function dayPlayed(recs, key) {
+  const r = recs[key];
+  return !!r && typeof r.score === 'number';
+}
+
 /** The grid the Daily Grid button offers: today's if not yet played, else yesterday's if not yet played, else null (the archive then). */
 export function dailyTarget(word, today = dailyKey()) {
   const recs = dailyRecords(word);
-  if (!recs[today]) return today;
+  if (!dayPlayed(recs, today)) return today;
   const yday = shiftDay(today, -1);
-  if (!recs[yday]) return yday;
+  if (!dayPlayed(recs, yday)) return yday;
   return null;
 }
 
@@ -101,13 +107,11 @@ export function calendarWeeks(year, month) {
 
 /**
  * A day's standing in the archive: 'future' (not yet), 'before' (before the first daily), 'live' (the grid in
- * progress), 'played' (a score), 'given-up' (spent without a score) or 'open' (still to play).
+ * progress), 'played' (a score) or 'open' (still to play; a grid given up without a score is open again).
  */
 export function dayState(recs, key, today = dailyKey(), live = null) {
   if (key > today) return 'future';
   if (key < DAILY_FIRST) return 'before';
   if (live && live === key) return 'live';
-  const r = recs[key];
-  if (!r) return 'open';
-  return r.abandoned || typeof r.score !== 'number' ? 'given-up' : 'played';
+  return dayPlayed(recs, key) ? 'played' : 'open';
 }

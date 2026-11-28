@@ -43,7 +43,8 @@ test('dailyRecords merges the per-day map with the old single field; dailyTarget
   assert.deepEqual(Object.keys(dailyRecords(word)).sort(), ['2026-11-13', '2026-11-15']);
   assert.equal(dailyTarget({}, '2026-11-15'), '2026-11-15'); // nothing played: today
   assert.equal(dailyTarget(word, '2026-11-15'), '2026-11-14'); // today done, yesterday missed: yesterday
-  assert.equal(dailyTarget({ dailies: { '2026-11-15': { score: 1 }, '2026-11-14': { score: null, abandoned: true } } }, '2026-11-15'), null); // both done (one given up): wait
+  assert.equal(dailyTarget({ dailies: { '2026-11-15': { score: 1 }, '2026-11-14': { score: null, abandoned: true } } }, '2026-11-15'), '2026-11-14'); // today done, yesterday given up: yesterday is open again
+  assert.equal(dailyTarget({ dailies: { '2026-11-15': { score: 1 }, '2026-11-14': { score: 0 } } }, '2026-11-15'), null); // both scored (a zero counts): wait
   assert.equal(dailyTarget({ dailies: { '2026-11-14': { score: 9 } } }, '2026-11-15'), '2026-11-15'); // yesterday done, today not: today
 });
 
@@ -69,7 +70,7 @@ test('the archive: day names, the months it spans, a month as weeks, and each da
   assert.equal(dayState(recs, '2026-11-14', '2026-11-28'), 'before');
   assert.equal(dayState(recs, '2026-11-15', '2026-11-28'), 'open');
   assert.equal(dayState(recs, '2026-11-20', '2026-11-28'), 'played');
-  assert.equal(dayState(recs, '2026-11-21', '2026-11-28'), 'given-up');
+  assert.equal(dayState(recs, '2026-11-21', '2026-11-28'), 'open', 'a grid given up is open again');
   assert.equal(dayState(recs, '2026-11-22', '2026-11-28', '2026-11-22'), 'live');
   assert.equal(dayState(recs, '2026-11-28', '2026-11-28'), 'open');
 });
