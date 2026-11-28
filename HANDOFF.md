@@ -1,5 +1,9 @@
 # Handoff notes (session of 15 Nov 2026, updated 18 Nov)
 
+28 Nov: the Stats sheet's second filter is the kind of game (`stats.kind` in js/ui.js): All games, Daily (the daily
+grids), Base (every board without perk cards, daily grids included: the old No cards) and Advanced (perk runs: the old
+Perk cards). The row always shows.
+
 28 Nov: a daily grid given up (no score) stays open to play again, from the button and the archive (`dayPlayed` in
 js/daily.js); only a scored day is spent.
 
