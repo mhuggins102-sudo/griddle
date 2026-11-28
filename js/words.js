@@ -358,12 +358,13 @@ export function sameWordInflected(a, b, dict) {
  */
 export function lockConflict(state, word, cells, dict = null) {
   const key = cellKey(cells);
+  const mamacita = !!(state.rules && state.rules.mamacita); // practice mode's house rules: locked tiles are fair game for a new word, even the very same tiles
   for (const w of state.words) {
     if (w.word === word) return `${word} is already locked`;
-    if (w.key === key) return 'those tiles are already locked as a word';
+    if (w.key === key && !mamacita) return 'those tiles are already locked as a word';
     if (w.cells.every((c) => cells.includes(c)) && sameWordInflected(word, w.word, dict)) return `${word} is just ${w.word} with an ending`;
   }
-  if (cells.every((c) => state.locked.includes(c)) && !(state.rules && state.rules.mamacita)) return 'a new word needs at least one unlocked tile'; // Mamacita mode (practice) lets a word lock on locked tiles alone
+  if (cells.every((c) => state.locked.includes(c)) && !mamacita) return 'a new word needs at least one unlocked tile';
   return wordRuleReason(state, word, cells);
 }
 

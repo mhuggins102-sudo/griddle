@@ -363,6 +363,15 @@ test('Mamacita mode (practice): a word may lock on locked tiles alone, and Boggl
   assert.equal(locked.score, s.score + 5);
   assert.equal(findWords(locked, dict).find((w) => w.word === 'CAT').reason, 'CAT is already locked', 'the repeat rule still holds');
   assert.equal(findWords(m, dict).find((w) => w.word === 'CATS').reason, 'CATS is already locked');
+  // a different word on the very same tiles counts too (DOG then GOD), the ending rule still not
+  let d = createWordState(boardFrom(['DOGXX', 'XXXXX', 'XXXXX', 'XXXXX', 'XXXXX']), { E: 3 }, 5);
+  d = lockWord(d, findWords(d, dict).find((w) => w.word === 'DOG'));
+  assert.equal(findWords(d, dict).find((w) => w.word === 'GOD').reason, 'those tiles are already locked as a word');
+  const dm = { ...d, rules: { mamacita: true } };
+  assert.equal(findWords(dm, dict).find((w) => w.word === 'GOD').lockable, true);
+  let p = createWordState(boardFrom(['PLAYS', 'XXXXX', 'XXXXX', 'XXXXX', 'XXXXX']), { E: 3 }, 5);
+  p = lockWord(p, findWords(p, dict).find((w) => w.word === 'PLAY'));
+  assert.match(findWords({ ...p, rules: { mamacita: true } }, dict).find((w) => w.word === 'PLAYS').reason, /with an ending/);
   // Boggle
   assert.throws(() => applyWordAction(s, { type: 'boggle' }), /Mamacita/);
   const b = applyWordAction(m, { type: 'boggle' });
