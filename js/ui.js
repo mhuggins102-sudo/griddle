@@ -815,12 +815,13 @@ async function copyShare() {
 // ---------------------------------------------------------------------------
 // Stats: the finished boards, filtered by board size and by whether perk cards were on
 
-const stats = { size: 'all', perks: 'all', cardsSort: 'use', recentOpen: false }; // the filter in force
+const stats = { size: 'all', kind: 'all', cardsSort: 'use', recentOpen: false }; // the filter in force: kind is all, daily, base (no cards) or advanced (perk cards)
 
 /** The history entries the filter keeps. */
 function statsEntries(filter = stats) {
   const hist = (ui.store.word && ui.store.word.history) || [];
-  return hist.filter((g) => (filter.size === 'all' || (g.size === 6 ? 6 : 5) === filter.size) && (filter.perks === 'all' || !!g.perks === (filter.perks === 'on')));
+  const kindOk = (g) => (filter.kind === 'daily' ? g.mode === 'daily' : filter.kind === 'advanced' ? !!g.perks : filter.kind === 'base' ? !g.perks : true); // base is every board without cards, the daily grids among them
+  return hist.filter((g) => (filter.size === 'all' || (g.size === 6 ? 6 : 5) === filter.size) && kindOk(g));
 }
 
 /** The runs among some entries: boards sharing a run id (older boards, without one, count as a run each). */
@@ -840,10 +841,10 @@ function statsSummary(entries, filter) {
   const levels = entries.filter((g) => g.mode === 'levels');
   let top = Math.max(0, ...levels.map((g) => (g.passed ? g.level + 1 : g.level)));
   const sizes = filter.size === 'all' ? [5, 6] : [filter.size];
-  const modes = filter.perks === 'all' ? ['', 'Perks'] : [filter.perks === 'on' ? 'Perks' : ''];
+  const modes = filter.kind === 'all' ? ['', 'Perks'] : filter.kind === 'advanced' ? ['Perks'] : filter.kind === 'base' ? [''] : []; // the daily grid has no levels
   for (const size of sizes) for (const mode of modes) top = Math.max(top, w[`bestReached${mode}${size}`] || 0);
   let best = Math.max(0, ...entries.map((g) => g.score));
-  if (filter.perks !== 'on') for (const size of sizes) best = Math.max(best, w[size === 6 ? 'best6' : 'best'] || 0);
+  if (filter.kind === 'all' || filter.kind === 'base') for (const size of sizes) best = Math.max(best, w[size === 6 ? 'best6' : 'best'] || 0);
   const words = entries.reduce((a, g) => a + g.words.length, 0);
   const bestWord = entries.flatMap((g) => g.words).sort((a, b) => b.score - a.score)[0] || null;
   const perkBoards = entries.filter((g) => g.perks);
@@ -912,18 +913,16 @@ function renderStats() {
     body.innerHTML = '<p class="hint">No games finished yet.</p>';
     return;
   }
-  const hist = w.history || [];
-  const anyPerks = hist.some((g) => g.perks);
-  // the filters: board size, then whether perk cards were on (shown once any perk run exists)
-  let html = `<div class="stats-filters">${seg('stats-size', stats.size, [['all', 'All sizes'], [5, '5×5'], [6, '6×6']], 'Board size')}${anyPerks ? seg('stats-perks', stats.perks, [['all', 'All games'], ['off', 'No cards'], ['on', 'Perk cards']], 'Perk cards') : ''}</div>`;
+  // the filters: board size, then the kind of game: every board, the daily grids, free play without cards (base) or with (advanced)
+  let html = `<div class="stats-filters">${seg('stats-size', stats.size, [['all', 'All sizes'], [5, '5×5'], [6, '6×6']], 'Board size')}${seg('stats-kind', stats.kind, [['all', 'All games'], ['daily', 'Daily'], ['base', 'Base'], ['advanced', 'Advanced']], 'Kind of game')}</div>`;
   const entries = statsEntries();
   const sum = statsSummary(entries.filter((g) => g.mode !== 'challenge'), stats); // challenges keep their own records; they stay in the recent list
-  const withCards = stats.perks !== 'off' && entries.some((g) => g.perks);
+  const withCards = (stats.kind === 'all' || stats.kind === 'advanced') && entries.some((g) => g.perks);
   html += tilesHtml(sum, withCards);
   html += recentHtml(entries);
   body.innerHTML = html;
   for (const r of body.querySelectorAll('input[name="stats-size"]')) r.addEventListener('change', () => { stats.size = r.value === 'all' ? 'all' : Number(r.value); renderStats(); });
-  for (const r of body.querySelectorAll('input[name="stats-perks"]')) r.addEventListener('change', () => { stats.perks = r.value; renderStats(); });
+  for (const r of body.querySelectorAll('input[name="stats-kind"]')) r.addEventListener('change', () => { stats.kind = r.value; renderStats(); });
   $('#stats-cards-open').addEventListener('click', openStatsCards);
   const recent = body.querySelector('.stats-recent');
   recent.addEventListener('toggle', () => { stats.recentOpen = recent.open; });
