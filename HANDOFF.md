@@ -1,5 +1,11 @@
 # Handoff notes (session of 15 Nov 2026, updated 18 Nov)
 
+29 Nov: the score popup in play is the result card's popup (`#w-tilepop`, `openPopAt(html, anchor, 'below')` puts it
+under the HUD score or the level bar, arrow up) with the breakdown line by line (`scorePopHtml`); the old dark toast
+(`#w-pop`, `.score-pop`, `showPop`) is gone. The result card's spare-turns tile reads "3 turns" and opens a popup
+(`tilePopHtml('turns')`: 10 points per remaining turn); `.rs-tile.pos` keeps a button tile's number green. The turn
+counter holds at the last move once the board is full or a finish is pending (`renderHud`'s `stopped`, `finishSoon`).
+
 28 Nov: the Stats sheet's second filter is the kind of game (`stats.kind` in js/ui.js): All games, Daily (the daily
 grids), Base (every board without perk cards, daily grids included: the old No cards) and Advanced (perk runs: the old
 Perk cards). The row always shows.

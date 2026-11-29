@@ -970,13 +970,6 @@ svg { display: block; }
 .result-titles { display: flex; flex-direction: column; min-width: 0; }
 .result-titles .breakdown { font-size: 13px; }
 
-.score-pop {
-  position: fixed; left: 50%; top: 110px; transform: translateX(-50%);
-  max-width: min(92vw, 420px); background: var(--ink); color: var(--bg);
-  padding: 10px 14px; border-radius: 12px; font-size: 14px; line-height: 1.5; z-index: 25; box-shadow: var(--shadow);
-}
-.score-pop b { font-weight: 800; }
-
 /* With the found-words list showing, the board gives up a little height; on short screens the list drops to one row instead */
 .word-screen:has(#w-found-wrap:not([hidden])) .board.plain { max-width: min(100%, max(230px, calc(100vh - 370px))); max-width: min(100%, max(230px, calc(100dvh - 370px))); } /* never below a readable size (a phone on its side) */
 @media (max-height: 700px) {
@@ -1165,6 +1158,8 @@ svg { display: block; }
 .rs-tile small { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; }
 .rs-tile.zero b { color: var(--muted); } /* a bonus that did not happen */
 button.rs-tile { cursor: pointer; font: inherit; color: inherit; text-align: center; }
+.rs-tile.pos { color: var(--ok); } /* a bonus tile is green whether or not it is a button (the tiles tile opens the ladder) */
+.rs-tile.neg { color: var(--danger); }
 button.rs-tile:active { background: var(--line); }
 /* A popup above a result tile: the words with their scores, or the tile ladder with this board's row marked */
 .tilepop {
@@ -1173,9 +1168,15 @@ button.rs-tile:active { background: var(--line); }
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22); font-size: 14px; animation: msgIn 140ms ease-out;
 }
 .tilepop::after { content: ""; position: absolute; left: var(--arrow-x, 50%); bottom: -7px; width: 12px; height: 12px; background: var(--panel); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); transform: translateX(-50%) rotate(45deg); }
+.tilepop.below::after { bottom: auto; top: -7px; border-right: 0; border-bottom: 0; border-left: 1px solid var(--line); border-top: 1px solid var(--line); } /* under its anchor: the arrow points up */
 .tilepop .tp-row { display: flex; justify-content: space-between; gap: 18px; padding: 3px 0; font-weight: 700; letter-spacing: 0.03em; }
 .tilepop .tp-row b { color: var(--ok); font-variant-numeric: tabular-nums; }
+.tilepop .tp-row.plain b, .tilepop .tp-row.total b { color: var(--ink); } /* word points and the total are not bonuses */
+.tilepop .tp-row.zero b { color: var(--muted); }
+.tilepop .tp-row.neg b { color: var(--danger); }
+.tilepop .tp-row.perk b { color: var(--gold); }
 .tilepop .tp-row + .tp-row { border-top: 1px solid var(--line); }
+.tilepop .tp-row.total { border-top: 2px solid var(--ink); margin-top: 2px; } /* after the separator rule, which it ties on specificity */
 .tilepop .tp-empty { color: var(--muted); }
 .tilepop table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .tilepop th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; text-align: left; padding: 0 10px 4px 6px; }
