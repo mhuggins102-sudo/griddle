@@ -21,7 +21,7 @@ import {
 import {
   DICT_VERSION, dealLetters, createWordState, applyWordAction, validateWordAction, findWords, findWordAt, lockWord, parseDictionary, bagTotal, letterValue,
   describeWordCells, wordShareLine, slideMoves, coverageBonusFor, finalScore, shortfallPenalty, nudgeLetter, lineCellsFree,
-  turnLimit, gridOfState, WILD, LETTERS, COVERAGE_TARGET, WILD_COST, SIZES, fullCoverTurnBonus, isBoardFull,
+  turnLimit, gridOfState, WILD, LETTERS, COVERAGE_TARGET, WILD_COST, SIZES, fullCoverTurnBonus, isBoardFull, FULL_COVER_TURN_BONUS,
   COVERAGE_LADDER, MAX_WILDS, moveRefusal,
 } from './words.js';
 import { botPlay, goalFor, targetBotScore, closestToTarget, CANDIDATE_BOARDS } from './wordbot.js';
@@ -393,7 +393,6 @@ export function initWordMode(ctx) {
     closeTilePop();
     closeSheet($('#w-result'));
     clearTimeout(w.passTimer);
-    $('#w-pop').hidden = true;
     $('#screen-word').classList.remove('sheet-up');
     fitBoardAbove(); // the board gets its size back
     $('#screen-word').classList.remove('over');
@@ -456,8 +455,9 @@ export function initWordMode(ctx) {
   function renderHud() {
     const st = w.game.state;
     const lim = limit();
-    // the turn in play; once play has stopped (goal reached, board over) the turns used, so the count does not advance
-    const stopped = w.over || (w.game.goal !== null && w.game.mode === 'levels' && finalScore(st) >= w.game.goal);
+    // the turn in play; once play has stopped (goal reached, board full or otherwise about to be scored, board over)
+    // the turns used, so the count never advances past the last move played
+    const stopped = w.over || !!w.finishTimer || isBoardFull(st) || (w.game.goal !== null && w.game.mode === 'levels' && finalScore(st) >= w.game.goal);
     $('#w-turn').textContent = `${stopped ? st.turns : Math.min(st.turns + 1, lim)}/${lim}`;
     $('#w-score').textContent = String(finalScore(st));
     const track = $('#w-turntrack');
@@ -1522,6 +1522,7 @@ export function initWordMode(ctx) {
       w.animating = false;
       if (w.game === game && !w.over) finish(true);
     }, ms);
+    renderHud(); // the turn count holds at the move just played instead of advancing to a turn that never comes
   }
 
   /** Score a board whose end was still pending (used when leaving the screen inside that pause). */
@@ -2790,7 +2791,7 @@ export function initWordMode(ctx) {
       { label: plural(st.locked.length, 'tile'), value: bonus, cls: bonus ? 'pos' : '', pop: 'tiles' },
     ];
     if (st.perk && (perkPts || (st.perk.log || []).length)) rows.splice(1, 0, { label: isChallenge() ? 'twist' : 'perks', value: perkPts, cls: 'pos perk', pop: 'perks' }); // a challenge's twist pays like a card
-    if (turnBonus) rows.push({ label: `${plural(Math.max(0, turnLimit(st) - st.turns), 'turn')} left`, value: turnBonus, cls: 'pos' });
+    if (turnBonus) rows.push({ label: plural(Math.max(0, turnLimit(st) - st.turns), 'turn'), value: turnBonus, cls: 'pos', pop: 'turns' });
     if (penalty) rows.push({ label: `${plural(COVERAGE_TARGET - st.locked.length, 'tile')} short`, value: -penalty, signed: true, cls: 'neg' });
     return rows;
   }
@@ -2847,7 +2848,7 @@ export function initWordMode(ctx) {
       el.innerHTML = `<b>${r.signed && r.value > 0 ? `+${r.value}` : r.value}</b><small>${r.label}</small>`;
       if (r.pop) {
         el.type = 'button';
-        el.setAttribute('aria-label', r.pop === 'words' ? 'Show the words and their points' : r.pop === 'perks' ? 'Show the card points' : 'Show the tile bonus ladder');
+        el.setAttribute('aria-label', r.pop === 'words' ? 'Show the words and their points' : r.pop === 'perks' ? 'Show the card points' : r.pop === 'turns' ? 'Show how the spare turns pay' : 'Show the tile bonus ladder');
         el.addEventListener('click', () => toggleTilePop(r.pop, el, data.board));
       }
       tally.appendChild(el);
@@ -2871,8 +2872,12 @@ export function initWordMode(ctx) {
   // ---- popups above the result tiles ----------------------------------------------------------------
   let tilePopAnchor = null;
 
-  /** The words with their points (best first), or the tile ladder with this board's row marked. */
+  /** The words with their points (best first), the card points, how the spare turns pay, or the tile ladder with this board's row marked. */
   function tilePopHtml(kind, st) {
+    if (kind === 'turns') {
+      const left = Math.max(0, turnLimit(st) - st.turns);
+      return `<div class="tp-row"><span>${FULL_COVER_TURN_BONUS} points per remaining turn</span></div><div class="tp-row"><span>${left} turn${left === 1 ? '' : 's'} × ${FULL_COVER_TURN_BONUS}</span><b>+${fullCoverTurnBonus(st)}</b></div>`;
+    }
     if (kind === 'words') {
       if (!st.words.length) return '<div class="tp-empty">No words locked</div>';
       return st.words
@@ -2906,17 +2911,19 @@ export function initWordMode(ctx) {
     openPopAt(tilePopHtml(kind, st), anchor);
   }
 
-  /** Show html in the popup, centred above an anchor element and kept on screen. */
-  function openPopAt(html, anchor) {
+  /** Show html in the popup, centred on an anchor element and kept on screen: above it, or under it (the HUD sits at the top of the screen). */
+  function openPopAt(html, anchor, place = 'above') {
     const pop = $('#w-tilepop');
     pop.innerHTML = html;
     pop.hidden = false;
     tilePopAnchor = anchor;
     const a = anchor.getBoundingClientRect();
     const p = pop.getBoundingClientRect();
+    const below = place === 'below';
+    pop.classList.toggle('below', below);
     const left = Math.max(8, Math.min(window.innerWidth - p.width - 8, a.left + a.width / 2 - p.width / 2));
     pop.style.left = `${Math.round(left)}px`;
-    pop.style.top = `${Math.round(Math.max(8, a.top - p.height - 12))}px`;
+    pop.style.top = `${Math.round(below ? Math.min(window.innerHeight - p.height - 8, a.bottom + 12) : Math.max(8, a.top - p.height - 12))}px`;
     pop.style.setProperty('--arrow-x', `${Math.round(a.left + a.width / 2 - left)}px`);
   }
 
@@ -2975,33 +2982,28 @@ export function initWordMode(ctx) {
     wrapEl.style.paddingTop = room > width ? `${Math.floor((room - width) / 2)}px` : '';
   }
 
-  let popTimer = null;
-  function showPop(html) {
-    const pop = $('#w-pop');
-    pop.innerHTML = html;
-    pop.hidden = false;
-    clearTimeout(popTimer);
-    popTimer = setTimeout(() => (pop.hidden = true), 4500);
-  }
-
-  /** Popup with the score composition as it stands now (tap on the goal bar or the score). */
-  function showScorePop() {
-    if (!w.game) return;
-    const st = w.game.state;
+  /** The score as it stands, line by line, as the result card's tiles would show it: words, any card points, tiles, spare turns, any shortfall, the total. */
+  function scorePopHtml(st) {
+    const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+    const perkPts = st.perkPoints || 0;
     const bonus = coverageBonusFor(st);
     const turnBonus = fullCoverTurnBonus(st);
     const penalty = shortfallPenalty(st.locked.length);
-    const total = finalScore(st);
-    const perkPts = st.perkPoints || 0;
-    const parts = [`<b>${st.words.length} word${st.words.length === 1 ? '' : 's'}</b> ${st.score - perkPts}`];
-    if (perkPts) parts.push(`perks <b>+${perkPts}</b>`);
-    if (bonus) parts.push(`${st.locked.length} tiles <b>+${bonus}</b>`);
-    if (turnBonus) parts.push(`${Math.max(0, turnLimit(st) - st.turns)} turns left <b>+${turnBonus}</b>`);
-    if (penalty) parts.push(`${COVERAGE_TARGET - st.locked.length} tile${COVERAGE_TARGET - st.locked.length === 1 ? '' : 's'} short of ${COVERAGE_TARGET} <b>−${penalty}</b>`);
-    let html = parts.join(' · ') + ` = <b>${total}</b>`;
-    if (w.game.mode === 'levels' && w.game.goal !== null) html += `<br><span style="opacity:.75">Goal ${w.game.goal}: ${total >= w.game.goal ? 'reached' : `${w.game.goal - total} to go`}</span>`;
-    if (st.words.length) html += `<br><span style="opacity:.75">${st.words.map((x) => `${x.word} ${x.score}`).join(', ')}</span>`;
-    showPop(html);
+    const row = (label, value, cls = '') => `<div class="tp-row${cls ? ` ${cls}` : ''}"><span>${label}</span><b>${value}</b></div>`;
+    let html = row(plural(st.words.length, 'word'), st.score - perkPts, 'plain');
+    if (perkPts) html += row(isChallenge() ? 'twist' : 'perks', `+${perkPts}`, 'perk');
+    html += row(plural(st.locked.length, 'tile'), bonus ? `+${bonus}` : 0, bonus ? '' : 'zero');
+    if (turnBonus) html += row(plural(Math.max(0, turnLimit(st) - st.turns), 'turn'), `+${turnBonus}`);
+    if (penalty) html += row(`${plural(COVERAGE_TARGET - st.locked.length, 'tile')} short`, `−${penalty}`, 'neg');
+    return html + row('Total', finalScore(st), 'total');
+  }
+
+  /** The score breakdown so far, in the result card's popup, under the score or the level bar that was tapped; a second tap closes it. */
+  function showScorePop(anchor) {
+    if (!w.game) return;
+    const pop = $('#w-tilepop');
+    if (!pop.hidden && tilePopAnchor === anchor) return closeTilePop();
+    openPopAt(scorePopHtml(w.game.state), anchor, 'below');
   }
 
   async function copyShare() {
@@ -3076,17 +3078,16 @@ export function initWordMode(ctx) {
   });
   $('#w-goalbar').addEventListener('click', (e) => {
     if (e.target.closest('#w-advance')) return;
-    showScorePop();
+    showScorePop($('#w-goalbar'));
   });
   $('#w-advance').addEventListener('click', advanceEarly);
-  $('#w-score-item').addEventListener('click', showScorePop);
+  $('#w-score-item').addEventListener('click', () => showScorePop($('#w-score-item')));
   $('#w-bag-btn').addEventListener('click', () => {
     w.showBag = !w.showBag;
     renderHud();
     renderBag();
   });
   $('#w-undo').addEventListener('click', undo);
-  $('#w-pop').addEventListener('click', () => ($('#w-pop').hidden = true));
   $('#w-share').addEventListener('click', copyShare);
   $('#w-result-lb').addEventListener('click', () => {
     if (w.resultDay && ctx.leaderboard) ctx.leaderboard.openDaily(w.resultDay); // over the result card; closing it returns there
