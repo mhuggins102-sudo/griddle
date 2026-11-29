@@ -2718,6 +2718,7 @@ export function initWordMode(ctx) {
         replay: !!g.replay || !!g.practice,
         prompt: !silent,
       });
+      if (g.mode === 'daily' && !g.replay) ctx.leaderboard.prefetchDays([g.daily]); // the result card's trophy button opens that day's board at once
     }
     if (silent) return;
 

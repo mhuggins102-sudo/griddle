@@ -12,7 +12,7 @@ export const NAME_MAX = 16;
 export const TOP_N = 10;
 const PROMPT_DELAY_MS = 700; // the result shows first, then the question
 const RPC_TIMEOUT_MS = 10000; // a stalled request is given up, and tried again later
-export const CACHE_MAX = 16; // boards kept on the device so the sheet opens with its rows already there
+export const CACHE_MAX = 64; // boards kept on the device so the sheet opens with its rows already there: the ten the switches reach, and archive days
 const FRESH_MS = 60000; // a board fetched this recently is not prefetched again
 
 /**
@@ -419,8 +419,10 @@ export function initLeaderboard(ctx) {
     return e && Array.isArray(e.rows) && (e.player || null) === (player || null) ? e : null;
   }
 
-  function remember(key, player, rows) {
+  function remember(key, player, rows, started = 0) {
     if (!ctx.store.lbCache || typeof ctx.store.lbCache !== 'object') ctx.store.lbCache = {};
+    const e = cached(key, player);
+    if (e && e.at > started) return; // a request made later has landed already: its rows are the newer ones
     ctx.store.lbCache[key] = { rows: Array.isArray(rows) ? rows : [], at: Date.now(), player: player || null };
     pruneCache(ctx.store.lbCache);
     ctx.saveStore(ctx.store);
@@ -431,10 +433,11 @@ export function initLeaderboard(ctx) {
     const tag = `${key}|${player || ''}`;
     if (!fresh && inflight.has(tag)) return inflight.get(tag);
     const [kind, a, b] = key.split(':');
+    const started = Date.now();
     const req = kind === 'daily' ? rpc('get_daily', { p_day: a, p_player: player }) : rpc('get_leaderboard', { p_size: Number(a), p_kind: kind, p_perks: b === 'perks', p_player: player });
     const p = req
       .then((rows) => {
-        remember(key, player, rows);
+        remember(key, player, rows, started);
         return Array.isArray(rows) ? rows : [];
       })
       .finally(() => {
@@ -486,7 +489,7 @@ export function initLeaderboard(ctx) {
 
   function describe() {
     if (view.kind === 'daily') return `${dayLabel(viewDay())} daily grid`;
-    return `${view.size}×${view.size} · ${view.perks ? 'perk cards' : 'no cards'} · ${view.kind === 'score' ? 'high scores' : 'top level'}`;
+    return `${view.size}×${view.size} · ${view.perks ? 'advanced' : 'base'} · ${view.kind === 'score' ? 'high scores' : 'top level'}`;
   }
 
   /** The switches that apply: size and perk cards for the boards, the day for the daily grid. */
@@ -555,7 +558,7 @@ export function initLeaderboard(ctx) {
       if (!rows || !rows.length) parts.push('no scores yet');
       else if (id.status !== 'named') parts.push('join to post your own');
       status.textContent = parts.join(' · ');
-    } else if (!rows || !rows.length) status.textContent = `No ${view.kind === 'score' ? 'scores' : 'levels'} on the ${view.size}×${view.size} board ${view.perks ? 'with' : 'without'} perk cards yet`;
+    } else if (!rows || !rows.length) status.textContent = `No ${view.perks ? 'Advanced' : 'Base'} ${view.kind === 'score' ? 'scores' : 'levels'} on the ${view.size}×${view.size} board yet`;
     else if (id.status !== 'named') status.textContent = 'Join to post your own results';
     else status.textContent = '';
     list.setAttribute('aria-label', `Top ${TOP_N}, ${describe()}`);
@@ -652,6 +655,10 @@ export function initLeaderboard(ctx) {
     afterBoard,
     flush,
     prefetch,
+    /** Warm the boards of these daily grids (the archive's played days, the day a result card shows). */
+    prefetchDays(days) {
+      prefetch((days || []).filter(isDailyKey).map((day) => boardKey({ kind: 'daily', day })));
+    },
     identity,
     promptName: openNameSheet,
     configured,
