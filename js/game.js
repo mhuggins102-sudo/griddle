@@ -30,6 +30,7 @@ export function defaultStore() {
     challengeGame: null, // a challenge in progress
     dailyGame: null, // a daily grid in progress
     leaderboard: { playerId: null, name: null, status: 'unasked', pending: [], removals: [], rename: null }, // who this device is on the leaderboard, and what still has to reach it
+    lbCache: {}, // the last rows fetched of each leaderboard, so the sheet opens with them (js/leaderboard.js)
   };
 }
 

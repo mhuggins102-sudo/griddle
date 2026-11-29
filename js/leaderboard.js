@@ -12,6 +12,8 @@ export const NAME_MAX = 16;
 export const TOP_N = 10;
 const PROMPT_DELAY_MS = 700; // the result shows first, then the question
 const RPC_TIMEOUT_MS = 10000; // a stalled request is given up, and tried again later
+export const CACHE_MAX = 16; // boards kept on the device so the sheet opens with its rows already there
+const FRESH_MS = 60000; // a board fetched this recently is not prefetched again
 
 /**
  * A name as the server keeps it: control and invisible characters (zero-width spaces, joiners, direction
@@ -137,6 +139,18 @@ export function localBests(word) {
   return out;
 }
 
+/** The key of one board's rows in the cache: the day for a daily grid, else the kind, size and whether perk cards were on. */
+export function boardKey({ kind, size = 5, perks = false, day = null }) {
+  return kind === 'daily' ? `daily:${day}` : `${kind}:${size}:${perks ? 'perks' : 'plain'}`;
+}
+
+/** Keep the newest `max` boards in a cache (an object of key → { rows, at, player }); the rest are dropped. Returns the cache. */
+export function pruneCache(cache, max = CACHE_MAX) {
+  const keys = Object.keys(cache || {});
+  if (keys.length > max) for (const k of keys.sort((a, b) => (cache[b].at || 0) - (cache[a].at || 0)).slice(max)) delete cache[k];
+  return cache;
+}
+
 /** The rows of one board as the sheet lists them: the top 10, then a gap marker and the player's own row if it sits further down. */
 export function listRows(rows) {
   const out = [];
@@ -166,6 +180,7 @@ export function initLeaderboard(ctx) {
   const configured = !!(SUPABASE_URL && SUPABASE_KEY);
   const base = String(SUPABASE_URL).replace(/\/+$/, '');
   const view = { size: 5, kind: 'daily', perks: false, day: 'today', fixedDay: null, loadToken: 0 }; // fixedDay: one day's grid alone, from the result card
+  const inflight = new Map(); // one request per board (and player) at a time: a second asker shares it
   let flushing = null;
   let promptTimer = null;
 
@@ -220,6 +235,7 @@ export function initLeaderboard(ctx) {
     flushing = (async () => {
       let sent = 0;
       let skipDaily = false; // a daily entry the server kept us waiting on this pass: the rest still go
+      const changed = new Set(); // the boards whose rows the requests sent have changed: fetched afresh at the end
       if (!configured) return sent;
       for (;;) {
         const id = identity();
@@ -228,6 +244,7 @@ export function initLeaderboard(ctx) {
           try {
             await rpc('remove_player', { p_player: gone });
             sent++;
+            changed.add('*'); // rows went from every board
           } catch (err) {
             if (!rejected(err)) break;
           }
@@ -242,6 +259,7 @@ export function initLeaderboard(ctx) {
           try {
             await rpc('rename_player', { p_player: id.playerId, p_name: id.rename });
             sent++;
+            changed.add('*'); // the name on every board
           } catch (err) {
             if (!rejected(err)) break;
           }
@@ -256,6 +274,7 @@ export function initLeaderboard(ctx) {
           if (e.kind === 'daily') await rpc('submit_daily', { p_player: id.playerId, p_name: id.name, p_day: e.day, p_size: e.size, p_value: e.value });
           else await rpc('submit_score', { p_player: id.playerId, p_name: id.name, p_size: e.size, p_kind: e.kind, p_perks: !!e.perks, p_value: e.value });
           sent++;
+          changed.add(boardKey(e));
         } catch (err) {
           if (!rejected(err)) {
             if (e.kind !== 'daily') break;
@@ -269,6 +288,10 @@ export function initLeaderboard(ctx) {
         if (i >= 0) now.pending.splice(i, 1);
         ctx.saveStore(ctx.store);
       }
+      if (changed.has('*')) {
+        ctx.store.lbCache = {}; // every board's rows are suspect: forget them and warm the usual ones again
+        prefetch(defaultBoards(), { force: true });
+      } else if (changed.size) prefetch([...changed], { force: true });
       return sent;
     })().finally(() => {
       flushing = null;
@@ -383,6 +406,79 @@ export function initLeaderboard(ctx) {
     }
   }
 
+  // ---- the rows kept on the device ------------------------------------------------------------------
+  // Every board fetched is remembered in the store (`lbCache`, key → { rows, at, player }), so the sheet opens
+  // with the last rows seen and swaps in the fresh ones when they arrive instead of opening blank; the boards
+  // the sheet opens on are fetched ahead from the home screen, and a board changed by a result just posted is
+  // fetched afresh. The rows carry the player's own marks, so they are kept per player.
+
+  /** The remembered rows of a board as fetched for this player, or null. */
+  function cached(key, player) {
+    const c = ctx.store.lbCache;
+    const e = c && typeof c === 'object' ? c[key] : null;
+    return e && Array.isArray(e.rows) && (e.player || null) === (player || null) ? e : null;
+  }
+
+  function remember(key, player, rows) {
+    if (!ctx.store.lbCache || typeof ctx.store.lbCache !== 'object') ctx.store.lbCache = {};
+    ctx.store.lbCache[key] = { rows: Array.isArray(rows) ? rows : [], at: Date.now(), player: player || null };
+    pruneCache(ctx.store.lbCache);
+    ctx.saveStore(ctx.store);
+  }
+
+  /** One board's rows from the server, remembered on arrival. A request already in flight for the board is shared, unless `fresh` asks for a new one (the board just changed). */
+  function fetchBoard(key, player, { fresh = false } = {}) {
+    const tag = `${key}|${player || ''}`;
+    if (!fresh && inflight.has(tag)) return inflight.get(tag);
+    const [kind, a, b] = key.split(':');
+    const req = kind === 'daily' ? rpc('get_daily', { p_day: a, p_player: player }) : rpc('get_leaderboard', { p_size: Number(a), p_kind: kind, p_perks: b === 'perks', p_player: player });
+    const p = req
+      .then((rows) => {
+        remember(key, player, rows);
+        return Array.isArray(rows) ? rows : [];
+      })
+      .finally(() => {
+        if (inflight.get(tag) === p) inflight.delete(tag);
+      });
+    inflight.set(tag, p);
+    return p;
+  }
+
+  /** The boards the sheet opens on, or reaches in one tap: today's and yesterday's daily grid, and the score and level boards of the size and perk setting chosen on the home screen. */
+  function defaultBoards() {
+    const size = ctx.boardSize && ctx.boardSize() === 6 ? 6 : 5;
+    const perks = !!(ctx.perksOn && ctx.perksOn());
+    const today = dailyKey();
+    return [boardKey({ kind: 'daily', day: today }), boardKey({ kind: 'daily', day: shiftDay(today, -1) }), boardKey({ kind: 'score', size, perks }), boardKey({ kind: 'level', size, perks })];
+  }
+
+  /** Every board the sheet's switches reach: the default ones first, then the other sizes and perk settings. */
+  function allBoards() {
+    const out = defaultBoards();
+    for (const kind of ['score', 'level']) for (const size of [5, 6]) for (const perks of [false, true]) {
+      const k = boardKey({ kind, size, perks });
+      if (!out.includes(k)) out.push(k);
+    }
+    return out;
+  }
+
+  /**
+   * Fetch boards ahead of the sheet, so it opens with their rows already there. A board fetched within the last
+   * minute is left alone unless `force` says otherwise (a result just went out). A failure costs nothing: the
+   * sheet loads the board as before when it is opened.
+   */
+  function prefetch(keys = defaultBoards(), { force = false } = {}) {
+    if (!configured || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
+    const id = identity();
+    const player = id.status === 'named' ? id.playerId : null;
+    const now = Date.now();
+    for (const key of keys) {
+      const e = cached(key, player);
+      if (!force && e && now - e.at < FRESH_MS) continue;
+      fetchBoard(key, player, { fresh: force }).catch(() => {});
+    }
+  }
+
   /** The day the daily view shows, as a key. */
   const viewDay = () => view.fixedDay || (view.day === 'yesterday' ? shiftDay(dailyKey(), -1) : dailyKey());
   /** "Today's", "Yesterday's" or the date, for a day key. */
@@ -401,31 +497,46 @@ export function initLeaderboard(ctx) {
     $('#leaderboard .lb-day-seg').hidden = !daily;
   }
 
+  /** Show the board the sheet is on: the rows it remembers at once, if any, then the server's when they arrive (no redraw when they are the same). */
   async function load() {
     const list = $('#lb-list');
     const status = $('#lb-status');
-    list.innerHTML = '';
     if (!configured) {
+      list.innerHTML = '';
       status.textContent = 'The leaderboard is not set up yet';
       return;
     }
-    status.textContent = 'Loading…';
     const token = ++view.loadToken;
     const id = identity();
+    const player = id.status === 'named' ? id.playerId : null;
+    const dayKey = viewDay();
+    const key = boardKey({ kind: view.kind, size: view.size, perks: view.perks, day: dayKey });
+    const had = cached(key, player);
+    if (had) show(had.rows, id, dayKey);
+    else {
+      list.innerHTML = '';
+      status.textContent = 'Loading…';
+    }
     flush().then((sent) => {
       if (sent && token === view.loadToken && !sheet.hidden) load(); // the boards just changed: show it
     });
     let rows;
-    const player = id.status === 'named' ? id.playerId : null;
-    const dayKey = viewDay();
     try {
-      rows = view.kind === 'daily' ? await rpc('get_daily', { p_day: dayKey, p_player: player }) : await rpc('get_leaderboard', { p_size: view.size, p_kind: view.kind, p_perks: view.perks, p_player: player });
+      rows = await fetchBoard(key, player);
     } catch {
       if (token !== view.loadToken) return;
-      status.textContent = 'Couldn’t reach the leaderboard. Check your connection and try again';
+      status.textContent = had ? 'Showing the last list loaded · couldn’t reach the leaderboard just now' : 'Couldn’t reach the leaderboard. Check your connection and try again';
       return;
     }
     if (token !== view.loadToken) return;
+    if (!had || JSON.stringify(rows) !== JSON.stringify(had.rows)) show(rows, id, dayKey);
+  }
+
+  /** Render one board's rows and the line under them. */
+  function show(rows, id, dayKey) {
+    const list = $('#lb-list');
+    const status = $('#lb-status');
+    list.innerHTML = '';
     for (const r of listRows(rows)) {
       const li = document.createElement('li');
       if (r.gap) {
@@ -466,6 +577,7 @@ export function initLeaderboard(ctx) {
     renderFoot();
     openSheet(sheet);
     load();
+    prefetch(allBoards()); // the other switches' boards, while this one is read
   }
 
   /** One day's daily grid alone, with no switches: from the result card of that grid. The next open from the home screen shows everything again. */
@@ -530,7 +642,7 @@ export function initLeaderboard(ctx) {
       saveName();
     }
   });
-  window.addEventListener('online', () => flush());
+  window.addEventListener('online', () => flush().finally(() => prefetch()));
   flush();
 
   return {
@@ -539,6 +651,7 @@ export function initLeaderboard(ctx) {
     close,
     afterBoard,
     flush,
+    prefetch,
     identity,
     promptName: openNameSheet,
     configured,
