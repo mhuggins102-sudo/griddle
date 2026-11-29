@@ -7,7 +7,9 @@ all eight on open, and the boards an outbox flush changed. A failed refresh keep
 
 29 Nov: the score popup in play is the result card's popup (`#w-tilepop`, `openPopAt(html, anchor, 'below')` puts it
 under the HUD score or the level bar, arrow up) with the breakdown line by line (`scorePopHtml`); the old dark toast
-(`#w-pop`, `.score-pop`, `showPop`) is gone. The result card's spare-turns tile reads "3 turns" and opens a popup
+(`#w-pop`, `.score-pop`, `showPop`) is gone. A popup anchored in the top card closes on any state change (`renderAll`)
+and on Escape; the rows sit in a `.tp-scroll` wrapper so the popup's arrow is not clipped by scrolling; the tile
+buttons' aria-labels name their figure before the hint. The result card's spare-turns tile reads "3 turns" and opens a popup
 (`tilePopHtml('turns')`: 10 points per remaining turn); `.rs-tile.pos` keeps a button tile's number green. The turn
 counter holds at the last move once the board is full or a finish is pending (`renderHud`'s `stopped`, `finishSoon`).
 
