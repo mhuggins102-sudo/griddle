@@ -190,6 +190,7 @@ function syncPracticeSub() {
 
 function showHome() {
   ui.game = null;
+  if (ui.leaderboard) ui.leaderboard.prefetch(); // the boards the trophy button opens on, fetched ahead (at most once a minute)
   $('#number-game-buttons').hidden = !SHOW_NUMBER_GAME;
   $('#opt-numerals-row').hidden = !SHOW_NUMBER_GAME;
   $('#btn-continue').hidden = !ui.store.currentGame;

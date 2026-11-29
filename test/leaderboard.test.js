@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanName, queueResult, bestReachedBySize, bestPerkScore, localBests, listRows, seedReached, defaultIdentity, NAME_MAX } from '../js/leaderboard.js';
+import { cleanName, queueResult, bestReachedBySize, bestPerkScore, localBests, listRows, seedReached, defaultIdentity, NAME_MAX, boardKey, pruneCache, CACHE_MAX } from '../js/leaderboard.js';
 import { dailyKey, shiftDay } from '../js/daily.js';
 
 test('cleanName trims, collapses spaces, strips control characters and caps the length', () => {
@@ -134,4 +134,26 @@ test('listRows puts a gap before a player row that sits outside the top 10', () 
   assert.equal(rows11.length, 11);
   assert.deepEqual(listRows([]), []);
   assert.deepEqual(listRows(null), []);
+});
+
+test('boardKey names a board by day for the daily grid and by kind, size and perks otherwise; an outbox entry keys the same way', () => {
+  assert.equal(boardKey({ kind: 'daily', day: '2026-11-29' }), 'daily:2026-11-29');
+  assert.equal(boardKey({ kind: 'score', size: 6, perks: true }), 'score:6:perks');
+  assert.equal(boardKey({ kind: 'level', size: 5 }), 'level:5:plain');
+  assert.equal(boardKey({ kind: 'score', size: 5, perks: false, value: 120 }), boardKey({ kind: 'score', size: 5 }));
+  assert.equal(boardKey({ kind: 'daily', day: '2026-11-20', size: 5, value: 90 }), 'daily:2026-11-20');
+});
+
+test('pruneCache keeps the newest boards and drops the rest', () => {
+  const cache = {};
+  for (let i = 0; i < CACHE_MAX + 3; i++) cache[`score:${i}:plain`] = { rows: [], at: 1000 + i, player: null };
+  pruneCache(cache);
+  assert.equal(Object.keys(cache).length, CACHE_MAX);
+  assert.equal(cache['score:0:plain'], undefined);
+  assert.equal(cache['score:2:plain'], undefined);
+  assert.ok(cache[`score:${CACHE_MAX + 2}:plain`]);
+  const small = { a: { rows: [], at: 1 } };
+  assert.equal(pruneCache(small, 2), small);
+  assert.deepEqual(Object.keys(small), ['a']);
+  assert.deepEqual(pruneCache(null), null);
 });
