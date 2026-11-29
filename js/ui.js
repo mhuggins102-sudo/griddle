@@ -270,6 +270,7 @@ function renderDailyArchive() {
       ? `<button type="button" class="${cls}" data-day="${key}" data-state="${state}" aria-label="${label}"><b>${day}</b><small>${sub}</small></button>`
       : `<span class="${cls}" aria-label="${label}"><b>${day}</b><small>${sub}</small></span>`;
   }).join('');
+  ui.leaderboard.prefetchDays(Array.from(grid.querySelectorAll('button.cal-day[data-state="played"]'), (b) => b.dataset.day)); // their boards open at once from the calendar
   for (const b of grid.querySelectorAll('button.cal-day')) {
     b.addEventListener('click', () => {
       const day = b.dataset.day;

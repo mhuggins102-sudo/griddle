@@ -443,6 +443,7 @@ export function initWordMode(ctx) {
 
   function renderAll() {
     syncRules();
+    if (tilePopAnchor && tilePopAnchor.closest('.topcard')) closeTilePop(); // the live breakdown under the HUD would be stale now (a keyboard move presses nothing)
     renderHud();
     renderRule();
     renderBoard();
@@ -2717,6 +2718,7 @@ export function initWordMode(ctx) {
         replay: !!g.replay || !!g.practice,
         prompt: !silent,
       });
+      if (g.mode === 'daily' && !g.replay) ctx.leaderboard.prefetchDays([g.daily]); // the result card's trophy button opens that day's board at once
     }
     if (silent) return;
 
@@ -2848,7 +2850,8 @@ export function initWordMode(ctx) {
       el.innerHTML = `<b>${r.signed && r.value > 0 ? `+${r.value}` : r.value}</b><small>${r.label}</small>`;
       if (r.pop) {
         el.type = 'button';
-        el.setAttribute('aria-label', r.pop === 'words' ? 'Show the words and their points' : r.pop === 'perks' ? 'Show the card points' : r.pop === 'turns' ? 'Show how the spare turns pay' : 'Show the tile bonus ladder');
+        const hint = r.pop === 'words' ? 'show the words and their points' : r.pop === 'perks' ? 'show the card points' : r.pop === 'turns' ? 'show how the spare turns pay' : 'show the tile bonus ladder';
+        el.setAttribute('aria-label', `${r.label}: ${r.value}. Tap to ${hint}`); // the button's name would otherwise hide its figure
         el.addEventListener('click', () => toggleTilePop(r.pop, el, data.board));
       }
       tally.appendChild(el);
@@ -2914,7 +2917,7 @@ export function initWordMode(ctx) {
   /** Show html in the popup, centred on an anchor element and kept on screen: above it, or under it (the HUD sits at the top of the screen). */
   function openPopAt(html, anchor, place = 'above') {
     const pop = $('#w-tilepop');
-    pop.innerHTML = html;
+    pop.innerHTML = `<div class="tp-scroll">${html}</div>`; // the rows scroll inside, so the arrow outside the box is not clipped
     pop.hidden = false;
     tilePopAnchor = anchor;
     const a = anchor.getBoundingClientRect();
@@ -3065,7 +3068,8 @@ export function initWordMode(ctx) {
   for (const b of document.querySelectorAll('#w-tilemenu .tm-btn')) b.addEventListener('click', () => onMenuAction(b.dataset.act));
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || $('#screen-word').hidden) return;
-    if (!$('#w-carddialog').hidden) closeCardDialog();
+    if (!$('#w-tilepop').hidden) closeTilePop();
+    else if (!$('#w-carddialog').hidden) closeCardDialog();
     else if (w.preview) cancelPreview();
     else if (w.perk) cancelPerk();
     else if (!$('#w-tilemenu').hidden) closeMenu();

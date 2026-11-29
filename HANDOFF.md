@@ -3,11 +3,15 @@
 29 Nov: the leaderboard remembers every board fetched (`store.lbCache`, key from `boardKey`, per player, pruned to
 `CACHE_MAX`) and opens with those rows while `fetchBoard` refreshes them (one request per board shared by whoever asks;
 `fresh: true` after a post); `prefetch` warms the four default boards from the home screen (`showHome`, once a minute),
-all eight on open, and the boards an outbox flush changed. A failed refresh keeps the rows with a line under them.
+all eight on open, the archive's played days as the calendar renders (`prefetchDays`), a daily result card's day, and the
+boards an outbox flush changed. A failed refresh keeps the rows with a line under them. The sheet's mode switch reads
+Base / Advanced (ids `lb-perks-off/on` unchanged).
 
 29 Nov: the score popup in play is the result card's popup (`#w-tilepop`, `openPopAt(html, anchor, 'below')` puts it
 under the HUD score or the level bar, arrow up) with the breakdown line by line (`scorePopHtml`); the old dark toast
-(`#w-pop`, `.score-pop`, `showPop`) is gone. The result card's spare-turns tile reads "3 turns" and opens a popup
+(`#w-pop`, `.score-pop`, `showPop`) is gone. A popup anchored in the top card closes on any state change (`renderAll`)
+and on Escape; the rows sit in a `.tp-scroll` wrapper so the popup's arrow is not clipped by scrolling; the tile
+buttons' aria-labels name their figure before the hint. The result card's spare-turns tile reads "3 turns" and opens a popup
 (`tilePopHtml('turns')`: 10 points per remaining turn); `.rs-tile.pos` keeps a button tile's number green. The turn
 counter holds at the last move once the board is full or a finish is pending (`renderHud`'s `stopped`, `finishSoon`).
 
