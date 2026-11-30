@@ -181,6 +181,7 @@ export function initLeaderboard(ctx) {
   const base = String(SUPABASE_URL).replace(/\/+$/, '');
   const view = { size: 5, kind: 'daily', perks: false, day: 'today', fixedDay: null, loadToken: 0 }; // fixedDay: one day's grid alone, from the result card
   const inflight = new Map(); // one request per board (and player) at a time: a second asker shares it
+  let generation = 0; // bumped when every board's rows become suspect (a rename, a removal): older requests are neither shared nor remembered
   let flushing = null;
   let promptTimer = null;
 
@@ -290,6 +291,7 @@ export function initLeaderboard(ctx) {
       }
       if (changed.has('*')) {
         ctx.store.lbCache = {}; // every board's rows are suspect: forget them and warm the usual ones again
+        generation++;
         prefetch(defaultBoards(), { force: true });
       } else if (changed.size) prefetch([...changed], { force: true });
       return sent;
@@ -431,19 +433,22 @@ export function initLeaderboard(ctx) {
   /** One board's rows from the server, remembered on arrival. A request already in flight for the board is shared, unless `fresh` asks for a new one (the board just changed). */
   function fetchBoard(key, player, { fresh = false } = {}) {
     const tag = `${key}|${player || ''}`;
-    if (!fresh && inflight.has(tag)) return inflight.get(tag);
+    const gen = generation;
+    const sharing = inflight.get(tag);
+    if (!fresh && sharing && sharing.gen === gen) return sharing.p;
     const [kind, a, b] = key.split(':');
     const started = Date.now();
     const req = kind === 'daily' ? rpc('get_daily', { p_day: a, p_player: player }) : rpc('get_leaderboard', { p_size: Number(a), p_kind: kind, p_perks: b === 'perks', p_player: player });
     const p = req
       .then((rows) => {
-        remember(key, player, rows, started);
+        if (gen === generation) remember(key, player, rows, started); // rows read before a rename or removal are not kept
         return Array.isArray(rows) ? rows : [];
       })
       .finally(() => {
-        if (inflight.get(tag) === p) inflight.delete(tag);
+        const e = inflight.get(tag);
+        if (e && e.p === p) inflight.delete(tag);
       });
-    inflight.set(tag, p);
+    inflight.set(tag, { p, gen });
     return p;
   }
 
