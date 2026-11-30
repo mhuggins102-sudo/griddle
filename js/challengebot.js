@@ -1,5 +1,5 @@
 // The challenge bot: plays a challenge board under its rules, to measure what scores it yields and set the
-// trophy targets (tools/calibrate-challenges.js). Like the goal-setting bot in wordbot.js it locks the most
+// pass targets (tools/calibrate-challenges.js). Like the goal-setting bot in wordbot.js it locks the most
 // valuable word it can and otherwise makes the move that sets up the best word, but it also draws (judging a
 // draw by the average over a few letters the bag could give), picks from three when Choice Draw is on, turns
 // blocks when that is the only move, and keeps to the moves a challenge allows. Pure, runs in Node.

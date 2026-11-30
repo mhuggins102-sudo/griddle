@@ -11,7 +11,7 @@
 import { randomSeed } from './rng.js';
 import { gameSlot } from './game.js';
 import { dailyKey, dailySpec, shiftDay, isDailyKey, dayPossessive } from './daily.js';
-import { CHALLENGE_BY_ID, challengeState, trophyFor, betterTrophy, TROPHIES, TROPHY_NAMES } from './challenges.js';
+import { CHALLENGE_BY_ID, challengeState, passes, marathonState, marathonPlay, marathonNext, MARATHON, TIER_NAMES } from './challenges.js';
 import { openSheet, closeSheet } from './sheet.js';
 import { buildBoardSkeleton, tileIn, tileStep, animateAction, animateMoves, beginMoves, removeGhosts, clearTileEffects, wait, ANIM_MS } from './board.js';
 import {
@@ -404,8 +404,9 @@ export function initWordMode(ctx) {
     else if (opts.replay) say('Replaying this board · not counted in your stats', '', 3000);
     else if (w.game.mode === 'daily') say(`${dayPossessive(w.game.daily)} Daily Grid · the same board for everyone · one try`, '', 3500);
     else if (challenge()) {
-      const goal = runGoal(challenge(), heldTrophy(challenge()));
-      say(`${challenge().name} · ${challenge().tag}${goal ? ` · ${TROPHY_NAMES[goal.name]} at ${goal.value}` : ''} · no undo`, '', 5000);
+      const ch = challenge();
+      const m = marathonState(ctx.store.word);
+      say(`${ch.name} · ${ch.tag}${ch.target != null ? ` · pass at ${ch.target}` : ''}${m && m.beaten[ch.id] === undefined ? ` · Marathon play ${m.plays + 1} of ${MARATHON.plays}` : ''} · no undo`, '', 5000);
     }
     else if (practiceLive()) say(`Practice board · Undo on${wordsOption() ? ' · words shown' : ''} · not counted in stats`, '', 3500);
     else if (w.game.practice && w.game.mode !== 'daily') say('Practice board · not counted in stats', '', 3500); // marked practice earlier, the setting since switched off
@@ -626,48 +627,31 @@ export function initWordMode(ctx) {
     $('#w-rule-text').textContent = ch.tag;
   }
 
-  /** The trophy the device holds on a challenge (from its record), or null. */
-  const heldTrophy = (ch) => (ctx.store.word && ctx.store.word.challenges && ctx.store.word.challenges[ch.id] && ctx.store.word.challenges[ch.id].trophy) || null;
-
-  /**
-   * The trophy a run is going for: the first one above what is held (and above anything reached so far this run),
-   * gold once gold is held, as { name, value }; null while the challenge has no targets.
-   */
-  function runGoal(ch, held, reached = null) {
-    if (!ch.targets) return null;
-    const base = betterTrophy(held, reached);
-    const i = Math.min(TROPHIES.length - 1, TROPHIES.indexOf(base) + 1);
-    return { name: TROPHIES[i], value: ch.targets[i] };
-  }
-
-  /** The bar in a challenge: the score against the target of the first trophy not yet held; a new trophy reached lights it (play goes on). */
+  /** The bar in a challenge: the score against the target; reaching it lights the bar and says so once (play goes on for the best). */
   function renderChallengeBar(bar) {
     const g = w.game;
     const ch = challenge();
     const score = finalScore(g.state);
-    const held = heldTrophy(ch);
-    const earned = trophyFor(ch, score);
-    const isNew = earned && TROPHIES.indexOf(earned) > TROPHIES.indexOf(held); // a trophy this run adds to the record
-    const goal = runGoal(ch, held, earned);
-    const goalMet = goal && score >= goal.value; // only gold, held already and reached again
-    $('#w-goalbar-level').textContent = isNew ? `${TROPHY_NAMES[earned]} ✓` : 'Challenge';
-    const text = $('#w-goalbar-text');
-    text.textContent = goal ? `${score} / ${goal.value} ` : String(score);
-    if (goal) text.insertAdjacentHTML('beforeend', `<i class="medal ${goal.name} won" aria-hidden="true"></i>`); // the trophy in play
-    const p = goal ? score / Math.max(1, goal.value) : 0;
+    const target = ch.target;
+    const passed = passes(ch, score);
+    const m = marathonState(ctx.store.word);
+    const inMarathon = !!(m && m.beaten[ch.id] === undefined); // this run counts towards the marathon
+    $('#w-goalbar-level').textContent = passed ? 'Passed' : inMarathon ? 'Marathon' : 'Challenge';
+    $('#w-goalbar-text').textContent = target != null ? `${score} / ${target}` : String(score);
+    const p = target ? score / target : 0;
     $('#w-goalbar-fill').style.setProperty('--p', String(Math.max(0, Math.min(1, p))));
-    bar.classList.toggle('reached', !!goalMet);
+    bar.classList.toggle('reached', passed);
     $('#w-advance').hidden = true;
-    if (isNew && earned !== g.trophySeen && !w.over) {
-      // a trophy the device did not hold is reached mid-board: a flourish, and the board plays on for the next
-      g.trophySeen = earned;
+    if (passed && !g.passSeen && !w.over) {
+      // the target is reached mid-board: a flourish, and the board plays on for the best score
+      g.passSeen = true;
       persist();
       bar.classList.add('celebrate');
       setTimeout(() => bar.classList.remove('celebrate'), 800);
       play('win');
-      say(`${TROPHY_NAMES[earned]} trophy reached${earned !== 'gold' ? ` · ${TROPHY_NAMES[goal.name]} at ${goal.value}` : ''}`, 'good', 3000);
+      say('Target reached: the challenge is passed · play on for your best', 'good', 3000);
     }
-    bar.setAttribute('aria-label', `${ch.name}: score ${score}${isNew ? `, ${earned} trophy reached` : ''}${goal ? `, ${goal.name} at ${goal.value}` : ''}`);
+    bar.setAttribute('aria-label', `${ch.name}: score ${score}${target != null ? ` of ${target}` : ''}${passed ? ', passed' : ''}${inMarathon ? `, marathon play ${m.plays + 1} of ${MARATHON.plays}` : ''}`);
   }
 
   function renderGoalBar() {
@@ -2639,11 +2623,11 @@ export function initWordMode(ctx) {
     const boardKey = `${g.seed}:${g.drawSeed}`;
     const previousOnBoard = store.word.boards[boardKey];
     const beatBoard = previousOnBoard !== undefined && total > previousOnBoard;
-    const ch = challenge(); // a challenge keeps its own record (best score, best trophy) and sets no personal best
-    const chEarned = ch ? trophyFor(ch, total) : null;
+    const ch = challenge(); // a challenge keeps its own record (best score, plays) and sets no personal best
+    const chPassed = ch ? passes(ch, total) : false;
     let chRec = null;
     let chNewBest = false;
-    let chHeld = null; // the trophy held before this run
+    let marathon = null; // the marathon's standing after this run, when one is in progress
     if (!g.practice && !perkGame && !ch && (previousOnBoard === undefined || total > previousOnBoard)) store.word.boards[boardKey] = total;
     const passed = g.mode === 'levels' && total >= g.goal;
     let isBest = false;
@@ -2653,15 +2637,15 @@ export function initWordMode(ctx) {
       store.word.gamesPlayed++;
       if (ch) {
         store.word.challenges ||= {};
-        const rec = store.word.challenges[ch.id] || { best: null, trophy: null, plays: 0 };
-        chHeld = rec.trophy || null;
+        const rec = store.word.challenges[ch.id] || { best: null, plays: 0 };
         rec.plays = (rec.plays || 0) + 1;
         rec.at = new Date().toISOString();
         chNewBest = rec.best == null || total > rec.best;
         if (chNewBest) rec.best = total;
-        rec.trophy = betterTrophy(chEarned, rec.trophy || null);
+        delete rec.trophy; // from before pass/fail: the best decides
         store.word.challenges[ch.id] = rec;
         chRec = rec;
+        marathon = marathonPlay(store.word, ch, total); // the play counts towards a marathon in progress; a pass beats the challenge
       }
       if (g.mode === 'daily' && g.daily) {
         // the day's one try: kept per day (the last few days), and as the single field older code read
@@ -2691,7 +2675,7 @@ export function initWordMode(ctx) {
       if (g.daily) entry.daily = g.daily;
       if (ch) {
         entry.challenge = ch.id;
-        if (chEarned) entry.trophy = chEarned;
+        entry.passed = chPassed;
       }
       if (perkGame) {
         entry.perks = true;
@@ -2746,18 +2730,27 @@ export function initWordMode(ctx) {
       if (g.mode === 'daily') title = 'Daily Grid';
     }
     if (g.practice) line = `${levelsRun ? (passed ? `Goal ${g.goal} reached` : `Reached level ${g.level}`) + ' · ' : ''}Practice board · not counted in stats`;
-    let badge = null; // a challenge's standing beside the title: a trophy the run added, or how far short of the first not yet held
-    let chWon = false;
+    let badge = null; // a challenge's standing beside the title: passed, or how far short; the marathon's tier when this run completes it
+    w.nextChallenge = null;
     if (ch) {
-      const goal = runGoal(ch, chHeld);
-      chWon = !!chEarned && (TROPHIES.indexOf(chEarned) > TROPHIES.indexOf(chHeld) || chEarned === 'gold');
       title = 'Challenge over';
       line = '';
-      if (chWon) badge = { trophy: chEarned, won: true, text: `${TROPHY_NAMES[chEarned]} trophy` };
-      else if (goal) badge = { trophy: goal.name, won: false, text: `${Math.max(1, goal.value - total)} from ${goal.name}` };
+      if (ch.target != null) badge = chPassed ? { mark: 'pass', won: true, text: 'Passed' } : { mark: 'pass', won: false, text: `${ch.target - total} short` };
+      if (marathon && marathon.done === 'complete') {
+        title = 'Marathon complete!';
+        badge = { mark: marathon.tier, won: true, text: `${TIER_NAMES[marathon.tier]} · ${marathon.plays}\u00a0plays` }; // the count and its word stay on one line
+        line = `${ch.name} passed`;
+      } else if (marathon && marathon.done === 'over') {
+        title = 'Marathon over';
+        line = `${marathon.beaten} of ${marathon.of} beaten in ${marathon.plays} plays`;
+      } else if (marathon && marathon.counted) {
+        line = `Marathon · ${marathon.beaten} of ${marathon.of} beaten · ${marathon.plays} of ${MARATHON.plays} plays`;
+        const m = marathonState(store.word);
+        if (chPassed && m) w.nextChallenge = marathonNext(m); // Next challenge carries the marathon on
+      }
     }
-    play(ch ? (chWon ? 'fanfare' : 'lock') : levelsRun ? (passed ? 'fanfare' : 'fail') : isBoardFull(st) ? 'fanfare' : 'lock');
-    w.shareText = (ch ? `${ch.name} challenge${chEarned ? ` · ${TROPHY_NAMES[chEarned]}` : ''} · ` : levelsRun ? `Level ${g.level} ${passed ? 'passed' : 'failed'} · ` : g.retry ? `Level ${g.retry.level} retry · ` : g.mode === 'daily' ? `Daily Grid ${g.daily} · ` : '') + wordShareLine(total, st.words, g.size === 6 ? 'GridLock 6×6' : 'GridLock');
+    play(ch ? (chPassed ? 'fanfare' : 'lock') : levelsRun ? (passed ? 'fanfare' : 'fail') : isBoardFull(st) ? 'fanfare' : 'lock');
+    w.shareText = (ch ? `${ch.name} challenge · ${chPassed ? 'passed' : 'not passed'}${marathon && marathon.done === 'complete' ? ` · Marathon ${TIER_NAMES[marathon.tier]}` : ''} · ` : levelsRun ? `Level ${g.level} ${passed ? 'passed' : 'failed'} · ` : g.retry ? `Level ${g.retry.level} retry · ` : g.mode === 'daily' ? `Daily Grid ${g.daily} · ` : '') + wordShareLine(total, st.words, g.size === 6 ? 'GridLock 6×6' : 'GridLock');
     const showNext = levelsRun && passed && !g.replay;
     w.nextLevel = passed ? g.level + 1 : 1;
     renderHud();
@@ -2773,7 +2766,7 @@ export function initWordMode(ctx) {
       board: st,
       next: showNext,
       again: !showNext && g.mode !== 'daily', // the daily grid is one try
-      againText: levelsRun || g.retry ? 'New run' : ch ? 'Play again' : 'New board',
+      againText: levelsRun || g.retry ? 'New run' : ch ? (w.nextChallenge ? 'Next challenge' : 'Play again') : 'New board',
       lb: g.mode === 'daily' && !g.replay ? g.daily : null, // the trophy: that day's leaderboard
       replay: ch ? true : !(showNext || (g.retry && total >= g.goal)), // a lost board can be retried; a beaten retry cannot; a challenge's button goes to the list
       replayText: ch ? 'Challenges' : null,
@@ -2830,13 +2823,14 @@ export function initWordMode(ctx) {
     const best = $('#w-result-best');
     best.innerHTML = '';
     if (data.badge) {
-      // a challenge: the medal and a few words, nothing else
+      // a challenge: the mark (passed or not, or a marathon's tier) and a few words, then any line under it
       const span = document.createElement('span');
       span.className = 'rs-line rs-badge';
-      span.innerHTML = `<i class="medal ${data.badge.trophy}${data.badge.won ? ' won' : ''}" aria-hidden="true"></i>`;
+      span.innerHTML = `<i class="medal ${data.badge.mark}${data.badge.won ? ' won' : ''}" aria-hidden="true"></i>`;
       span.appendChild(document.createTextNode(data.badge.text));
       best.appendChild(span);
-    } else String(data.line).split(' · ').forEach((part, i) => { // one part per line, each starting with a capital
+    }
+    if (data.line) String(data.line).split(' · ').forEach((part, i) => { // one part per line, each starting with a capital
       if (i) best.appendChild(Object.assign(document.createElement('span'), { className: 'sep', textContent: ' · ' }));
       best.appendChild(Object.assign(document.createElement('span'), { className: 'rs-line', textContent: part.charAt(0).toUpperCase() + part.slice(1) }));
     });
@@ -3168,7 +3162,7 @@ export function initWordMode(ctx) {
   $('#w-again').addEventListener('click', () => {
     const g = w.game;
     const size = g ? g.size : 5;
-    if (g && g.mode === 'challenge') start(false, { mode: 'challenge', challenge: g.challenge });
+    if (g && g.mode === 'challenge') start(false, { mode: 'challenge', challenge: w.nextChallenge || g.challenge }); // under a marathon, the next challenge to beat
     else if (g && (g.mode === 'levels' || g.retry)) start(false, { mode: 'levels', level: 1, size });
     else start(false, { mode: 'free', size });
   });

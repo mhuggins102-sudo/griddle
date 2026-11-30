@@ -1,5 +1,13 @@
 # Handoff notes (session of 15 Nov 2026, updated 18 Nov)
 
+30 Nov: challenges are pass/fail: one target each (`js/challenge-targets.js`, set by hand; `ch.target`, `passes`,
+`challengePassed` from the record's best, `passCount`), 32 of them (Marathon, Horizon, Downpour, Perimeter, Lucky Dip,
+Eight Words dropped; Open Field +5, Crossroads +3 via `perk.openFieldPts/crossroadsPts`; Blitz 13 turns). The
+Marathon (`MARATHON`, `marathonPlay/startMarathon/endMarathon/marathonTier` in js/challenges.js; `word.marathon`,
+`word.marathons`; the card on the Challenges page; a run given up counts in `giveUpSaved`) has tiers Gold ≤ 36,
+Silver ≤ 44, Bronze ≤ 52, Completed ≤ 64 plays: first guesses, the user has not settled on the limit. The calibration
+tool writes one target (`--pass` percentile). Probe `.scratch/challenges.cjs`.
+
 29 Nov: the leaderboard remembers every board fetched (`store.lbCache`, key from `boardKey`, per player, pruned to
 `CACHE_MAX`) and opens with those rows while `fetchBoard` refreshes them (one request per board shared by whoever asks;
 `fresh: true` after a post); `prefetch` warms the four default boards from the home screen (`showHome`, once a minute),

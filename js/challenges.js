@@ -1,5 +1,5 @@
-// Challenges: 5x5 boards with a twist, played for three trophies (bronze, silver, gold) against fixed target
-// scores. The board is dealt afresh every time (from a seed the game draws, under the challenge's deal rule) and
+// Challenges: 5x5 boards with a twist, each passed by reaching a fixed target score, and a Marathon over them
+// all (every challenge beaten within a set number of plays). The board is dealt afresh every time (from a seed the game draws, under the challenge's deal rule) and
 // the draws are random too, so only the twist is fixed; there is no undo. A twist is one of: a perk card's effect on for the whole
 // board (state.perk flags, squares, stickers), a deal rule (which letters the board and the bag hold, wild
 // tiles, locked tiles), or a rule the engine enforces from state.rules (turns, the moves allowed and what
@@ -15,20 +15,29 @@ export const VOWELS = ['A', 'E', 'I', 'O', 'U'];
 const CONSONANTS = LETTERS.filter((ch) => !VOWELS.includes(ch));
 const ONE_POINT = LETTERS.filter((ch) => LETTER_VALUES[ch] === 1);
 
-export const TROPHIES = ['bronze', 'silver', 'gold'];
-export const TROPHY_NAMES = { bronze: 'Bronze', silver: 'Silver', gold: 'Gold' };
+/**
+ * The Marathon: every challenge beaten in one run, within `plays` plays. The tier is the number of plays it took,
+ * `completed` for a run that used more than the bronze count but kept within the limit. These are first guesses,
+ * to tune by play (the user has not settled on the limit yet).
+ */
+export const MARATHON = {
+  plays: 64, // the run is over once this many plays are used (two per challenge)
+  tiers: [['gold', 36], ['silver', 44], ['bronze', 52]], // the tier a run finished within this many plays earns
+};
+export const TIER_NAMES = { gold: 'Gold', silver: 'Silver', bronze: 'Bronze', completed: 'Completed' };
+export const TIER_RANK = { completed: 0, bronze: 1, silver: 2, gold: 3 };
 
 /**
  * The catalogue. tag is the twist in a line (shown in the list and over the board), text says a little
- * more. rules go into state.rules, perk into state.perk, deal shapes the board and the bag. targets come from
- * challenge-targets.js.
+ * more. rules go into state.rules, perk into state.perk, deal shapes the board and the bag. The target to pass comes
+ * from challenge-targets.js.
  */
 const LIST = [
   // a perk card's effect on for the whole board
   { id: 'slant-bonus', name: 'Slant Bonus', tag: 'Every diagonal word scores +5', text: 'Diagonal Dividend is on for the whole board: +5 for every word locked along a diagonal.', perk: { diagonal: true } },
   { id: 'corner-cutter', name: 'Corner Cutter', tag: 'Tiles swap with diagonal neighbours too', text: 'Diagonal Swap is on for the whole board: drag a tile corner to corner as well as sideways.', perk: { diagonalSwap: true } },
-  { id: 'open-field', name: 'Open Field', tag: '+4 for every word that uses no locked tile', text: 'Open Field is on for the whole board. Spreading out pays; so does the tile ladder, and the two pull against each other.', perk: { openField: true } },
-  { id: 'crossroads', name: 'Crossroads', tag: '+2 for every word that reuses a locked tile', text: 'Crossroads is on for the whole board: weave a crossword and every crossing pays.', perk: { crossroads: true } },
+  { id: 'open-field', name: 'Open Field', tag: '+5 for every word that uses no locked tile', text: 'Open Field is on for the whole board. Spreading out pays; so does the tile ladder, and the two pull against each other.', perk: { openField: true, openFieldPts: 5 } },
+  { id: 'crossroads', name: 'Crossroads', tag: '+3 for every word that reuses a locked tile', text: 'Crossroads is on for the whole board: weave a crossword and every crossing pays.', perk: { crossroads: true, crossroadsPts: 3 } },
   { id: 'small-change', name: 'Small Change', tag: '+3 for every 3-letter word', text: 'Short Stack is on for the whole board: many quick words against a few long ones.', perk: { shortStack: true } },
   { id: 'long-haul', name: 'Long Haul', tag: '+8 for every 5-letter word', text: 'Long Haul is on for the whole board: a word that spans a whole line pays +8 on top of its length bonus.', perk: { longHaul: true } },
   { id: 'clairvoyant', name: 'Clairvoyant', tag: 'The next draw is always known', text: 'Peek is on for the whole board: the bag panel and the hold menu show the letter the next Draw will bring.', perk: { peek: true } },
@@ -36,8 +45,7 @@ const LIST = [
   { id: 'hot-spots', name: 'Hot Spots', tag: '+5 for every word through a marked tile', text: 'Four tiles carry a Gold Sticker from the start: every word through one of them scores +5, every time.', perk: { stickers: { 6: 5, 8: 5, 16: 5, 18: 5 } } },
   { id: 'premium-squares', name: 'Premium Squares', tag: '×3 corners and ×2 squares, each paying once', text: 'Letter squares are laid before play: ×3 in the corners, ×2 in the middle of each side and at the centre. Each pays once, when a word locks its tile.', perk: { squares: { 0: 3, 4: 3, 20: 3, 24: 3, 2: 2, 10: 2, 14: 2, 22: 2, 12: 2 } } },
   { id: 'three-jokers', name: 'Three Jokers', tag: 'Three wild tiles from the start; they score 0', text: 'Three tiles are wild before the first move. A wild fits any word and scores nothing, so the points must come from the letters around it.', deal: { wilds: [6, 13, 16] } }, // not three on one line: a pattern with three wilds reads as no word
-  { id: 'blitz', name: 'Blitz', tag: '12 turns instead of 20', text: 'Twelve turns. The tile ladder is out of reach, so every lock has to be worth it.', rules: { turns: 12 } },
-  { id: 'marathon', name: 'Marathon', tag: '32 turns instead of 20', text: 'Thirty-two turns, and targets that sit near a full board.', rules: { turns: 32 } },
+  { id: 'blitz', name: 'Blitz', tag: '13 turns instead of 20', text: 'Thirteen turns. The tile ladder is out of reach, so every lock has to be worth it.', rules: { turns: 13 } },
   // the letters and the bag
   { id: 'drought', name: 'Drought', tag: 'No vowels are dealt; the bag has them', text: 'The board is dealt with no A, E, I, O or U. The bag is as usual, so the vowels have to be drawn in.', deal: { boardNot: VOWELS } },
   { id: 'dry-well', name: 'Dry Well', tag: 'The bag holds consonants only', text: 'A normal board, but every Draw brings a consonant.', deal: { bagOnly: CONSONANTS } },
@@ -52,23 +60,18 @@ const LIST = [
   { id: 'full-lines', name: 'Full Lines', tag: 'Only 5-letter words count', text: 'A word has to fill its whole row, column or diagonal.', rules: { words: { exactLen: 5 } } },
   { id: 'mirror', name: 'Mirror', tag: 'Only backwards words count', text: 'Words are read right to left along a row, and bottom to top along a column or diagonal.', rules: { words: { backward: true } } },
   { id: 'slant', name: 'Slant', tag: 'Only diagonal words count', text: 'Rows and columns do not count: only the diagonals.', rules: { words: { lines: 'diag' } } },
-  { id: 'horizon', name: 'Horizon', tag: 'Only words along a row count', text: 'Columns and diagonals do not count: only the five rows.', rules: { words: { lines: 'row' } } },
-  { id: 'downpour', name: 'Downpour', tag: 'Only words down a column count', text: 'Rows and diagonals do not count: only the five columns.', rules: { words: { lines: 'col' } } },
   { id: 'bullseye', name: 'Bullseye', tag: 'Every word must pass through the centre tile', text: 'Four lines cross the centre: its row, its column and the two long diagonals. Every word uses the centre tile.', rules: { words: { through: 12 } } },
-  { id: 'perimeter', name: 'Perimeter', tag: 'Only words along the edge of the board count', text: 'A word has to lie along one of the four sides.', rules: { words: { lines: 'edge' } } },
   { id: 'chain-reaction', name: 'Chain Reaction', tag: 'After the first word, every word must cross a locked word', text: 'Like a crossword: every new word reuses at least one locked tile.', rules: { words: { chain: true } } },
   { id: 'fresh-tiles', name: 'Fresh Tiles', tag: 'A word may use no locked tile', text: 'No crossing and no reuse: every word is laid on fresh tiles only.', rules: { words: { fresh: true } } },
   { id: 'twins', name: 'Twins', tag: 'Only words with a double letter count', text: 'BALL, SEEN, TOOTH: a word needs the same letter twice in a row.', rules: { words: { doubleLetter: true } } },
   // the moves and the board
-  { id: 'lucky-dip', name: 'Lucky Dip', tag: 'The only moves are Draw and Lock', text: 'No swaps, flicks or nudges: press and hold to draw, tap the ends to lock.', rules: { moves: ['draw'] } },
   { id: 'conveyor', name: 'Conveyor', tag: 'The only moves are flicks, then Lock', text: 'Rows and columns slide; nothing else moves, and nothing is drawn.', rules: { moves: ['slide'] } },
   { id: 'rotor', name: 'Rotor', tag: 'The only move is turning a 2×2 block', text: 'Tap the top-left tile of a block of four unlocked tiles, choose a quarter, half or three-quarter turn, and lock it in. One turn each.', rules: { moves: [], rotor: true } },
-  { id: 'eight-words', name: 'Eight Words', tag: 'Swaps and flicks cost no turn; 8 turns', text: 'Slide and swap the letters as much as you like for nothing. A Lock, a Draw or a nudge spends one of the eight turns (a wild spends two).', rules: { turns: 8, freeMoves: true } },
   { id: 'boulders', name: 'Boulders', tag: 'Five tiles are locked from the start', text: 'Five tiles belong to no word and never move; words may still run through them. They count as locked tiles for the ladder.', deal: { boulders: [1, 8, 12, 16, 23] } },
   { id: 'build-around', name: 'Build Around', tag: 'WALTZ is locked across the middle, its points banked', text: 'The middle row starts as the locked word WALTZ, worth 32. Everything else is built through or around it.', deal: { lockedWord: { row: 2, word: 'WALTZ' } } },
 ];
 
-export const CHALLENGES = LIST.map((c) => ({ size: 5, ...c, targets: TARGETS[c.id] || null }));
+export const CHALLENGES = LIST.map((c) => ({ size: 5, ...c, target: TARGETS[c.id] ?? null }));
 export const CHALLENGE_BY_ID = Object.fromEntries(CHALLENGES.map((c) => [c.id, c]));
 
 /** One weighted draw from a bag (counts per letter), with the generator; null when the bag is empty. Not the engine's draw. */
@@ -170,44 +173,106 @@ export function challengeState(ch, seed, drawSeed = 0) {
   return state;
 }
 
-/** The trophy a score earns on a challenge: 'gold', 'silver', 'bronze' or null; null too while the challenge has no targets yet. */
-export function trophyFor(ch, score) {
-  const t = ch.targets;
-  if (!t) return null;
-  if (score >= t[2]) return 'gold';
-  if (score >= t[1]) return 'silver';
-  if (score >= t[0]) return 'bronze';
-  return null;
+/** Whether a score passes a challenge (never while it has no target). */
+export function passes(ch, score) {
+  return ch.target != null && score >= ch.target;
 }
 
-/** The next trophy a score has not reached, as { name, value }, or null at gold (or without targets). */
-export function nextTarget(ch, score) {
-  const t = ch.targets;
-  if (!t) return null;
-  for (let i = 0; i < 3; i++) if (score < t[i]) return { name: TROPHIES[i], value: t[i] };
-  return null;
-}
-
-/** Which of two trophies ranks higher (null is lowest). */
-export function betterTrophy(a, b) {
-  return TROPHIES.indexOf(a) >= TROPHIES.indexOf(b) ? a : b;
-}
-
-/** The device's challenge records, id → { best, trophy, plays, at }, from the word stats. */
+/** The device's challenge records, id → { best, plays, at } (a record from before pass/fail may carry a trophy, unused now), from the word stats. */
 export function challengeRecords(word) {
   return (word && word.challenges && typeof word.challenges === 'object' && word.challenges) || {};
 }
 
-/** How many trophies of each kind the device holds, over the catalogue: { gold, silver, bronze, total, of }. */
-export function trophyCount(word) {
+/** Whether the device has passed a challenge: its best score reaches the target, so a changed target re-reads every record. */
+export function challengePassed(ch, recs) {
+  const r = recs[ch.id];
+  return !!r && r.best != null && passes(ch, r.best);
+}
+
+/** How many of the catalogue the device has passed: { passed, of }. */
+export function passCount(word) {
   const recs = challengeRecords(word);
-  const out = { gold: 0, silver: 0, bronze: 0, total: 0, of: CHALLENGES.length };
-  for (const c of CHALLENGES) {
-    const t = recs[c.id] && recs[c.id].trophy;
-    if (t && out[t] !== undefined) {
-      out[t]++;
-      out.total++;
-    }
+  return { passed: CHALLENGES.filter((c) => challengePassed(c, recs)).length, of: CHALLENGES.length };
+}
+
+// ---- the Marathon ----------------------------------------------------------------------------------------
+
+/** The tier a marathon finished within `plays` plays earns: gold, silver, bronze or completed; null past the limit. */
+export function marathonTier(plays, m = MARATHON) {
+  if (plays > m.plays) return null;
+  for (const [tier, within] of m.tiers) if (plays <= within) return tier;
+  return 'completed';
+}
+
+/** The marathon in progress from the word stats, or null: { plays, beaten: { id: score }, startedAt }. */
+export function marathonState(word) {
+  const m = word && word.marathon;
+  return m && typeof m === 'object' && m.beaten && typeof m.beaten === 'object' ? m : null;
+}
+
+/** How many of the catalogue a marathon has beaten (a challenge since dropped from the catalogue does not count). */
+export function marathonBeaten(m) {
+  return CHALLENGES.filter((c) => m.beaten[c.id] !== undefined).length;
+}
+
+/** The best tier a marathon can still reach, each challenge left needing a play at least; null when the limit cannot be met. */
+export function marathonOutlook(m) {
+  return marathonTier(m.plays + CHALLENGES.length - marathonBeaten(m));
+}
+
+/** The next challenge a marathon has not beaten, in catalogue order, or null. */
+export function marathonNext(m) {
+  const c = CHALLENGES.find((x) => m.beaten[x.id] === undefined);
+  return c ? c.id : null;
+}
+
+/** Start a marathon in the word stats (any run in progress is dropped). */
+export function startMarathon(word) {
+  word.marathon = { plays: 0, beaten: {}, startedAt: new Date().toISOString() };
+  return word.marathon;
+}
+
+/** A marathon that ended: counted among the runs, and kept as the best when its tier (then its plays) beats the best so far. */
+function closeMarathon(word, m, tier) {
+  word.marathons = word.marathons && typeof word.marathons === 'object' ? word.marathons : { runs: 0, best: null, last: null };
+  word.marathons.runs = (word.marathons.runs || 0) + 1;
+  const result = { tier, plays: m.plays, beaten: marathonBeaten(m), of: CHALLENGES.length, at: new Date().toISOString() };
+  const best = word.marathons.best;
+  if (tier && (!best || TIER_RANK[tier] > TIER_RANK[best.tier] || (TIER_RANK[tier] === TIER_RANK[best.tier] && m.plays < best.plays))) word.marathons.best = result;
+  word.marathons.last = result;
+  word.marathon = null;
+  return result;
+}
+
+/** The marathon in progress is given up: it ends without a tier. */
+export function endMarathon(word) {
+  const m = marathonState(word);
+  return m ? closeMarathon(word, m, null) : null;
+}
+
+/**
+ * A play of a challenge under the marathon in progress (score null: a run given up before its end). The play
+ * counts unless the challenge is beaten already; a pass beats it; the marathon ends when every challenge is
+ * beaten (its tier from the plays used) or when the plays run out. Returns the standing,
+ * { counted, beaten, of, plays, done: null | 'complete' | 'over', tier }, or null without a marathon.
+ */
+export function marathonPlay(word, ch, score) {
+  const m = marathonState(word);
+  if (!m || !CHALLENGE_BY_ID[ch.id]) return null;
+  let counted = false;
+  if (m.beaten[ch.id] === undefined) {
+    counted = true;
+    m.plays = (m.plays || 0) + 1;
+    if (score != null && passes(ch, score)) m.beaten[ch.id] = score;
   }
-  return out;
+  const s = { counted, beaten: marathonBeaten(m), of: CHALLENGES.length, plays: m.plays, done: null, tier: null };
+  if (s.beaten >= s.of) {
+    s.done = 'complete';
+    s.tier = marathonTier(m.plays) || 'completed';
+    closeMarathon(word, m, s.tier);
+  } else if (m.plays >= MARATHON.plays) {
+    s.done = 'over';
+    closeMarathon(word, m, null);
+  }
+  return s;
 }
