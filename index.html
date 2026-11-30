@@ -27,7 +27,7 @@
         <div class="home-buttons">
           <button id="btn-daily" class="btn btn-big"><span class="btn-main">Daily Grid</span><span class="btn-sub" id="daily-sub">Same for everyone • One try</span></button>
           <button id="btn-freeplay" class="btn btn-big"><span class="btn-main">Free Play</span><span class="btn-sub" id="freeplay-sub">Multi Round or Single Round · 5×5 or 6×6</span></button>
-          <button id="btn-challenges" class="btn btn-big"><span class="btn-main">Challenges</span><span class="btn-sub" id="challenges-sub">Boards with a twist · trophies to win</span></button>
+          <button id="btn-challenges" class="btn btn-big"><span class="btn-main">Challenges</span><span class="btn-sub" id="challenges-sub">Boards with a twist · pass them all</span></button>
           <div class="btn-row four">
             <button id="btn-help-home" class="btn">How to play</button>
             <button id="btn-stats" class="btn">Stats</button>
@@ -135,15 +135,19 @@
       </div>
     </section>
 
-    <!-- Challenges: boards with a twist, dealt afresh every time, played again and again for bronze, silver and gold -->
+    <!-- Challenges: boards with a twist, dealt afresh every time, each passed at a target score; the Marathon runs through them all -->
     <section id="screen-challenges" class="screen challenges-screen" hidden>
       <div class="ch-top">
         <h2>Challenges</h2>
-        <span id="ch-count" class="ch-count" aria-label="Trophies won">0 / 38</span>
+        <span id="ch-count" class="ch-count" aria-label="Challenges passed">0 / 32</span>
         <button id="ch-help" class="btn btn-icon" aria-label="Help">?</button>
         <button id="ch-home" class="btn btn-icon" aria-label="Home"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 9.5 10 4l6.5 5.5M5.5 8.5V16h3v-4h3v4h3V8.5"/></svg></button>
       </div>
-      <p class="ch-intro">A twist on a fresh board every time: new letters, new draws, the same targets. Play one as often as you like for bronze, silver and gold. No undo.</p>
+      <p class="ch-intro">A twist on a fresh board every time: new letters, new draws, the same target. Reach it and the challenge is passed; play one as often as you like. No undo.</p>
+      <div id="ch-marathon" class="ch-marathon">
+        <div class="ch-marathon-main"><b>Marathon</b><span id="ch-marathon-text" class="ch-meta"></span></div>
+        <button id="ch-marathon-btn" type="button" class="btn btn-small btn-primary" aria-label="Start a marathon">Start</button>
+      </div>
       <div id="ch-list" class="ch-list" role="list"></div>
     </section>
 
@@ -564,7 +568,8 @@
           <details class="chapter">
             <summary><span class="chapter-num">10</span><span class="chapter-title">Challenges</span></summary>
             <div class="chapter-body">
-              <p><strong>Challenges</strong>, from the home screen, are 5×5 boards with a twist: a perk card's effect on for the whole board, a rule about which letters are dealt or drawn, or a rule about which words and moves count. The twist is written over the board while you play. The board is dealt afresh every time, and the draws are random too, so a challenge can be played again and again. Each has three target scores, for a <strong>bronze</strong>, a <strong>silver</strong> and a <strong>gold</strong> trophy; the bar over the board shows the next one. Your best score and best trophy on each challenge are kept on this device.</p>
+              <p><strong>Challenges</strong>, from the home screen, are 5×5 boards with a twist: a perk card's effect on for the whole board, a rule about which letters are dealt or drawn, or a rule about which words and moves count. The twist is written over the board while you play. The board is dealt afresh every time, and the draws are random too, so a challenge can be played again and again. Each has a target score: reach it and the challenge is <strong>passed</strong>; the bar over the board shows your score against it, and play goes on to the end of the turns for your best. Your best score on each challenge is kept on this device.</p>
+              <p>The <strong>Marathon</strong>, at the top of the Challenges page, is every challenge in one go. <span id="help-marathon"></span></p>
               <p>There is no undo in a challenge, and challenge boards are not posted to the leaderboard or counted among your personal bests.</p>
               <ul id="help-challenges" class="perk-list"></ul>
             </div>

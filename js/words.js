@@ -493,8 +493,8 @@ export function perkExtras(state, cells) {
   if (p.double) out.push({ card: 'double-down', pts: letters });
   if (p.stretch && len >= 4) out.push({ card: 'stretch', pts: STRETCH_BONUS[len] - (LENGTH_BONUS[len] || 0) });
   const reuses = cells.some((c) => state.locked.includes(c));
-  if (p.crossroads && reuses) out.push({ card: 'crossroads', pts: 2 });
-  if (p.openField && !reuses) out.push({ card: 'open-field', pts: 4 });
+  if (p.crossroads && reuses) out.push({ card: 'crossroads', pts: p.crossroadsPts || 2 }); // a challenge may pay more than the card
+  if (p.openField && !reuses) out.push({ card: 'open-field', pts: p.openFieldPts || 4 });
   if (p.shortStack && len === 3) out.push({ card: 'short-stack', pts: 3 });
   if (p.longHaul && len === sizeOf(state)) out.push({ card: 'long-haul', pts: 8 });
   if (p.diagonal && isDiagonal(cells, sizeOf(state))) out.push({ card: 'diagonal', pts: 5 });

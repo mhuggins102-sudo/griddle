@@ -10,7 +10,7 @@ import { initTutorial } from './tutorial.js';
 import { initLeaderboard, bestReachedBySize, seedReached } from './leaderboard.js';
 import { dailyKey, shiftDay, dailyRecords, dailyTarget, dayPlayed, dayPossessive, archiveMonths, calendarWeeks, dayState } from './daily.js';
 import { gameSlot } from './game.js';
-import { CHALLENGES, CHALLENGE_BY_ID, challengeRecords, trophyCount, TROPHIES, TROPHY_NAMES } from './challenges.js';
+import { CHALLENGES, CHALLENGE_BY_ID, challengeRecords, challengePassed, passCount, marathonState, marathonBeaten, marathonOutlook, marathonPlay, startMarathon, endMarathon, MARATHON, TIER_NAMES } from './challenges.js';
 import { openSheet, closeSheet } from './sheet.js';
 import { setSoundEnabled, setSoundStyle, audioState } from './sound.js';
 import { turnLimit } from './words.js';
@@ -111,7 +111,8 @@ async function boot() {
   const perkList = () => { $('#help-perk-cards').innerHTML = CARDS.map((c) => `<li><b>${escapeHtml(c.name)}</b> <span class="perk-cost">◆ ${cardCost(c, boardSize())}</span> · <small>${escapeHtml(FAMILIES[c.family])}</small><br>${escapeHtml(cardText(c, boardSize()))}</li>`).join(''); };
   perkList();
   for (const r of document.querySelectorAll('input[name="opt-size"]')) r.addEventListener('change', perkList);
-  $('#help-challenges').innerHTML = CHALLENGES.map((c) => `<li><b>${escapeHtml(c.name)}</b> · ${escapeHtml(c.tag)}${c.targets ? ` <span class="perk-cost">${c.targets.join(' / ')}</span>` : ''}<br>${escapeHtml(c.text)}</li>`).join('');
+  $('#help-challenges').innerHTML = CHALLENGES.map((c) => `<li><b>${escapeHtml(c.name)}</b> · ${escapeHtml(c.tag)}${c.target != null ? ` <span class="perk-cost">pass at ${c.target}</span>` : ''}<br>${escapeHtml(c.text)}</li>`).join('');
+  $('#help-marathon').textContent = marathonHelp();
   try {
     const res = await fetch('data/puzzles.json', { cache: 'no-cache' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -206,8 +207,9 @@ function showHome() {
   $('#btn-challenges').classList.toggle('btn-primary', !!cg);
   $('#btn-freeplay').classList.toggle('btn-primary', !!fg);
   $('#freeplay-sub').textContent = fg ? `${MODE_NAMES[fg.mode]} · ${describeSaved(fg)}` : 'Multi Round or Single Round · 5×5 or 6×6';
-  const tc = trophyCount(s.word);
-  $('#challenges-sub').textContent = cg ? describeSaved(cg) : tc.total ? `${tc.total} of ${tc.of} trophies won` : `${tc.of} challenges · trophies to win`;
+  const pc = passCount(s.word);
+  const mar = marathonState(s.word);
+  $('#challenges-sub').textContent = cg ? describeSaved(cg) : mar ? `Marathon · ${marathonBeaten(mar)} of ${pc.of} beaten · ${mar.plays} of ${MARATHON.plays} plays` : pc.passed ? `${pc.passed} of ${pc.of} passed` : `${pc.of} challenges · pass them all`;
   // the daily grid: today's until it is played (or given up), then yesterday's if that one was missed, then
   // it waits for tomorrow; a daily in progress (today's or yesterday's) carries on from the button
   const today = dailyKey();
@@ -289,25 +291,85 @@ function stepArchive(dir) {
   renderDailyArchive();
 }
 
-/** The Challenges page: every challenge with its twist, its targets, the device's best and the trophies won; the one in progress is marked. */
+/** The Challenges page: the Marathon card, then every challenge with its twist, its target, the device's best and whether it is passed (beaten, under a marathon); the one in progress is marked. */
 function renderChallenges() {
-  const recs = challengeRecords(ui.store.word);
+  const word = ui.store.word;
+  const recs = challengeRecords(word);
   const g = ui.store.challengeGame;
-  const tc = trophyCount(ui.store.word);
-  $('#ch-count').textContent = `${tc.total} / ${tc.of}`;
-  $('#ch-count').title = `${tc.gold} gold, ${tc.silver} silver, ${tc.bronze} bronze`;
+  const pc = passCount(word);
+  const m = marathonState(word);
+  $('#ch-count').textContent = `${pc.passed} / ${pc.of}`;
+  $('#ch-count').title = `${pc.passed} of ${pc.of} passed`;
+  renderMarathonCard(m, word);
   const list = $('#ch-list');
   list.innerHTML = CHALLENGES.map((c) => {
     const r = recs[c.id];
     const live = !!(g && g.state && g.mode === 'challenge' && g.challenge === c.id);
-    const held = r && r.trophy ? TROPHIES.indexOf(r.trophy) : -1;
-    const medals = TROPHIES.map((t, i) => `<i class="medal ${t}${i <= held ? ' won' : ''}" title="${TROPHY_NAMES[t]}${c.targets ? ` at ${c.targets[i]}` : ''}"></i>`).join('');
-    const targets = c.targets ? `Bronze ${c.targets[0]} · Silver ${c.targets[1]} · Gold ${c.targets[2]}` : 'Targets to come';
+    const passed = challengePassed(c, recs);
+    const mark = m ? m.beaten[c.id] !== undefined : passed; // under a marathon the mark is the marathon's
     const standing = live ? 'In progress' : r && r.best != null ? `Best ${r.best}` : 'Not played yet';
-    const won = r && r.trophy ? `${TROPHY_NAMES[r.trophy]} trophy` : '';
-    return `<button type="button" class="ch-row${live ? ' live' : ''}" data-id="${c.id}" role="listitem" aria-label="${escapeHtml(c.name)}: ${escapeHtml(c.tag)}. ${standing}${won ? `, ${won}` : ''}"><span class="ch-main"><span class="ch-name">${escapeHtml(c.name)}</span><span class="ch-tag">${escapeHtml(c.tag)}</span><span class="ch-meta">${standing} · ${targets}</span></span><span class="ch-medals" aria-hidden="true">${medals}</span></button>`;
+    const target = c.target != null ? `Pass at ${c.target}` : 'Target to come';
+    const state = m ? (mark ? 'Beaten' : 'To beat') : passed ? 'Passed' : '';
+    return `<button type="button" class="ch-row${live ? ' live' : ''}" data-id="${c.id}" role="listitem" aria-label="${escapeHtml(c.name)}: ${escapeHtml(c.tag)}. ${standing}, ${target.toLowerCase()}${state ? `, ${state.toLowerCase()}` : ''}"><span class="ch-main"><span class="ch-name">${escapeHtml(c.name)}</span><span class="ch-tag">${escapeHtml(c.tag)}</span><span class="ch-meta">${standing} · ${target}${state ? ` · ${state}` : ''}</span></span><span class="ch-medals" aria-hidden="true"><i class="medal pass${mark ? ' won' : ''}"></i></span></button>`;
   }).join('');
   for (const b of list.querySelectorAll('.ch-row')) b.addEventListener('click', () => chooseMode('challenge', b.dataset.id));
+}
+
+/** The rulebook's line on the Marathon, from the same figures the game uses. */
+function marathonHelp() {
+  const tiers = MARATHON.tiers.map(([t, n]) => `${TIER_NAMES[t]} within ${n}`).join(', ');
+  return `Beat all ${CHALLENGES.length} within ${MARATHON.plays} plays: ${tiers}, Completed otherwise. A challenge run that ends or is given up counts as a play; one the marathon has beaten already does not.`;
+}
+
+let marathonEndArmed = null; // the timer of an End press waiting for its second press
+
+/** The card at the top of the Challenges page: the marathon in progress (and its End button), or a Start with the terms and the best so far. */
+function renderMarathonCard(m, word) {
+  const btn = $('#ch-marathon-btn');
+  const text = $('#ch-marathon-text');
+  if (m) {
+    const beaten = marathonBeaten(m);
+    const outlook = marathonOutlook(m);
+    text.textContent = `${beaten} of ${CHALLENGES.length} beaten · ${m.plays} of ${MARATHON.plays} plays used · ${outlook ? `${TIER_NAMES[outlook]} still open` : 'too few plays left to finish'}`;
+    btn.textContent = marathonEndArmed ? 'End it?' : 'End';
+    btn.classList.remove('btn-primary');
+    btn.setAttribute('aria-label', marathonEndArmed ? 'Press again to end the marathon' : 'End the marathon');
+  } else {
+    const best = word && word.marathons && word.marathons.best;
+    const tiers = MARATHON.tiers.map(([t, n]) => `${TIER_NAMES[t]} ≤ ${n}`).join(' · ');
+    text.textContent = `Beat all ${CHALLENGES.length} within ${MARATHON.plays} plays · ${tiers}${best ? ` · Best: ${TIER_NAMES[best.tier]} in ${best.plays} plays` : ''}`;
+    btn.textContent = 'Start';
+    btn.classList.add('btn-primary');
+    btn.setAttribute('aria-label', 'Start a marathon');
+  }
+}
+
+/** Start a marathon, or end the one in progress (two presses within a few seconds). */
+function pressMarathon() {
+  ui.store.word ||= { gamesPlayed: 0, best: null, history: [] };
+  const word = ui.store.word;
+  const m = marathonState(word);
+  if (!m) {
+    startMarathon(word);
+    saveStore(ui.store);
+    renderChallenges();
+    showToast(`Marathon started: beat all ${CHALLENGES.length} challenges within ${MARATHON.plays} plays`, 3500);
+    return;
+  }
+  if (!marathonEndArmed) {
+    marathonEndArmed = setTimeout(() => {
+      marathonEndArmed = null;
+      if (!$('#screen-challenges').hidden) renderChallenges();
+    }, 3000);
+    renderMarathonCard(m, word);
+    return;
+  }
+  clearTimeout(marathonEndArmed);
+  marathonEndArmed = null;
+  endMarathon(word);
+  saveStore(ui.store);
+  renderChallenges();
+  showToast('Marathon ended', 2500);
 }
 
 function showChallenges() {
@@ -347,6 +409,10 @@ function giveUpSaved(mode) {
     ui.store.word ||= { gamesPlayed: 0, best: null, history: [] };
     ui.store.word.dailies ||= {};
     ui.store.word.dailies[g.daily] = { size: g.size, score: null, abandoned: true, at: new Date().toISOString() };
+  }
+  if (g && g.mode === 'challenge' && CHALLENGE_BY_ID[g.challenge] && ui.store.word) {
+    const st = marathonPlay(ui.store.word, CHALLENGE_BY_ID[g.challenge], null); // a run given up counts as a marathon play
+    if (st && st.done === 'over') showToast(`Marathon over: ${st.beaten} of ${st.of} beaten in ${st.plays} plays`, 4000);
   }
   ui.store[gameSlot(mode)] = null;
   saveStore(ui.store);
@@ -903,7 +969,7 @@ function tilesHtml(sum, withCards) {
 /** The recent boards, folded away until asked for, so the sheet opens at the same size whatever the filter. */
 function recentHtml(entries) {
   const rows = entries.slice(0, 40)
-    .map((g) => `<li><span>${g.size === 6 ? '6×6 · ' : ''}${g.perks ? '◆ ' : ''}${g.mode === 'levels' ? `L${g.level} ${g.passed ? '✓' : '✗'} ` : g.mode === 'daily' ? 'Daily ' : g.mode === 'challenge' ? `${CHALLENGE_BY_ID[g.challenge] ? CHALLENGE_BY_ID[g.challenge].name : 'Challenge'}${g.trophy ? ` ${TROPHY_NAMES[g.trophy]}` : ''} ` : ''}${g.score}${g.goal ? ` / ${g.goal}` : ''} · ${g.words.length ? g.words.map((x) => escapeHtml(x.word)).join(', ') : 'no words'}</span><span>${new Date(g.at).toLocaleDateString()}</span></li>`)
+    .map((g) => `<li><span>${g.size === 6 ? '6×6 · ' : ''}${g.perks ? '◆ ' : ''}${g.mode === 'levels' ? `L${g.level} ${g.passed ? '✓' : '✗'} ` : g.mode === 'daily' ? 'Daily ' : g.mode === 'challenge' ? `${CHALLENGE_BY_ID[g.challenge] ? CHALLENGE_BY_ID[g.challenge].name : 'Challenge'}${g.passed ? ' ✓' : g.trophy ? ` ${g.trophy.charAt(0).toUpperCase()}${g.trophy.slice(1)}` : ' ✗'} ` : ''}${g.score}${g.goal ? ` / ${g.goal}` : ''} · ${g.words.length ? g.words.map((x) => escapeHtml(x.word)).join(', ') : 'no words'}</span><span>${new Date(g.at).toLocaleDateString()}</span></li>`)
     .join('');
   return `<details class="stats-recent"${stats.recentOpen ? ' open' : ''}><summary><span>Recent games</span><small>${entries.length ? `${Math.min(entries.length, 40)} of ${entries.length}` : 'none'}</small></summary>${rows ? `<ul class="stat-list">${rows}</ul>` : '<p class="stats-empty">No boards match.</p>'}</details>`;
 }
@@ -1073,6 +1139,7 @@ function wireEvents() {
   $('#btn-challenges').addEventListener('click', showChallenges);
   $('#ch-home').addEventListener('click', showHome);
   $('#ch-help').addEventListener('click', openHelp);
+  $('#ch-marathon-btn').addEventListener('click', pressMarathon);
   $('#btn-resume-close').addEventListener('click', closeResume);
   $('#resume').addEventListener('click', (e) => {
     if (e.target === $('#resume')) closeResume();

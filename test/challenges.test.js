@@ -2,9 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  applyWordAction, findWords, findWordAt, lockWord, parseDictionary, turnLimit, actionCost, moveRefusal, wordRuleReason, bagTotal, WILD, LETTER_VALUES, finalScore,
+  applyWordAction, findWords, findWordAt, lockWord, parseDictionary, turnLimit, actionCost, moveRefusal, wordRuleReason, bagTotal, WILD, LETTER_VALUES, finalScore, perkExtras,
 } from '../js/words.js';
-import { CHALLENGES, CHALLENGE_BY_ID, challengeState, dealChallenge, trophyFor, nextTarget, betterTrophy, trophyCount, VOWELS } from '../js/challenges.js';
+import {
+  CHALLENGES, CHALLENGE_BY_ID, challengeState, dealChallenge, passes, challengePassed, passCount, marathonTier, marathonState, marathonPlay, marathonNext, startMarathon, endMarathon, MARATHON, VOWELS,
+} from '../js/challenges.js';
 import { botPlayChallenge } from '../js/challengebot.js';
 import { emptyPerk } from '../js/perks.js';
 
@@ -96,8 +98,8 @@ test('word rules: length, direction, lines, the centre, chaining, fresh tiles, d
 });
 
 test('the catalogue: unique ids, every challenge deals a playable board under its own rule', () => {
-  assert.equal(CHALLENGES.length, 38);
-  assert.equal(new Set(CHALLENGES.map((c) => c.id)).size, 38);
+  assert.equal(CHALLENGES.length, 32);
+  assert.equal(new Set(CHALLENGES.map((c) => c.id)).size, 32);
   for (const c of CHALLENGES) {
     assert.ok(c.name && c.tag && c.text, c.id);
     const st = challengeState(c, 7, 99);
@@ -105,7 +107,7 @@ test('the catalogue: unique ids, every challenge deals a playable board under it
     assert.ok(Object.values(st.bag).every((n) => n >= 0), `${c.id}: bag counts`);
     assert.ok(st.board.every((t) => t === WILD || LETTER_VALUES[t]), `${c.id}: letters`);
     assert.equal(st.turns, 0);
-    if (c.targets) assert.ok(c.targets[0] < c.targets[1] && c.targets[1] < c.targets[2], `${c.id}: targets climb`);
+    assert.ok(Number.isInteger(c.target) && c.target > 0, `${c.id}: a target to pass`);
     const same = challengeState(c, 7, 5);
     assert.deepEqual(same.board, st.board, `${c.id}: the same seed deals the same board`);
     assert.equal(same.rngState, 5, 'the draws follow the draw seed');
@@ -169,9 +171,7 @@ test('deals: vowels, bags, Qs, wilds, boulders and the locked word', () => {
   assert.equal(prem.perk.squares[12], 2);
   assert.equal(challengeState(CHALLENGE_BY_ID.clairvoyant, 1, 1).perk.peek, true);
   assert.equal(challengeState(CHALLENGE_BY_ID['pick-of-three'], 1, 1).perk.choiceDraw, true);
-  assert.equal(turnLimit(challengeState(CHALLENGE_BY_ID.blitz, 1, 1)), 12);
-  assert.equal(turnLimit(challengeState(CHALLENGE_BY_ID.marathon, 1, 1)), 32);
-  assert.equal(turnLimit(challengeState(CHALLENGE_BY_ID['eight-words'], 1, 1)), 8);
+  assert.equal(turnLimit(challengeState(CHALLENGE_BY_ID.blitz, 1, 1)), 13);
   const dealt = dealChallenge(CHALLENGE_BY_ID.slant, 1);
   assert.equal(dealt.locked, null);
 });
@@ -187,26 +187,91 @@ test('a wild read by tapping resolves to a word that can be locked, not merely t
   assert.equal(findWordAt(afterHelp, dict, 0, 3).lockable, false, 'the same tiles cannot be locked again as the same word');
 });
 
-test('trophies: thresholds, the next target, the better of two, the count', () => {
-  const ch = { id: 'x', targets: [100, 150, 200] };
-  assert.equal(trophyFor(ch, 99), null);
-  assert.equal(trophyFor(ch, 100), 'bronze');
-  assert.equal(trophyFor(ch, 199), 'silver');
-  assert.equal(trophyFor(ch, 200), 'gold');
-  assert.equal(trophyFor({ id: 'y', targets: null }, 500), null, 'no targets yet: no trophy');
-  assert.deepEqual(nextTarget(ch, 120), { name: 'silver', value: 150 });
-  assert.equal(nextTarget(ch, 250), null);
-  assert.equal(betterTrophy('silver', 'gold'), 'gold');
-  assert.equal(betterTrophy('bronze', null), 'bronze');
-  assert.equal(betterTrophy(null, null), null);
-  const word = { challenges: { 'slant-bonus': { best: 10, trophy: 'gold' }, mirror: { best: 5, trophy: 'bronze' }, nothing: { trophy: 'gold' } } };
-  assert.deepEqual(trophyCount(word), { gold: 1, silver: 0, bronze: 1, total: 2, of: 38 });
-  assert.deepEqual(trophyCount(null), { gold: 0, silver: 0, bronze: 0, total: 0, of: 38 });
+test('pass or fail: the target, the records, the count', () => {
+  const ch = { id: 'x', target: 100 };
+  assert.equal(passes(ch, 99), false);
+  assert.equal(passes(ch, 100), true);
+  assert.equal(passes({ id: 'y', target: null }, 500), false, 'no target yet: no pass');
+  const recs = { x: { best: 120, plays: 2 }, z: { best: 10 } };
+  assert.equal(challengePassed(ch, recs), true);
+  assert.equal(challengePassed({ id: 'z', target: 50 }, recs), false);
+  assert.equal(challengePassed({ id: 'none', target: 50 }, recs), false);
+  // twins passes at 75, mirror needs 150, an old trophy means nothing, a record outside the catalogue does not count
+  const word = { challenges: { twins: { best: 80, trophy: 'bronze' }, mirror: { best: 100, trophy: 'gold' }, nothing: { best: 999 } } };
+  assert.deepEqual(passCount(word), { passed: 1, of: 32 });
+  assert.deepEqual(passCount(null), { passed: 0, of: 32 });
+});
+
+test('Open Field pays +5 and Crossroads +3 under their challenges, more than the cards', () => {
+  const open = challengeState(CHALLENGE_BY_ID['open-field'], 1, 1);
+  assert.deepEqual(perkExtras(open, [0, 1, 2]), [{ card: 'open-field', pts: 5 }]);
+  const cross = challengeState(CHALLENGE_BY_ID.crossroads, 1, 1);
+  cross.locked = [0];
+  assert.deepEqual(perkExtras(cross, [0, 1, 2]), [{ card: 'crossroads', pts: 3 }]);
+});
+
+test('the marathon: tiers by plays; plays counted, passes beaten, the run complete or over', () => {
+  assert.equal(marathonTier(32), 'gold');
+  assert.equal(marathonTier(36), 'gold');
+  assert.equal(marathonTier(37), 'silver');
+  assert.equal(marathonTier(44), 'silver');
+  assert.equal(marathonTier(52), 'bronze');
+  assert.equal(marathonTier(53), 'completed');
+  assert.equal(marathonTier(MARATHON.plays), 'completed');
+  assert.equal(marathonTier(MARATHON.plays + 1), null);
+  const word = { challenges: {} };
+  assert.equal(marathonState(word), null);
+  assert.equal(marathonPlay(word, CHALLENGE_BY_ID.twins, 100), null, 'no marathon: nothing to count');
+  startMarathon(word);
+  assert.equal(marathonNext(marathonState(word)), CHALLENGES[0].id);
+  let s = marathonPlay(word, CHALLENGE_BY_ID.twins, 10); // a fail
+  assert.deepEqual(s, { counted: true, beaten: 0, of: 32, plays: 1, done: null, tier: null });
+  s = marathonPlay(word, CHALLENGE_BY_ID.twins, null); // given up
+  assert.equal(s.plays, 2);
+  s = marathonPlay(word, CHALLENGE_BY_ID.twins, 75); // a pass
+  assert.equal(s.beaten, 1);
+  assert.equal(s.plays, 3);
+  s = marathonPlay(word, CHALLENGE_BY_ID.twins, 200); // beaten already: not counted
+  assert.equal(s.counted, false);
+  assert.equal(s.plays, 3);
+  assert.equal(marathonPlay(word, { id: 'gone', target: 1 }, 5), null, 'a challenge outside the catalogue counts for nothing');
+  for (const c of CHALLENGES) if (c.id !== 'twins') s = marathonPlay(word, c, c.target); // the rest in one play each
+  assert.equal(s.done, 'complete');
+  assert.equal(s.tier, 'gold');
+  assert.equal(s.plays, 34);
+  assert.equal(marathonState(word), null);
+  assert.equal(word.marathons.best.tier, 'gold');
+  assert.equal(word.marathons.runs, 1);
+  // a second run that runs out of plays keeps the best
+  startMarathon(word);
+  for (let i = 0; i < MARATHON.plays; i++) s = marathonPlay(word, CHALLENGE_BY_ID.twins, 0);
+  assert.equal(s.done, 'over');
+  assert.equal(marathonState(word), null);
+  assert.equal(word.marathons.runs, 2);
+  assert.equal(word.marathons.best.tier, 'gold');
+  assert.equal(word.marathons.last.tier, null);
+  // a run given up ends without a tier
+  startMarathon(word);
+  assert.equal(endMarathon(word).tier, null);
+  assert.equal(word.marathons.runs, 3);
+  assert.equal(endMarathon(word), null);
+  // a run completed past the bronze count ranks below a bronze; a faster run of the same tier replaces the best
+  const w2 = { marathons: { runs: 0, best: { tier: 'bronze', plays: 50 } } };
+  startMarathon(w2);
+  w2.marathon.plays = 21;
+  for (const c of CHALLENGES) s = marathonPlay(w2, c, c.target);
+  assert.equal(s.tier, 'completed');
+  assert.equal(w2.marathons.best.tier, 'bronze');
+  startMarathon(w2);
+  w2.marathon.plays = 15;
+  for (const c of CHALLENGES) s = marathonPlay(w2, c, c.target);
+  assert.equal(s.tier, 'bronze');
+  assert.equal(w2.marathons.best.plays, 47);
 });
 
 test('the challenge bot keeps to each challenge\'s rules', () => {
-  const play = (id, seed = 3) => botPlayChallenge(challengeState(CHALLENGE_BY_ID[id], seed, seed), dict, seed, { noise: 0 });
-  const dip = play('lucky-dip');
+  const play = (id, seed = 3) => botPlayChallenge(challengeState(typeof id === 'string' ? CHALLENGE_BY_ID[id] : id, seed, seed), dict, seed, { noise: 0 });
+  const dip = play({ id: 'dip', size: 5, rules: { moves: ['draw'] } }); // the engine rules outlive the challenges that used them
   assert.ok(dip.log.every((l) => l.startsWith('lock') || l.startsWith('draw')), dip.log.join(' | '));
   assert.ok(dip.log.some((l) => l.startsWith('draw')), 'it draws');
   const belt = play('conveyor');
@@ -214,7 +279,7 @@ test('the challenge bot keeps to each challenge\'s rules', () => {
   const rotor = play('rotor');
   assert.ok(rotor.log.every((l) => l.startsWith('lock') || l.startsWith('rotate')), rotor.log.join(' | '));
   assert.ok(rotor.score > 0);
-  const eight = play('eight-words');
+  const eight = play({ id: 'eight', size: 5, rules: { turns: 8, freeMoves: true } });
   assert.ok(eight.turnsUsed <= 8 && eight.words.length <= 8);
   const mirror = play('mirror');
   assert.ok(mirror.words.length > 0);
