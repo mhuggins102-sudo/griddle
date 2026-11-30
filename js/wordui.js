@@ -303,6 +303,21 @@ export function initWordMode(ctx) {
       if (w.game.perks && !w.game.state.perk) w.game.state.perk = emptyPerk();
       if (w.game.daily === undefined) w.game.daily = null;
       if (w.game.challenge === undefined) w.game.challenge = null;
+      const savedCh = w.game.mode === 'challenge' ? CHALLENGE_BY_ID[w.game.challenge] : null;
+      if (savedCh) {
+        // the figures a challenge's twist may change between versions follow the catalogue, as the rule line over the board does
+        const st = w.game.state;
+        let changed = false;
+        if (savedCh.rules && savedCh.rules.turns && (!st.rules || st.rules.turns !== savedCh.rules.turns)) {
+          st.rules = { ...(st.rules || {}), turns: savedCh.rules.turns };
+          changed = true;
+        }
+        if (savedCh.perk && st.perk) for (const k of ['openFieldPts', 'crossroadsPts']) if (savedCh.perk[k] && st.perk[k] !== savedCh.perk[k]) {
+          st.perk[k] = savedCh.perk[k];
+          changed = true;
+        }
+        if (changed) ctx.saveStore(ctx.store); // the save follows, so the next load needs no refresh
+      }
       if (w.game.undoFloor > 0 && w.game.history[w.game.undoFloor - 1] && !w.game.history[w.game.undoFloor - 1].card) w.game.history[w.game.undoFloor - 1].card = 'played'; // a save from the undo-floor days: the card played there is a tag now
       delete w.game.undoFloor;
       if (w.game.pendingCard) {
