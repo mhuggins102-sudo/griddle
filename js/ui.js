@@ -10,7 +10,7 @@ import { initTutorial } from './tutorial.js';
 import { initLeaderboard, bestReachedBySize, seedReached } from './leaderboard.js';
 import { dailyKey, shiftDay, dailyRecords, dailyTarget, dayPlayed, dayPossessive, archiveMonths, calendarWeeks, dayState } from './daily.js';
 import { gameSlot } from './game.js';
-import { CHALLENGES, CHALLENGE_BY_ID, challengeRecords, challengePassed, passCount, marathonState, marathonBeaten, marathonOutlook, marathonPlay, startMarathon, endMarathon, MARATHON, TIER_NAMES } from './challenges.js';
+import { CHALLENGES, CHALLENGE_BY_ID, GROUPS, challengeRecords, challengePassed, passCount, marathonState, marathonBeaten, marathonPlay, startMarathon, endMarathon, MARATHON, TIER_NAMES } from './challenges.js';
 import { openSheet, closeSheet } from './sheet.js';
 import { setSoundEnabled, setSoundStyle, audioState } from './sound.js';
 import { turnLimit } from './words.js';
@@ -111,7 +111,7 @@ async function boot() {
   const perkList = () => { $('#help-perk-cards').innerHTML = CARDS.map((c) => `<li><b>${escapeHtml(c.name)}</b> <span class="perk-cost">◆ ${cardCost(c, boardSize())}</span> · <small>${escapeHtml(FAMILIES[c.family])}</small><br>${escapeHtml(cardText(c, boardSize()))}</li>`).join(''); };
   perkList();
   for (const r of document.querySelectorAll('input[name="opt-size"]')) r.addEventListener('change', perkList);
-  $('#help-challenges').innerHTML = CHALLENGES.map((c) => `<li><b>${escapeHtml(c.name)}</b> · ${escapeHtml(c.tag)}${c.target != null ? ` <span class="perk-cost">pass at ${c.target}</span>` : ''}<br>${escapeHtml(c.text)}</li>`).join('');
+  $('#help-challenges').innerHTML = GROUPS.map((g) => `<li class="help-group">${g.name}</li>` + CHALLENGES.filter((c) => c.group === g.id).map((c) => `<li><b>${escapeHtml(c.name)}</b> · ${escapeHtml(c.tag)}${c.target != null ? ` <span class="perk-cost">Target: ${c.target}</span>` : ''}<br>${escapeHtml(c.text)}</li>`).join('')).join('');
   $('#help-marathon').textContent = marathonHelp();
   try {
     const res = await fetch('data/puzzles.json', { cache: 'no-cache' });
@@ -291,28 +291,43 @@ function stepArchive(dir) {
   renderDailyArchive();
 }
 
-/** The Challenges page: the Marathon card, then every challenge with its twist, its target, the device's best and whether it is passed (beaten, under a marathon); the one in progress is marked. */
+const CH_VARIANT = 'a'; // the row design in use: a (a target chip and a check badge, beaten rows tinted), b (a checklist box), c (a stripe and a big check)
+
+/**
+ * The Challenges page: the Marathon card, then every challenge by kind of twist, with its target and, outside a
+ * marathon, the device's best and plays and a mark for one passed; under a marathon, whether it is beaten (in how
+ * many attempts, with what score; a beaten one cannot be played again) and the count at the top is the marathon's.
+ */
 function renderChallenges() {
   const word = ui.store.word;
   const recs = challengeRecords(word);
   const g = ui.store.challengeGame;
   const pc = passCount(word);
   const m = marathonState(word);
-  $('#ch-count').textContent = `${pc.passed} / ${pc.of}`;
-  $('#ch-count').title = `${pc.passed} of ${pc.of} passed`;
+  const count = $('#ch-count');
+  const wins = m ? marathonBeaten(m) : 0;
+  count.textContent = `${m ? wins : pc.passed} / ${pc.of}`;
+  count.title = m ? `${wins} of ${pc.of} beaten in this marathon` : `${pc.passed} of ${pc.of} passed`;
+  count.setAttribute('aria-label', m ? 'Marathon wins' : 'Challenges passed');
   renderMarathonCard(m, word);
   const list = $('#ch-list');
-  list.innerHTML = CHALLENGES.map((c) => {
+  list.dataset.variant = CH_VARIANT;
+  list.classList.toggle('marathon', !!m);
+  const row = (c) => {
     const r = recs[c.id];
     const live = !!(g && g.state && g.mode === 'challenge' && g.challenge === c.id);
-    const passed = challengePassed(c, recs);
-    const mark = m ? m.beaten[c.id] !== undefined : passed; // under a marathon the mark is the marathon's
-    const standing = live ? 'In progress' : r && r.best != null ? `Best ${r.best}` : 'Not played yet';
-    const target = c.target != null ? `Pass at ${c.target}` : 'Target to come';
-    const state = m ? (mark ? 'Beaten' : 'To beat') : passed ? 'Passed' : '';
-    return `<button type="button" class="ch-row${live ? ' live' : ''}" data-id="${c.id}" role="listitem" aria-label="${escapeHtml(c.name)}: ${escapeHtml(c.tag)}. ${standing}, ${target.toLowerCase()}${state ? `, ${state.toLowerCase()}` : ''}"><span class="ch-main"><span class="ch-name">${escapeHtml(c.name)}</span><span class="ch-tag">${escapeHtml(c.tag)}</span><span class="ch-meta">${standing} · ${target}${state ? ` · ${state}` : ''}</span></span><span class="ch-medals" aria-hidden="true"><i class="medal pass${mark ? ' won' : ''}"></i></span></button>`;
-  }).join('');
-  for (const b of list.querySelectorAll('.ch-row')) b.addEventListener('click', () => chooseMode('challenge', b.dataset.id));
+    const beaten = m ? m.beaten[c.id] !== undefined : challengePassed(c, recs);
+    const attempts = m && m.attempts ? m.attempts[c.id] || 0 : 0;
+    let meta;
+    if (m) meta = live ? 'In progress' : beaten ? `Beaten in ${plural(attempts, 'attempt')} · scored ${m.beaten[c.id]}` : attempts ? `${plural(attempts, 'attempt')} so far` : '';
+    else meta = live ? 'In progress' : r && r.best != null ? `Best ${r.best} · ${plural(r.plays || 0, 'play')}` : 'Not played yet';
+    const locked = !!(m && beaten && !live); // beaten in this marathon: not played again until it ends
+    const tag = locked ? 'div' : 'button';
+    const aria = `${c.name}: ${c.tag}. Target ${c.target != null ? c.target : 'to come'}${meta ? `. ${meta}` : ''}${beaten ? (m ? '. Beaten' : '. Passed') : ''}`;
+    return `<${tag}${locked ? ' aria-disabled="true"' : ' type="button"'} class="ch-row${live ? ' live' : ''}${beaten ? ' beaten' : ''}" data-id="${c.id}" aria-label="${escapeHtml(aria)}"><span class="ch-check" aria-hidden="true"></span><span class="ch-main"><span class="ch-name">${escapeHtml(c.name)}</span><span class="ch-tag">${escapeHtml(c.tag)}</span>${meta ? `<span class="ch-meta">${meta}</span>` : ''}</span><span class="ch-side" aria-hidden="true"><span class="ch-target"><small>Target</small><b>${c.target != null ? c.target : '–'}</b></span><span class="ch-done">✓</span></span></${tag}>`;
+  };
+  list.innerHTML = GROUPS.map((grp) => `<h3 class="ch-group">${grp.name}</h3>${CHALLENGES.filter((c) => c.group === grp.id).map(row).join('')}`).join('');
+  for (const b of list.querySelectorAll('button.ch-row')) b.addEventListener('click', () => chooseMode('challenge', b.dataset.id));
 }
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -339,7 +354,17 @@ function renderMarathonTrack(m) {
   const span = Math.max(last * 1.1, m.plays * 1.05); // the line runs a little past bronze, and past the attempts once they go further
   const pct = (n) => `${Math.min(100, (n / span) * 100).toFixed(1)}%`;
   track.hidden = false;
-  track.innerHTML = `<div class="mar-fill attempts" style="width:${pct(m.plays)}"></div><div class="mar-fill wins" style="width:${pct(wins)}"></div>${MARATHON.tiers.map(([t, n]) => `<span class="mar-tick ${t}" style="left:${pct(n)}"><small>${TIER_NAMES[t]} ${n}</small></span>`).join('')}`;
+  track.innerHTML = `<div class="mar-fill attempts" style="width:${pct(m.plays)}"></div><div class="mar-fill wins" style="width:${pct(wins)}"></div>${MARATHON.tiers.map(([t, n]) => `<span class="mar-tick ${t}" style="left:${pct(n)}"><small><i>${TIER_NAMES[t]}</i> ${n}</small></span>`).join('')}`;
+  // a long run squeezes the marks together: once two neighbouring labels would touch, the labels keep the figures alone
+  const ticks = Array.from(track.querySelectorAll('.mar-tick'));
+  const width = track.getBoundingClientRect().width;
+  let tight = false;
+  for (let i = 1; i < ticks.length; i++) {
+    const gap = ((MARATHON.tiers[i][1] - MARATHON.tiers[i - 1][1]) / span) * (width || 320); // the page may not be laid out yet: a phone's card then
+    const need = width ? (ticks[i - 1].firstChild.getBoundingClientRect().width + ticks[i].firstChild.getBoundingClientRect().width) / 2 + 4 : 56;
+    if (need > gap) tight = true;
+  }
+  track.classList.toggle('tight', tight);
   track.setAttribute('aria-label', `${plural(wins, 'win')} and ${plural(m.plays, 'attempt')}; ${marathonTerms()}`);
 }
 
@@ -351,8 +376,7 @@ function renderMarathonCard(m, word) {
   const text = $('#ch-marathon-text');
   if (m) {
     const beaten = marathonBeaten(m);
-    const outlook = marathonOutlook(m);
-    text.textContent = `${plural(beaten, 'win')} · ${plural(m.plays, 'attempt')} · ${outlook === 'completed' ? 'the Completed ribbon still open' : `${TIER_NAMES[outlook]} still open`}`;
+    text.textContent = `${plural(beaten, 'win')} · ${plural(m.plays, 'attempt')}`;
     btn.textContent = marathonEndArmed ? 'End it?' : 'End';
     btn.classList.remove('btn-primary');
     btn.setAttribute('aria-label', marathonEndArmed ? 'Press again to end the marathon' : 'End the marathon');
@@ -397,6 +421,7 @@ function pressMarathon() {
 function showChallenges() {
   renderChallenges();
   showScreen('screen-challenges');
+  renderMarathonTrack(marathonState(ui.store.word)); // measured now that the page is laid out
 }
 
 /** A saved challenge's name (the catalogue's, or the id for one no longer listed). */
@@ -448,6 +473,10 @@ let resumeChoice = null; // the mode (and challenge) the player pressed while a 
  */
 function chooseMode(mode, id = null) {
   const g = ui.store[gameSlot(mode)];
+  if (mode === 'challenge') {
+    const m = marathonState(ui.store.word);
+    if (m && m.beaten[id] !== undefined) return showToast('Beaten in this marathon already', 2500);
+  }
   if (!g || !g.state) return startMode(mode, id);
   const wantDay = mode === 'daily' ? id || dailyTarget(ui.store.word) || dailyKey() : null;
   if (mode === 'daily' && g.mode === 'daily' && g.daily === wantDay) return ui.word.start(true, { mode }); // the daily in progress is only ever continued

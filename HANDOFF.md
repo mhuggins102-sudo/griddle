@@ -1,5 +1,12 @@
 # Handoff notes (session of 15 Nov 2026, updated 18 Nov)
 
+2 Dec (later): the Challenges page lists by kind (`GROUPS`, `c.group`; `CHALLENGES` is in that order), rows carry a
+target chip and a check badge (`CH_VARIANT` in js/ui.js picks design a, b or c; the CSS keeps all three until the
+user chooses), a marathon's rows say attempts and the beating score (`marathon.attempts`) and a beaten one is a div
+(not entered again; `chooseMode` refuses too); the count at the top is the marathon's wins while one runs; no card
+outlook; the tracker's labels thin to figures when the marks crowd (`.mar-track.tight`); no strip message at a
+challenge's start. Five targets retuned.
+
 2 Dec: the Marathon has no play limit: Gold within 50 plays, Silver 75, Bronze 100, a Completed ribbon beyond
 (`MARATHON.tiers`; `marathonTier` never null; no 'over' ending). The card shows wins and attempts over a tracker bar
 (`renderMarathonTrack`, `.mar-track`); the result card of a marathon play says only Passed or x short (the tier shows
