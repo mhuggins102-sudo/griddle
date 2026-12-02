@@ -54,7 +54,6 @@ async function boot() {
   syncPerksSeg();
   $('#opt-sound').checked = ui.store.settings.sound !== false;
   setSoundEnabled(ui.store.settings.sound !== false);
-  $('#opt-chrows').value = rowDesign();
   if (THEME_ALIASES[ui.store.settings.theme]) ui.store.settings.theme = THEME_ALIASES[ui.store.settings.theme]; // a look renamed or replaced since the save
   applyTheme(ui.store.settings.theme);
   $('#opt-theme').value = THEMES.includes(ui.store.settings.theme) ? ui.store.settings.theme : 'system';
@@ -72,11 +71,6 @@ async function boot() {
       if (!ui.store.wordGame && ui.word) ui.word.prefetch(1, boardSize()); // level 1's board is chosen while the player decides
     });
   }
-  $('#opt-chrows').addEventListener('change', (e) => {
-    ui.store.settings.chRows = e.target.value;
-    saveStore(ui.store);
-    if (!$('#screen-challenges').hidden) renderChallenges(); // the rows change under the sheet
-  });
   $('#opt-sound').addEventListener('change', (e) => {
     ui.store.settings.sound = e.target.checked;
     setSoundEnabled(e.target.checked);
@@ -297,8 +291,6 @@ function stepArchive(dir) {
   renderDailyArchive();
 }
 
-const ROW_DESIGNS = ['a', 'b', 'c']; // a: a target chip and a check badge, beaten rows tinted; b: a checklist box; c: a stripe and a big check (Settings → Challenge rows)
-const rowDesign = () => (ROW_DESIGNS.includes(ui.store.settings.chRows) ? ui.store.settings.chRows : 'a');
 const CHALLENGES_INTRO = 'A twist on a fresh board every time: new letters, new draws, the same target. Reach it and the challenge is passed; play one as often as you like. No undo.';
 
 /**
@@ -322,7 +314,6 @@ function renderChallenges() {
   $('#screen-challenges .ch-intro').textContent = m ? `Beat every challenge in as few tries as you can: ${marathonTerms()}. A challenge run that ends or is given up counts as a try; one you have beaten is done for the run.` : CHALLENGES_INTRO;
   renderMarathonCard(m, word);
   const list = $('#ch-list');
-  list.dataset.variant = rowDesign();
   list.classList.toggle('marathon', !!m);
   const row = (c) => {
     const r = recs[c.id];
@@ -335,7 +326,7 @@ function renderChallenges() {
     const locked = !!(m && beaten && !live); // beaten in this marathon: not played again until it ends
     const tag = locked ? 'div' : 'button';
     const aria = `${c.name}: ${c.tag}. Target ${c.target != null ? c.target : 'to come'}${meta ? `. ${meta}` : ''}${beaten ? (m ? '. Beaten' : '. Passed') : ''}`;
-    return `<${tag}${locked ? ' aria-disabled="true"' : ' type="button"'} class="ch-row${live ? ' live' : ''}${beaten ? ' beaten' : ''}" data-id="${c.id}" aria-label="${escapeHtml(aria)}"><span class="ch-check" aria-hidden="true"></span><span class="ch-main"><span class="ch-name">${escapeHtml(c.name)}</span><span class="ch-tag">${escapeHtml(c.tag)}</span>${meta ? `<span class="ch-meta">${meta}</span>` : ''}</span><span class="ch-side" aria-hidden="true"><span class="ch-target"><small>Target</small><b>${c.target != null ? c.target : '–'}</b></span><span class="ch-done">✓</span></span></${tag}>`;
+    return `<${tag}${locked ? ' aria-disabled="true"' : ' type="button"'} class="ch-row${live ? ' live' : ''}${beaten ? ' beaten' : ''}" data-id="${c.id}" aria-label="${escapeHtml(aria)}"><span class="ch-main"><span class="ch-name">${escapeHtml(c.name)}</span><span class="ch-tag">${escapeHtml(c.tag)}</span>${meta ? `<span class="ch-meta">${meta}</span>` : ''}</span><span class="ch-side" aria-hidden="true"><span class="ch-target"><small>Target</small><b>${c.target != null ? c.target : '–'}</b></span><span class="ch-done">✓</span></span></${tag}>`;
   };
   list.innerHTML = GROUPS.map((grp) => `<h3 class="ch-group">${grp.name}</h3>${CHALLENGES.filter((c) => c.group === grp.id).map(row).join('')}`).join('');
   for (const b of list.querySelectorAll('button.ch-row')) b.addEventListener('click', () => chooseMode('challenge', b.dataset.id));
@@ -1124,7 +1115,6 @@ function resetData() {
   $('#opt-mode-free').checked = true;
   syncPerksSeg();
   $('#opt-sound').checked = true;
-  $('#opt-chrows').value = 'a';
   $('#opt-size-5').checked = true;
   $('#opt-theme').value = 'system';
   applyTheme('system');
