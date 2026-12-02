@@ -70,7 +70,21 @@ const LIST = [
   { id: 'build-around', name: 'Build Around', tag: 'WALTZ is locked across the middle, its points banked', text: 'The middle row starts as the locked word WALTZ, worth 32. Everything else is built through or around it.', deal: { lockedWord: { row: 2, word: 'WALTZ' } } },
 ];
 
-export const CHALLENGES = LIST.map((c) => ({ size: 5, ...c, target: TARGETS[c.id] ?? null }));
+/** The kinds of twist, in the order the page and the rulebook list them. */
+export const GROUPS = [
+  { id: 'bonus', name: 'Bonus points' },
+  { id: 'letters', name: 'Letters and draws' },
+  { id: 'words', name: 'Which words count' },
+  { id: 'board', name: 'The board and the moves' },
+];
+const GROUP_OF = {
+  'slant-bonus': 'bonus', 'open-field': 'bonus', crossroads: 'bonus', 'small-change': 'bonus', 'long-haul': 'bonus', 'hot-spots': 'bonus', 'premium-squares': 'bonus',
+  clairvoyant: 'letters', 'pick-of-three': 'letters', drought: 'letters', 'dry-well': 'letters', 'vowel-flood': 'letters', 'heavy-metal': 'letters', 'penny-tiles': 'letters', 'what-you-see': 'letters', quandary: 'letters', stamp: 'letters',
+  'no-shorties': 'words', 'full-lines': 'words', mirror: 'words', slant: 'words', bullseye: 'words', 'chain-reaction': 'words', 'fresh-tiles': 'words', twins: 'words',
+  'corner-cutter': 'board', 'three-jokers': 'board', blitz: 'board', conveyor: 'board', rotor: 'board', boulders: 'board', 'build-around': 'board',
+};
+/** The catalogue in the page's order: by kind of twist, then as listed above. */
+export const CHALLENGES = GROUPS.flatMap((g) => LIST.filter((c) => GROUP_OF[c.id] === g.id).map((c) => ({ size: 5, ...c, group: g.id, target: TARGETS[c.id] ?? null })));
 export const CHALLENGE_BY_ID = Object.fromEntries(CHALLENGES.map((c) => [c.id, c]));
 
 /** One weighted draw from a bag (counts per letter), with the generator; null when the bag is empty. Not the engine's draw. */
@@ -202,7 +216,7 @@ export function marathonTier(plays, m = MARATHON) {
   return 'completed';
 }
 
-/** The marathon in progress from the word stats, or null: { plays, beaten: { id: score }, startedAt }. */
+/** The marathon in progress from the word stats, or null: { plays, beaten: { id: score }, attempts: { id: count }, startedAt }. */
 export function marathonState(word) {
   const m = word && word.marathon;
   return m && typeof m === 'object' && m.beaten && typeof m.beaten === 'object' ? m : null;
@@ -213,11 +227,6 @@ export function marathonBeaten(m) {
   return CHALLENGES.filter((c) => m.beaten[c.id] !== undefined).length;
 }
 
-/** The best tier a marathon can still reach, each challenge left needing a play at least. */
-export function marathonOutlook(m) {
-  return marathonTier(m.plays + CHALLENGES.length - marathonBeaten(m));
-}
-
 /** The next challenge a marathon has not beaten, in catalogue order, or null. */
 export function marathonNext(m) {
   const c = CHALLENGES.find((x) => m.beaten[x.id] === undefined);
@@ -226,7 +235,7 @@ export function marathonNext(m) {
 
 /** Start a marathon in the word stats (any run in progress is dropped). */
 export function startMarathon(word) {
-  word.marathon = { plays: 0, beaten: {}, startedAt: new Date().toISOString() };
+  word.marathon = { plays: 0, beaten: {}, attempts: {}, startedAt: new Date().toISOString() };
   return word.marathon;
 }
 
@@ -261,6 +270,8 @@ export function marathonPlay(word, ch, score) {
   if (m.beaten[ch.id] === undefined) {
     counted = true;
     m.plays = (m.plays || 0) + 1;
+    m.attempts = m.attempts && typeof m.attempts === 'object' ? m.attempts : {};
+    m.attempts[ch.id] = (m.attempts[ch.id] || 0) + 1; // the page shows how many it took
     if (score != null && passes(ch, score)) m.beaten[ch.id] = score;
   }
   const s = { counted, beaten: marathonBeaten(m), of: CHALLENGES.length, plays: m.plays, done: null, tier: null };

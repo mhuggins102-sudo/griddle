@@ -418,11 +418,7 @@ export function initWordMode(ctx) {
     else if (opts.retry) say(`Replaying the board that ended your run · goal ${opts.retry.goal} · not counted in stats`, '', 3500);
     else if (opts.replay) say('Replaying this board · not counted in your stats', '', 3000);
     else if (w.game.mode === 'daily') say(`${dayPossessive(w.game.daily)} Daily Grid · the same board for everyone · one try`, '', 3500);
-    else if (challenge()) {
-      const ch = challenge();
-      const m = marathonState(ctx.store.word);
-      say(`${ch.name} · ${ch.tag}${ch.target != null ? ` · pass at ${ch.target}` : ''}${m && m.beaten[ch.id] === undefined ? ` · Marathon play ${m.plays + 1}` : ''} · no undo`, '', 5000);
-    }
+    else if (challenge()) { /* the rule line over the board says the twist; nothing under the board */ }
     else if (practiceLive()) say(`Practice board · Undo on${wordsOption() ? ' · words shown' : ''} · not counted in stats`, '', 3500);
     else if (w.game.practice && w.game.mode !== 'daily') say('Practice board · not counted in stats', '', 3500); // marked practice earlier, the setting since switched off
     ensureBotData(w.game);
