@@ -2749,7 +2749,7 @@ export function initWordMode(ctx) {
       if (ch.target != null) badge = chPassed ? { mark: 'pass', won: true, text: 'Passed' } : { mark: 'pass', won: false, text: `${ch.target - total} short` };
       if (marathon && marathon.done === 'complete') {
         title = 'Marathon complete!';
-        badge = { mark: marathon.tier, won: true, text: `${TIER_NAMES[marathon.tier]} · ${marathon.plays}\u00a0plays` }; // the count and its word stay on one line
+        badge = { mark: marathon.tier, won: true, text: `${TIER_NAMES[marathon.tier]} · ${marathon.plays}\u00a0${marathon.plays === 1 ? 'try' : 'tries'}` }; // the count and its word stay on one line
         line = `${ch.name} passed`;
       } else if (marathon && marathon.counted && chPassed) {
         const m = marathonState(store.word);

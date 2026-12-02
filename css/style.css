@@ -1024,9 +1024,9 @@ div.ch-row:active { transform: none; }
 }
 
 /* Board over: the board stays full size; only the strip goes */
-/* A challenge's rule line adds a row to the top card: in portrait the board gives up height so a panel under it (a Choice Draw, a preview) stays on screen */
+/* A challenge's rule line adds a row to the top card: in portrait, while a panel is open under the board (a Choice Draw, a preview), the board gives up height so the panel stays on screen; it is full size again once the panel closes */
 @media (orientation: portrait) {
-  .word-screen:has(#w-rule:not([hidden])) .board.plain { max-width: min(100%, max(230px, calc(100vh - 360px))); max-width: min(100%, max(230px, calc(100dvh - 360px))); }
+  .word-screen:has(#w-rule:not([hidden])):has(#w-preview:not([hidden])) .board.plain { max-width: min(100%, max(230px, calc(100vh - 360px))); max-width: min(100%, max(230px, calc(100dvh - 360px))); }
 }
 .word-screen.over .strip, .word-screen.sheet-up .strip { display: none; }
 .word-screen.sheet-up #w-found-wrap { display: none; } /* practice mode's word list never sits under a result sheet */
