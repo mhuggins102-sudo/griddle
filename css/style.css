@@ -741,6 +741,16 @@ svg { display: block; }
 .ch-marathon-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .ch-marathon-main b { font-size: 16px; }
 .ch-marathon .btn { flex: 0 0 auto; }
+/* the marathon tracker: the attempts along a line past the bronze count, the wins inside them, a mark per tier */
+.mar-track { position: relative; height: 10px; margin: 8px 0 20px; border-radius: 5px; background: var(--line); }
+.mar-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; }
+.mar-fill.attempts { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+.mar-fill.wins { background: var(--accent); }
+.mar-tick { position: absolute; top: -3px; width: 2px; height: 16px; transform: translateX(-50%); background: var(--ink); }
+.mar-tick.gold { background: #bf9315; }
+.mar-tick.silver { background: #8e929c; }
+.mar-tick.bronze { background: #a3602a; }
+.mar-tick small { position: absolute; top: 17px; left: 50%; transform: translateX(-50%); font-size: 10px; line-height: 1; white-space: nowrap; font-weight: 700; color: var(--muted); }
 .ch-row .medal.won { box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.12); }
 .goalbar-text .medal { width: 15px; height: 15px; vertical-align: -1.5px; } /* centred on the digits, not the line box */
 .rs-badge .medal { width: 13px; height: 13px; vertical-align: -2px; margin-right: 5px; }

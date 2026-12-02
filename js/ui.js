@@ -209,7 +209,7 @@ function showHome() {
   $('#freeplay-sub').textContent = fg ? `${MODE_NAMES[fg.mode]} · ${describeSaved(fg)}` : 'Multi Round or Single Round · 5×5 or 6×6';
   const pc = passCount(s.word);
   const mar = marathonState(s.word);
-  $('#challenges-sub').textContent = cg ? describeSaved(cg) : mar ? `Marathon · ${marathonBeaten(mar)} of ${pc.of} beaten · ${mar.plays} of ${MARATHON.plays} plays` : pc.passed ? `${pc.passed} of ${pc.of} passed` : `${pc.of} challenges · pass them all`;
+  $('#challenges-sub').textContent = cg ? describeSaved(cg) : mar ? `Marathon · ${plural(marathonBeaten(mar), 'win')} · ${plural(mar.plays, 'attempt')}` : pc.passed ? `${pc.passed} of ${pc.of} passed` : `${pc.of} challenges · pass them all`;
   // the daily grid: today's until it is played (or given up), then yesterday's if that one was missed, then
   // it waits for tomorrow; a daily in progress (today's or yesterday's) carries on from the button
   const today = dailyKey();
@@ -315,10 +315,32 @@ function renderChallenges() {
   for (const b of list.querySelectorAll('.ch-row')) b.addEventListener('click', () => chooseMode('challenge', b.dataset.id));
 }
 
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** The marathon's terms in a line: the tiers by plays, and the ribbon beyond. */
+function marathonTerms() {
+  return `${MARATHON.tiers.map(([t, n], i) => `${TIER_NAMES[t]} within ${n}${i ? '' : ' plays'}`).join(', ')}, a Completed ribbon beyond`;
+}
+
 /** The rulebook's line on the Marathon, from the same figures the game uses. */
 function marathonHelp() {
-  const tiers = MARATHON.tiers.map(([t, n]) => `${TIER_NAMES[t]} within ${n}`).join(', ');
-  return `Beat all ${CHALLENGES.length} within ${MARATHON.plays} plays: ${tiers}, Completed otherwise. A challenge run that ends or is given up counts as a play; one the marathon has beaten already does not.`;
+  return `Beat all ${CHALLENGES.length}: ${marathonTerms()}. A challenge run that ends or is given up counts as a play (an attempt); one the marathon has beaten already does not.`;
+}
+
+/** The tracker under the marathon's figures: the attempts along a line past the bronze count, the wins inside them, and a mark where each tier's count falls. */
+function renderMarathonTrack(m) {
+  const track = $('#ch-marathon-track');
+  if (!m) {
+    track.hidden = true;
+    return;
+  }
+  const wins = marathonBeaten(m);
+  const last = MARATHON.tiers[MARATHON.tiers.length - 1][1];
+  const span = Math.max(last * 1.1, m.plays * 1.05); // the line runs a little past bronze, and past the attempts once they go further
+  const pct = (n) => `${Math.min(100, (n / span) * 100).toFixed(1)}%`;
+  track.hidden = false;
+  track.innerHTML = `<div class="mar-fill attempts" style="width:${pct(m.plays)}"></div><div class="mar-fill wins" style="width:${pct(wins)}"></div>${MARATHON.tiers.map(([t, n]) => `<span class="mar-tick ${t}" style="left:${pct(n)}"><small>${TIER_NAMES[t]} ${n}</small></span>`).join('')}`;
+  track.setAttribute('aria-label', `${plural(wins, 'win')} and ${plural(m.plays, 'attempt')}; ${marathonTerms()}`);
 }
 
 let marathonEndArmed = null; // the timer of an End press waiting for its second press
@@ -330,18 +352,18 @@ function renderMarathonCard(m, word) {
   if (m) {
     const beaten = marathonBeaten(m);
     const outlook = marathonOutlook(m);
-    text.textContent = `${beaten} of ${CHALLENGES.length} beaten · ${m.plays} of ${MARATHON.plays} plays used · ${outlook ? `${TIER_NAMES[outlook]} still open` : 'too few plays left to finish'}`;
+    text.textContent = `${plural(beaten, 'win')} · ${plural(m.plays, 'attempt')} · ${outlook === 'completed' ? 'the Completed ribbon still open' : `${TIER_NAMES[outlook]} still open`}`;
     btn.textContent = marathonEndArmed ? 'End it?' : 'End';
     btn.classList.remove('btn-primary');
     btn.setAttribute('aria-label', marathonEndArmed ? 'Press again to end the marathon' : 'End the marathon');
   } else {
     const best = word && word.marathons && word.marathons.best;
-    const tiers = MARATHON.tiers.map(([t, n]) => `${TIER_NAMES[t]} ≤ ${n}`).join(' · ');
-    text.textContent = `Beat all ${CHALLENGES.length} within ${MARATHON.plays} plays · ${tiers}${best ? ` · Best: ${TIER_NAMES[best.tier]} in ${best.plays} plays` : ''}`;
+    text.textContent = `Beat all ${CHALLENGES.length}: ${marathonTerms()}${best ? ` · Best: ${TIER_NAMES[best.tier]} in ${plural(best.plays, 'play')}` : ''}`;
     btn.textContent = 'Start';
     btn.classList.add('btn-primary');
     btn.setAttribute('aria-label', 'Start a marathon');
   }
+  renderMarathonTrack(m);
 }
 
 /** Start a marathon, or end the one in progress (two presses within a few seconds). */
@@ -353,7 +375,7 @@ function pressMarathon() {
     startMarathon(word);
     saveStore(ui.store);
     renderChallenges();
-    showToast(`Marathon started: beat all ${CHALLENGES.length} challenges within ${MARATHON.plays} plays`, 3500);
+    showToast(`Marathon started: beat all ${CHALLENGES.length} challenges in as few plays as you can`, 3500);
     return;
   }
   if (!marathonEndArmed) {
@@ -411,8 +433,7 @@ function giveUpSaved(mode) {
     ui.store.word.dailies[g.daily] = { size: g.size, score: null, abandoned: true, at: new Date().toISOString() };
   }
   if (g && g.mode === 'challenge' && CHALLENGE_BY_ID[g.challenge] && ui.store.word) {
-    const st = marathonPlay(ui.store.word, CHALLENGE_BY_ID[g.challenge], null); // a run given up counts as a marathon play
-    if (st && st.done === 'over') showToast(`Marathon over: ${st.beaten} of ${st.of} beaten in ${st.plays} plays`, 4000);
+    marathonPlay(ui.store.word, CHALLENGE_BY_ID[g.challenge], null); // a run given up counts as a marathon play
   }
   ui.store[gameSlot(mode)] = null;
   saveStore(ui.store);

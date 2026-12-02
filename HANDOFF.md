@@ -1,5 +1,10 @@
 # Handoff notes (session of 15 Nov 2026, updated 18 Nov)
 
+2 Dec: the Marathon has no play limit: Gold within 50 plays, Silver 75, Bronze 100, a Completed ribbon beyond
+(`MARATHON.tiers`; `marathonTier` never null; no 'over' ending). The card shows wins and attempts over a tracker bar
+(`renderMarathonTrack`, `.mar-track`); the result card of a marathon play says only Passed or x short (the tier shows
+only on the play that completes the run). Fourteen targets retuned by hand in js/challenge-targets.js.
+
 30 Nov: challenges are pass/fail: one target each (`js/challenge-targets.js`, set by hand; `ch.target`, `passes`,
 `challengePassed` from the record's best, `passCount`), 32 of them (Marathon, Horizon, Downpour, Perimeter, Lucky Dip,
 Eight Words dropped; Open Field +5, Crossroads +3 via `perk.openFieldPts/crossroadsPts`; Blitz 13 turns). The

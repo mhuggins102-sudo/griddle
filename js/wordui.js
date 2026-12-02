@@ -11,7 +11,7 @@
 import { randomSeed } from './rng.js';
 import { gameSlot } from './game.js';
 import { dailyKey, dailySpec, shiftDay, isDailyKey, dayPossessive } from './daily.js';
-import { CHALLENGE_BY_ID, challengeState, passes, marathonState, marathonPlay, marathonNext, MARATHON, TIER_NAMES } from './challenges.js';
+import { CHALLENGE_BY_ID, challengeState, passes, marathonState, marathonPlay, marathonNext, TIER_NAMES } from './challenges.js';
 import { openSheet, closeSheet } from './sheet.js';
 import { buildBoardSkeleton, tileIn, tileStep, animateAction, animateMoves, beginMoves, removeGhosts, clearTileEffects, wait, ANIM_MS } from './board.js';
 import {
@@ -421,7 +421,7 @@ export function initWordMode(ctx) {
     else if (challenge()) {
       const ch = challenge();
       const m = marathonState(ctx.store.word);
-      say(`${ch.name} · ${ch.tag}${ch.target != null ? ` · pass at ${ch.target}` : ''}${m && m.beaten[ch.id] === undefined ? ` · Marathon play ${m.plays + 1} of ${MARATHON.plays}` : ''} · no undo`, '', 5000);
+      say(`${ch.name} · ${ch.tag}${ch.target != null ? ` · pass at ${ch.target}` : ''}${m && m.beaten[ch.id] === undefined ? ` · Marathon play ${m.plays + 1}` : ''} · no undo`, '', 5000);
     }
     else if (practiceLive()) say(`Practice board · Undo on${wordsOption() ? ' · words shown' : ''} · not counted in stats`, '', 3500);
     else if (w.game.practice && w.game.mode !== 'daily') say('Practice board · not counted in stats', '', 3500); // marked practice earlier, the setting since switched off
@@ -666,7 +666,7 @@ export function initWordMode(ctx) {
       play('win');
       say('Target reached: the challenge is passed · play on for your best', 'good', 3000);
     }
-    bar.setAttribute('aria-label', `${ch.name}: score ${score}${target != null ? ` of ${target}` : ''}${passed ? ', passed' : ''}${inMarathon ? `, marathon play ${m.plays + 1} of ${MARATHON.plays}` : ''}`);
+    bar.setAttribute('aria-label', `${ch.name}: score ${score}${target != null ? ` of ${target}` : ''}${passed ? ', passed' : ''}${inMarathon ? `, marathon play ${m.plays + 1}` : ''}`);
   }
 
   function renderGoalBar() {
@@ -2755,13 +2755,9 @@ export function initWordMode(ctx) {
         title = 'Marathon complete!';
         badge = { mark: marathon.tier, won: true, text: `${TIER_NAMES[marathon.tier]} · ${marathon.plays}\u00a0plays` }; // the count and its word stay on one line
         line = `${ch.name} passed`;
-      } else if (marathon && marathon.done === 'over') {
-        title = 'Marathon over';
-        line = `${marathon.beaten} of ${marathon.of} beaten in ${marathon.plays} plays`;
-      } else if (marathon && marathon.counted) {
-        line = `Marathon · ${marathon.beaten} of ${marathon.of} beaten · ${marathon.plays} of ${MARATHON.plays} plays`;
+      } else if (marathon && marathon.counted && chPassed) {
         const m = marathonState(store.word);
-        if (chPassed && m) w.nextChallenge = marathonNext(m); // Next challenge carries the marathon on
+        if (m) w.nextChallenge = marathonNext(m); // Next challenge carries the marathon on; the card itself says no more than Passed
       }
     }
     play(ch ? (chPassed ? 'fanfare' : 'lock') : levelsRun ? (passed ? 'fanfare' : 'fail') : isBoardFull(st) ? 'fanfare' : 'lock');
