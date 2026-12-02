@@ -145,7 +145,7 @@
       </div>
       <p class="ch-intro">A twist on a fresh board every time: new letters, new draws, the same target. Reach it and the challenge is passed; play one as often as you like. No undo.</p>
       <div id="ch-marathon" class="ch-marathon">
-        <div class="ch-marathon-main"><b>Marathon</b><span id="ch-marathon-text" class="ch-meta"></span><div id="ch-marathon-track" class="mar-track" role="img" hidden></div></div>
+        <div class="ch-marathon-main"><b id="ch-marathon-label">Marathon</b><span id="ch-marathon-text" class="ch-meta"></span><div id="ch-marathon-track" class="mar-track" role="img" hidden></div></div>
         <button id="ch-marathon-btn" type="button" class="btn btn-small btn-primary" aria-label="Start a marathon">Start</button>
       </div>
       <div id="ch-list" class="ch-list"></div>
@@ -312,6 +312,13 @@
                 <option value="candy">Candy</option>
                 <option value="neon">Neon</option>
                 <option value="sky">Sky</option>
+              </select>
+            </label>
+            <label class="toggle"><span>Challenge rows <small>How a passed challenge is shown</small></span>
+              <select id="opt-chrows" class="select" aria-label="Challenge rows">
+                <option value="a">A · check badge</option>
+                <option value="b">B · checklist</option>
+                <option value="c">C · stripe</option>
               </select>
             </label>
             <label class="toggle"><span>Practice mode <small>Unlimited undos; no stats/leaderboard</small></span><input type="checkbox" class="switch" role="switch" id="opt-practice"></label>

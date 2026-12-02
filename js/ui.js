@@ -54,6 +54,7 @@ async function boot() {
   syncPerksSeg();
   $('#opt-sound').checked = ui.store.settings.sound !== false;
   setSoundEnabled(ui.store.settings.sound !== false);
+  $('#opt-chrows').value = rowDesign();
   if (THEME_ALIASES[ui.store.settings.theme]) ui.store.settings.theme = THEME_ALIASES[ui.store.settings.theme]; // a look renamed or replaced since the save
   applyTheme(ui.store.settings.theme);
   $('#opt-theme').value = THEMES.includes(ui.store.settings.theme) ? ui.store.settings.theme : 'system';
@@ -71,6 +72,11 @@ async function boot() {
       if (!ui.store.wordGame && ui.word) ui.word.prefetch(1, boardSize()); // level 1's board is chosen while the player decides
     });
   }
+  $('#opt-chrows').addEventListener('change', (e) => {
+    ui.store.settings.chRows = e.target.value;
+    saveStore(ui.store);
+    if (!$('#screen-challenges').hidden) renderChallenges(); // the rows change under the sheet
+  });
   $('#opt-sound').addEventListener('change', (e) => {
     ui.store.settings.sound = e.target.checked;
     setSoundEnabled(e.target.checked);
@@ -209,7 +215,7 @@ function showHome() {
   $('#freeplay-sub').textContent = fg ? `${MODE_NAMES[fg.mode]} · ${describeSaved(fg)}` : 'Multi Round or Single Round · 5×5 or 6×6';
   const pc = passCount(s.word);
   const mar = marathonState(s.word);
-  $('#challenges-sub').textContent = cg ? describeSaved(cg) : mar ? `Marathon · ${plural(marathonBeaten(mar), 'win')} · ${plural(mar.plays, 'attempt')}` : pc.passed ? `${pc.passed} of ${pc.of} passed` : `${pc.of} challenges · pass them all`;
+  $('#challenges-sub').textContent = cg ? describeSaved(cg) : mar ? `Marathon · ${plural(marathonBeaten(mar), 'win')} · ${plural(mar.plays, 'try')}` : pc.passed ? `${pc.passed} of ${pc.of} passed` : `${pc.of} challenges · pass them all`;
   // the daily grid: today's until it is played (or given up), then yesterday's if that one was missed, then
   // it waits for tomorrow; a daily in progress (today's or yesterday's) carries on from the button
   const today = dailyKey();
@@ -291,7 +297,9 @@ function stepArchive(dir) {
   renderDailyArchive();
 }
 
-const CH_VARIANT = 'a'; // the row design in use: a (a target chip and a check badge, beaten rows tinted), b (a checklist box), c (a stripe and a big check)
+const ROW_DESIGNS = ['a', 'b', 'c']; // a: a target chip and a check badge, beaten rows tinted; b: a checklist box; c: a stripe and a big check (Settings → Challenge rows)
+const rowDesign = () => (ROW_DESIGNS.includes(ui.store.settings.chRows) ? ui.store.settings.chRows : 'a');
+const CHALLENGES_INTRO = 'A twist on a fresh board every time: new letters, new draws, the same target. Reach it and the challenge is passed; play one as often as you like. No undo.';
 
 /**
  * The Challenges page: the Marathon card, then every challenge by kind of twist, with its target and, outside a
@@ -309,9 +317,12 @@ function renderChallenges() {
   count.textContent = `${m ? wins : pc.passed} / ${pc.of}`;
   count.title = m ? `${wins} of ${pc.of} beaten in this marathon` : `${pc.passed} of ${pc.of} passed`;
   count.setAttribute('aria-label', m ? 'Marathon wins' : 'Challenges passed');
+  // under a marathon the page is the marathon's: its name at the top, its terms under it
+  $('#screen-challenges h2').textContent = m ? 'Marathon' : 'Challenges';
+  $('#screen-challenges .ch-intro').textContent = m ? `Beat every challenge in as few tries as you can: ${marathonTerms()}. A challenge run that ends or is given up counts as a try; one you have beaten is done for the run.` : CHALLENGES_INTRO;
   renderMarathonCard(m, word);
   const list = $('#ch-list');
-  list.dataset.variant = CH_VARIANT;
+  list.dataset.variant = rowDesign();
   list.classList.toggle('marathon', !!m);
   const row = (c) => {
     const r = recs[c.id];
@@ -319,7 +330,7 @@ function renderChallenges() {
     const beaten = m ? m.beaten[c.id] !== undefined : challengePassed(c, recs);
     const attempts = m && m.attempts ? m.attempts[c.id] || 0 : 0;
     let meta;
-    if (m) meta = live ? 'In progress' : beaten ? `Beaten in ${plural(attempts, 'attempt')} · scored ${m.beaten[c.id]}` : attempts ? `${plural(attempts, 'attempt')} so far` : '';
+    if (m) meta = live ? 'In progress' : beaten ? `Beaten in ${plural(attempts, 'try')} · scored ${m.beaten[c.id]}` : attempts ? `${plural(attempts, 'try')} so far` : '';
     else meta = live ? 'In progress' : r && r.best != null ? `Best ${r.best} · ${plural(r.plays || 0, 'play')}` : 'Not played yet';
     const locked = !!(m && beaten && !live); // beaten in this marathon: not played again until it ends
     const tag = locked ? 'div' : 'button';
@@ -330,16 +341,16 @@ function renderChallenges() {
   for (const b of list.querySelectorAll('button.ch-row')) b.addEventListener('click', () => chooseMode('challenge', b.dataset.id));
 }
 
-const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const plural = (n, word) => `${n} ${n === 1 ? word : word === 'try' ? 'tries' : `${word}s`}`;
 
 /** The marathon's terms in a line: the tiers by plays, and the ribbon beyond. */
 function marathonTerms() {
-  return `${MARATHON.tiers.map(([t, n], i) => `${TIER_NAMES[t]} within ${n}${i ? '' : ' plays'}`).join(', ')}, a Completed ribbon beyond`;
+  return `${MARATHON.tiers.map(([t, n], i) => `${TIER_NAMES[t]} within ${n}${i ? '' : ' tries'}`).join(', ')}, a Completed ribbon beyond`;
 }
 
 /** The rulebook's line on the Marathon, from the same figures the game uses. */
 function marathonHelp() {
-  return `Beat all ${CHALLENGES.length}: ${marathonTerms()}. A challenge run that ends or is given up counts as a play (an attempt); one the marathon has beaten already does not.`;
+  return `Beat all ${CHALLENGES.length}: ${marathonTerms()}. A challenge run that ends or is given up counts as a try; one the marathon has beaten already does not.`;
 }
 
 /** The tracker under the marathon's figures: the attempts along a line past the bronze count, the wins inside them, and a mark where each tier's count falls. */
@@ -365,7 +376,7 @@ function renderMarathonTrack(m) {
     if (need > gap) tight = true;
   }
   track.classList.toggle('tight', tight);
-  track.setAttribute('aria-label', `${plural(wins, 'win')} and ${plural(m.plays, 'attempt')}; ${marathonTerms()}`);
+  track.setAttribute('aria-label', `${plural(wins, 'win')} and ${plural(m.plays, 'try')}; ${marathonTerms()}`);
 }
 
 let marathonEndArmed = null; // the timer of an End press waiting for its second press
@@ -374,15 +385,17 @@ let marathonEndArmed = null; // the timer of an End press waiting for its second
 function renderMarathonCard(m, word) {
   const btn = $('#ch-marathon-btn');
   const text = $('#ch-marathon-text');
+  $('#ch-marathon-label').hidden = !!m; // the page's title says it then
   if (m) {
     const beaten = marathonBeaten(m);
-    text.textContent = `${plural(beaten, 'win')} · ${plural(m.plays, 'attempt')}`;
+    text.textContent = `${plural(beaten, 'win')} · ${plural(m.plays, 'try')}`;
     btn.textContent = marathonEndArmed ? 'End it?' : 'End';
     btn.classList.remove('btn-primary');
     btn.setAttribute('aria-label', marathonEndArmed ? 'Press again to end the marathon' : 'End the marathon');
   } else {
     const best = word && word.marathons && word.marathons.best;
-    text.textContent = `Beat all ${CHALLENGES.length}: ${marathonTerms()}${best ? ` · Best: ${TIER_NAMES[best.tier]} in ${plural(best.plays, 'play')}` : ''}`;
+    const bronze = MARATHON.tiers[MARATHON.tiers.length - 1][1];
+    text.textContent = `Race to beat all ${CHALLENGES.length} challenges! Can you finish within ${bronze} tries?${best ? ` Best so far: ${TIER_NAMES[best.tier]} in ${plural(best.plays, 'try')}.` : ''}`;
     btn.textContent = 'Start';
     btn.classList.add('btn-primary');
     btn.setAttribute('aria-label', 'Start a marathon');
@@ -399,7 +412,7 @@ function pressMarathon() {
     startMarathon(word);
     saveStore(ui.store);
     renderChallenges();
-    showToast(`Marathon started: beat all ${CHALLENGES.length} challenges in as few plays as you can`, 3500);
+    showToast(`Marathon started: beat all ${CHALLENGES.length} challenges in as few tries as you can`, 3500);
     return;
   }
   if (!marathonEndArmed) {
@@ -1111,6 +1124,7 @@ function resetData() {
   $('#opt-mode-free').checked = true;
   syncPerksSeg();
   $('#opt-sound').checked = true;
+  $('#opt-chrows').value = 'a';
   $('#opt-size-5').checked = true;
   $('#opt-theme').value = 'system';
   applyTheme('system');

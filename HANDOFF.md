@@ -1,5 +1,10 @@
 # Handoff notes (session of 15 Nov 2026, updated 18 Nov)
 
+2 Dec (latest): Settings → Challenge rows picks design a/b/c (`settings.chRows`, `rowDesign()`); the board shrinks
+under a rule line only while `#w-preview` is open; the Challenges page reads Marathon with the terms as its intro
+while a run is on (the card's own label hidden), the idle card says "Race to beat all 32 challenges! Can you finish
+within 100 tries?"; "tries" is the word everywhere (rows, card, home, result badge, rulebook).
+
 2 Dec (later): the Challenges page lists by kind (`GROUPS`, `c.group`; `CHALLENGES` is in that order), rows carry a
 target chip and a check badge (`CH_VARIANT` in js/ui.js picks design a, b or c; the CSS keeps all three until the
 user chooses), a marathon's rows say attempts and the beating score (`marathon.attempts`) and a beaten one is a div
