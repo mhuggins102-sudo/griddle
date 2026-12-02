@@ -1,5 +1,5 @@
 // Challenges: 5x5 boards with a twist, each passed by reaching a fixed target score, and a Marathon over them
-// all (every challenge beaten within a set number of plays). The board is dealt afresh every time (from a seed the game draws, under the challenge's deal rule) and
+// all (every challenge beaten, in as few plays as can be). The board is dealt afresh every time (from a seed the game draws, under the challenge's deal rule) and
 // the draws are random too, so only the twist is fixed; there is no undo. A twist is one of: a perk card's effect on for the whole
 // board (state.perk flags, squares, stickers), a deal rule (which letters the board and the bag hold, wild
 // tiles, locked tiles), or a rule the engine enforces from state.rules (turns, the moves allowed and what
@@ -16,13 +16,12 @@ const CONSONANTS = LETTERS.filter((ch) => !VOWELS.includes(ch));
 const ONE_POINT = LETTERS.filter((ch) => LETTER_VALUES[ch] === 1);
 
 /**
- * The Marathon: every challenge beaten in one run, within `plays` plays. The tier is the number of plays it took,
- * `completed` for a run that used more than the bronze count but kept within the limit. These are first guesses,
- * to tune by play (the user has not settled on the limit yet).
+ * The Marathon: every challenge beaten in one run. The tier is the number of plays it took: gold, silver or bronze
+ * within these counts, a Completed ribbon for a run that took more. There is no limit: a run ends when every
+ * challenge is beaten, or when it is given up.
  */
 export const MARATHON = {
-  plays: 64, // the run is over once this many plays are used (two per challenge)
-  tiers: [['gold', 36], ['silver', 44], ['bronze', 52]], // the tier a run finished within this many plays earns
+  tiers: [['gold', 50], ['silver', 75], ['bronze', 100]], // the tier a run that finished within this many plays earns
 };
 export const TIER_NAMES = { gold: 'Gold', silver: 'Silver', bronze: 'Bronze', completed: 'Completed' };
 export const TIER_RANK = { completed: 0, bronze: 1, silver: 2, gold: 3 };
@@ -197,9 +196,8 @@ export function passCount(word) {
 
 // ---- the Marathon ----------------------------------------------------------------------------------------
 
-/** The tier a marathon finished within `plays` plays earns: gold, silver, bronze or completed; null past the limit. */
+/** The tier a marathon finished in `plays` plays earns: gold, silver or bronze within their counts, completed beyond. */
 export function marathonTier(plays, m = MARATHON) {
-  if (plays > m.plays) return null;
   for (const [tier, within] of m.tiers) if (plays <= within) return tier;
   return 'completed';
 }
@@ -215,7 +213,7 @@ export function marathonBeaten(m) {
   return CHALLENGES.filter((c) => m.beaten[c.id] !== undefined).length;
 }
 
-/** The best tier a marathon can still reach, each challenge left needing a play at least; null when the limit cannot be met. */
+/** The best tier a marathon can still reach, each challenge left needing a play at least. */
 export function marathonOutlook(m) {
   return marathonTier(m.plays + CHALLENGES.length - marathonBeaten(m));
 }
@@ -253,8 +251,8 @@ export function endMarathon(word) {
 /**
  * A play of a challenge under the marathon in progress (score null: a run given up before its end). The play
  * counts unless the challenge is beaten already; a pass beats it; the marathon ends when every challenge is
- * beaten (its tier from the plays used) or when the plays run out. Returns the standing,
- * { counted, beaten, of, plays, done: null | 'complete' | 'over', tier }, or null without a marathon.
+ * beaten, its tier from the plays used. Returns the standing, { counted, beaten, of, plays, done: null | 'complete', tier },
+ * or null without a marathon.
  */
 export function marathonPlay(word, ch, score) {
   const m = marathonState(word);
@@ -268,11 +266,8 @@ export function marathonPlay(word, ch, score) {
   const s = { counted, beaten: marathonBeaten(m), of: CHALLENGES.length, plays: m.plays, done: null, tier: null };
   if (s.beaten >= s.of) {
     s.done = 'complete';
-    s.tier = marathonTier(m.plays) || 'completed';
+    s.tier = marathonTier(m.plays);
     closeMarathon(word, m, s.tier);
-  } else if (m.plays >= MARATHON.plays) {
-    s.done = 'over';
-    closeMarathon(word, m, null);
   }
   return s;
 }

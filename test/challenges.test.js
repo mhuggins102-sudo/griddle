@@ -196,8 +196,8 @@ test('pass or fail: the target, the records, the count', () => {
   assert.equal(challengePassed(ch, recs), true);
   assert.equal(challengePassed({ id: 'z', target: 50 }, recs), false);
   assert.equal(challengePassed({ id: 'none', target: 50 }, recs), false);
-  // twins passes at 75, mirror needs 150, an old trophy means nothing, a record outside the catalogue does not count
-  const word = { challenges: { twins: { best: 80, trophy: 'bronze' }, mirror: { best: 100, trophy: 'gold' }, nothing: { best: 999 } } };
+  // twins passes at 100, mirror needs 150, an old trophy means nothing, a record outside the catalogue does not count
+  const word = { challenges: { twins: { best: 120, trophy: 'bronze' }, mirror: { best: 100, trophy: 'gold' }, nothing: { best: 999 } } };
   assert.deepEqual(passCount(word), { passed: 1, of: 32 });
   assert.deepEqual(passCount(null), { passed: 0, of: 32 });
 });
@@ -210,15 +210,15 @@ test('Open Field pays +5 and Crossroads +3 under their challenges, more than the
   assert.deepEqual(perkExtras(cross, [0, 1, 2]), [{ card: 'crossroads', pts: 3 }]);
 });
 
-test('the marathon: tiers by plays; plays counted, passes beaten, the run complete or over', () => {
+test('the marathon: tiers by plays with no limit; plays counted, passes beaten, the run complete', () => {
   assert.equal(marathonTier(32), 'gold');
-  assert.equal(marathonTier(36), 'gold');
-  assert.equal(marathonTier(37), 'silver');
-  assert.equal(marathonTier(44), 'silver');
-  assert.equal(marathonTier(52), 'bronze');
-  assert.equal(marathonTier(53), 'completed');
-  assert.equal(marathonTier(MARATHON.plays), 'completed');
-  assert.equal(marathonTier(MARATHON.plays + 1), null);
+  assert.equal(marathonTier(50), 'gold');
+  assert.equal(marathonTier(51), 'silver');
+  assert.equal(marathonTier(75), 'silver');
+  assert.equal(marathonTier(76), 'bronze');
+  assert.equal(marathonTier(100), 'bronze');
+  assert.equal(marathonTier(101), 'completed');
+  assert.equal(marathonTier(1000), 'completed');
   const word = { challenges: {} };
   assert.equal(marathonState(word), null);
   assert.equal(marathonPlay(word, CHALLENGE_BY_ID.twins, 100), null, 'no marathon: nothing to count');
@@ -228,7 +228,7 @@ test('the marathon: tiers by plays; plays counted, passes beaten, the run comple
   assert.deepEqual(s, { counted: true, beaten: 0, of: 32, plays: 1, done: null, tier: null });
   s = marathonPlay(word, CHALLENGE_BY_ID.twins, null); // given up
   assert.equal(s.plays, 2);
-  s = marathonPlay(word, CHALLENGE_BY_ID.twins, 75); // a pass
+  s = marathonPlay(word, CHALLENGE_BY_ID.twins, 100); // a pass
   assert.equal(s.beaten, 1);
   assert.equal(s.plays, 3);
   s = marathonPlay(word, CHALLENGE_BY_ID.twins, 200); // beaten already: not counted
@@ -242,31 +242,35 @@ test('the marathon: tiers by plays; plays counted, passes beaten, the run comple
   assert.equal(marathonState(word), null);
   assert.equal(word.marathons.best.tier, 'gold');
   assert.equal(word.marathons.runs, 1);
-  // a second run that runs out of plays keeps the best
+  // a long second run never runs out: it completes with the ribbon, and the best stays
   startMarathon(word);
-  for (let i = 0; i < MARATHON.plays; i++) s = marathonPlay(word, CHALLENGE_BY_ID.twins, 0);
-  assert.equal(s.done, 'over');
-  assert.equal(marathonState(word), null);
+  for (let i = 0; i < 120; i++) s = marathonPlay(word, CHALLENGE_BY_ID.twins, 0);
+  assert.equal(s.done, null);
+  assert.equal(s.plays, 120);
+  for (const c of CHALLENGES) s = marathonPlay(word, c, c.target);
+  assert.equal(s.done, 'complete');
+  assert.equal(s.tier, 'completed');
+  assert.equal(s.plays, 152);
   assert.equal(word.marathons.runs, 2);
   assert.equal(word.marathons.best.tier, 'gold');
-  assert.equal(word.marathons.last.tier, null);
+  assert.equal(word.marathons.last.tier, 'completed');
   // a run given up ends without a tier
   startMarathon(word);
   assert.equal(endMarathon(word).tier, null);
   assert.equal(word.marathons.runs, 3);
   assert.equal(endMarathon(word), null);
-  // a run completed past the bronze count ranks below a bronze; a faster run of the same tier replaces the best
-  const w2 = { marathons: { runs: 0, best: { tier: 'bronze', plays: 50 } } };
+  // the ribbon ranks below a bronze; a faster run of the same tier replaces the best
+  const w2 = { marathons: { runs: 0, best: { tier: 'bronze', plays: 90 } } };
   startMarathon(w2);
-  w2.marathon.plays = 21;
+  w2.marathon.plays = 80;
   for (const c of CHALLENGES) s = marathonPlay(w2, c, c.target);
   assert.equal(s.tier, 'completed');
   assert.equal(w2.marathons.best.tier, 'bronze');
   startMarathon(w2);
-  w2.marathon.plays = 15;
+  w2.marathon.plays = 50;
   for (const c of CHALLENGES) s = marathonPlay(w2, c, c.target);
   assert.equal(s.tier, 'bronze');
-  assert.equal(w2.marathons.best.plays, 47);
+  assert.equal(w2.marathons.best.plays, 82);
 });
 
 test('the challenge bot keeps to each challenge\'s rules', () => {
