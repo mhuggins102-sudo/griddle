@@ -62,6 +62,14 @@ test('word rules: length, direction, lines, the centre, chaining, fresh tiles, d
   assert.deepEqual(parts.cells, [24, 23, 22, 21, 20]);
   assert.match(find(mirror, 'STRAP').reason, /backwards/);
   assert.match(cat(mirror).reason, /backwards/);
+  // a diagonal counts read right to left whether it runs up or down; a column only bottom to top
+  const mirrorRule = (cells) => wordRuleReason(mirror, 'XXX', cells);
+  assert.equal(mirrorRule([4, 8, 12]), '', 'down and to the left counts');
+  assert.equal(mirrorRule([12, 6, 0]), '', 'up and to the left counts');
+  assert.match(mirrorRule([12, 8, 4]), /backwards/, 'up and to the right does not');
+  assert.match(mirrorRule([0, 6, 12]), /backwards/, 'down and to the right does not');
+  assert.equal(mirrorRule([13, 8, 3]), '', 'bottom to top down a column counts');
+  assert.match(mirrorRule([3, 8, 13]), /backwards/, 'top to bottom does not');
   // lines
   assert.match(cat(with_({ lines: 'diag' })).reason, /diagonal/);
   assert.equal(find(with_({ lines: 'diag' }), 'PEN').lockable, true, 'a diagonal word counts');
@@ -98,8 +106,8 @@ test('word rules: length, direction, lines, the centre, chaining, fresh tiles, d
 });
 
 test('the catalogue: unique ids, every challenge deals a playable board under its own rule', () => {
-  assert.equal(CHALLENGES.length, 32);
-  assert.equal(new Set(CHALLENGES.map((c) => c.id)).size, 32);
+  assert.equal(CHALLENGES.length, 31);
+  assert.equal(new Set(CHALLENGES.map((c) => c.id)).size, 31);
   assert.deepEqual(CHALLENGES.map((c) => c.group), GROUPS.flatMap((grp) => CHALLENGES.filter((c) => c.group === grp.id).map(() => grp.id)), 'listed by kind, in the kinds\' order');
   for (const c of CHALLENGES) {
     assert.ok(c.name && c.tag && c.text, c.id);
@@ -116,7 +124,9 @@ test('the catalogue: unique ids, every challenge deals a playable board under it
     assert.notDeepEqual(challengeState(c, 8, 5).board, st.board, `${c.id}: another seed deals another board`);
   }
   const words = (c) => findWords(challengeState(c, 3, 1), dict).filter((w) => w.lockable);
-  assert.ok(words(CHALLENGE_BY_ID.mirror).length > 0 && words(CHALLENGE_BY_ID.mirror).every((w) => w.cells[0] > w.cells[w.cells.length - 1]));
+  // Mirror: right to left along a row or a diagonal (up or down), bottom to top along a column
+  const leftward = (w) => { const f = w.cells[0]; const l = w.cells[w.cells.length - 1]; const dc = (l % 5) - (f % 5); return dc === 0 ? f > l : dc < 0; };
+  assert.ok(words(CHALLENGE_BY_ID.mirror).length > 0 && words(CHALLENGE_BY_ID.mirror).every(leftward));
   assert.ok(words(CHALLENGE_BY_ID.slant).length > 0);
 });
 
@@ -200,8 +210,8 @@ test('pass or fail: the target, the records, the count', () => {
   assert.equal(challengePassed({ id: 'none', target: 50 }, recs), false);
   // twins passes at 88, mirror needs 150, an old trophy means nothing, a record outside the catalogue does not count
   const word = { challenges: { twins: { best: 120, trophy: 'bronze' }, mirror: { best: 100, trophy: 'gold' }, nothing: { best: 999 } } };
-  assert.deepEqual(passCount(word), { passed: 1, of: 32 });
-  assert.deepEqual(passCount(null), { passed: 0, of: 32 });
+  assert.deepEqual(passCount(word), { passed: 1, of: 31 });
+  assert.deepEqual(passCount(null), { passed: 0, of: 31 });
 });
 
 test('Open Field pays +5 and Crossroads +3 under their challenges, more than the cards', () => {
@@ -210,6 +220,7 @@ test('Open Field pays +5 and Crossroads +3 under their challenges, more than the
   const cross = challengeState(CHALLENGE_BY_ID.crossroads, 1, 1);
   cross.locked = [0];
   assert.deepEqual(perkExtras(cross, [0, 1, 2]), [{ card: 'crossroads', pts: 3 }]);
+  assert.deepEqual(perkExtras(challengeState(CHALLENGE_BY_ID['small-change'], 1, 1), [0, 1, 2]), [{ card: 'short-stack', pts: 5 }], 'Small Change pays +5 for a 3-letter word');
 });
 
 test('the marathon: tiers by plays with no limit; plays counted, passes beaten, the run complete', () => {
@@ -227,7 +238,7 @@ test('the marathon: tiers by plays with no limit; plays counted, passes beaten, 
   startMarathon(word);
   assert.equal(marathonNext(marathonState(word)), CHALLENGES[0].id);
   let s = marathonPlay(word, CHALLENGE_BY_ID.twins, 10); // a fail
-  assert.deepEqual(s, { counted: true, beaten: 0, of: 32, plays: 1, done: null, tier: null });
+  assert.deepEqual(s, { counted: true, beaten: 0, of: 31, plays: 1, done: null, tier: null });
   s = marathonPlay(word, CHALLENGE_BY_ID.twins, null); // given up
   assert.equal(s.plays, 2);
   s = marathonPlay(word, CHALLENGE_BY_ID.twins, 100); // a pass
@@ -242,7 +253,7 @@ test('the marathon: tiers by plays with no limit; plays counted, passes beaten, 
   for (const c of CHALLENGES) if (c.id !== 'twins') s = marathonPlay(word, c, c.target); // the rest in one play each
   assert.equal(s.done, 'complete');
   assert.equal(s.tier, 'gold');
-  assert.equal(s.plays, 34);
+  assert.equal(s.plays, 33);
   assert.equal(marathonState(word), null);
   assert.equal(word.marathons.best.tier, 'gold');
   assert.equal(word.marathons.runs, 1);
@@ -254,7 +265,7 @@ test('the marathon: tiers by plays with no limit; plays counted, passes beaten, 
   for (const c of CHALLENGES) s = marathonPlay(word, c, c.target);
   assert.equal(s.done, 'complete');
   assert.equal(s.tier, 'completed');
-  assert.equal(s.plays, 152);
+  assert.equal(s.plays, 151);
   assert.equal(word.marathons.runs, 2);
   assert.equal(word.marathons.best.tier, 'gold');
   assert.equal(word.marathons.last.tier, 'completed');
@@ -274,7 +285,7 @@ test('the marathon: tiers by plays with no limit; plays counted, passes beaten, 
   w2.marathon.plays = 50;
   for (const c of CHALLENGES) s = marathonPlay(w2, c, c.target);
   assert.equal(s.tier, 'bronze');
-  assert.equal(w2.marathons.best.plays, 82);
+  assert.equal(w2.marathons.best.plays, 81);
 });
 
 test('the challenge bot keeps to each challenge\'s rules', () => {
@@ -284,7 +295,7 @@ test('the challenge bot keeps to each challenge\'s rules', () => {
   assert.ok(dip.log.some((l) => l.startsWith('draw')), 'it draws');
   const belt = play('conveyor');
   assert.ok(belt.log.every((l) => l.startsWith('lock') || l.includes('"slide"')), belt.log.join(' | '));
-  const rotor = play('rotor');
+  const rotor = play({ id: 'rotor', size: 5, rules: { moves: [], rotor: true } }); // the block turn stays in the engine after the challenge went
   assert.ok(rotor.log.every((l) => l.startsWith('lock') || l.startsWith('rotate')), rotor.log.join(' | '));
   assert.ok(rotor.score > 0);
   const eight = play({ id: 'eight', size: 5, rules: { turns: 8, freeMoves: true } });

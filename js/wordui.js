@@ -486,6 +486,7 @@ export function initWordMode(ctx) {
     });
     const boggle = $('#w-boggle');
     boggle.hidden = w.over || !mamacitaLive(); // Boggle belongs to Mamacita mode
+    $('#w-restart').hidden = w.over || !isChallenge(); // a challenge can be started over on a fresh board
     boggle.disabled = !canInteract() || bagTotal(st.bag) === 0 || st.locked.length === st.board.length;
     const undo = $('#w-undo');
     undo.hidden = w.over || !practiceLive(); // Undo belongs to practice mode
@@ -3192,6 +3193,22 @@ export function initWordMode(ctx) {
     if (w.over) w.game = null; // a passed board waiting for Next level stays saved
     ctx.showHome();
   });
+  /** The HUD's restart in a challenge: this run is given up for a fresh board of the same challenge; under a marathon the run counts as a try. */
+  function restartChallenge() {
+    const ch = challenge();
+    if (!ch || w.over || w.animating) return;
+    cancelGesture();
+    closeMenu();
+    cancelPerk();
+    closePreview();
+    closeCardDialog();
+    closeTilePop();
+    const st = marathonPlay(ctx.store.word, ch, null);
+    ctx.store[gameSlot('challenge')] = null;
+    ctx.saveStore(ctx.store);
+    start(false, { mode: 'challenge', challenge: ch.id, note: st && st.counted ? 'New board · the run given up counted as a try' : 'New board' });
+  }
+  $('#w-restart').addEventListener('click', restartChallenge);
   $('#w-quit').addEventListener('click', () => {
     cancelGesture();
     closeMenu();

@@ -37,7 +37,7 @@ const LIST = [
   { id: 'corner-cutter', name: 'Corner Cutter', tag: 'Tiles swap with diagonal neighbours too', text: 'Diagonal Swap is on for the whole board: drag a tile corner to corner as well as sideways.', perk: { diagonalSwap: true } },
   { id: 'open-field', name: 'Open Field', tag: '+5 for every word that uses no locked tile', text: 'Open Field is on for the whole board. Spreading out pays; so does the tile ladder, and the two pull against each other.', perk: { openField: true, openFieldPts: 5 } },
   { id: 'crossroads', name: 'Crossroads', tag: '+3 for every word that reuses a locked tile', text: 'Crossroads is on for the whole board: weave a crossword and every crossing pays.', perk: { crossroads: true, crossroadsPts: 3 } },
-  { id: 'small-change', name: 'Small Change', tag: '+3 for every 3-letter word', text: 'Short Stack is on for the whole board: many quick words against a few long ones.', perk: { shortStack: true } },
+  { id: 'small-change', name: 'Small Change', tag: '+5 for every 3-letter word', text: 'Short Stack is on for the whole board, paying +5 here: many quick words against a few long ones.', perk: { shortStack: true, shortStackPts: 5 } },
   { id: 'long-haul', name: 'Long Haul', tag: '+8 for every 5-letter word', text: 'Long Haul is on for the whole board: a word that spans a whole line pays +8 on top of its length bonus.', perk: { longHaul: true } },
   { id: 'clairvoyant', name: 'Clairvoyant', tag: 'The next draw is always known', text: 'Peek is on for the whole board: the bag panel and the hold menu show the letter the next Draw will bring.', perk: { peek: true } },
   { id: 'pick-of-three', name: 'Pick of Three', tag: 'Every draw offers three letters; keep one', text: 'Choice Draw is on for every Draw: three letters are shown and one stays. A draw still costs its turn.', perk: { choiceDraw: true }, rules: { choiceDraws: true } },
@@ -57,7 +57,7 @@ const LIST = [
   // which words count
   { id: 'no-shorties', name: 'No Shorties', tag: 'Only words of 4 or more letters count', text: 'Three-letter words cannot be locked.', rules: { words: { minLen: 4 } } },
   { id: 'full-lines', name: 'Full Lines', tag: 'Only 5-letter words count', text: 'A word has to fill its whole row, column or diagonal.', rules: { words: { exactLen: 5 } } },
-  { id: 'mirror', name: 'Mirror', tag: 'Only backwards words count', text: 'Words are read right to left along a row, and bottom to top along a column or diagonal.', rules: { words: { backward: true } } },
+  { id: 'mirror', name: 'Mirror', tag: 'Only backwards words count', text: 'Words are read right to left along a row or a diagonal (up or down, either way), and bottom to top along a column.', rules: { words: { backward: true } } },
   { id: 'slant', name: 'Slant', tag: 'Only diagonal words count', text: 'Rows and columns do not count: only the diagonals.', rules: { words: { lines: 'diag' } } },
   { id: 'bullseye', name: 'Bullseye', tag: 'Every word must pass through the centre tile', text: 'Four lines cross the centre: its row, its column and the two long diagonals. Every word uses the centre tile.', rules: { words: { through: 12 } } },
   { id: 'chain-reaction', name: 'Chain Reaction', tag: 'After the first word, every word must cross a locked word', text: 'Like a crossword: every new word reuses at least one locked tile.', rules: { words: { chain: true } } },
@@ -65,7 +65,6 @@ const LIST = [
   { id: 'twins', name: 'Twins', tag: 'Only words with a double letter count', text: 'BALL, SEEN, TOOTH: a word needs the same letter twice in a row.', rules: { words: { doubleLetter: true } } },
   // the moves and the board
   { id: 'conveyor', name: 'Conveyor', tag: 'The only moves are flicks, then Lock', text: 'Rows and columns slide; nothing else moves, and nothing is drawn.', rules: { moves: ['slide'] } },
-  { id: 'rotor', name: 'Rotor', tag: 'The only move is turning a 2×2 block', text: 'Tap the top-left tile of a block of four unlocked tiles, choose a quarter, half or three-quarter turn, and lock it in. One turn each.', rules: { moves: [], rotor: true } },
   { id: 'boulders', name: 'Boulders', tag: 'Five tiles are locked from the start', text: 'Five tiles belong to no word and never move; words may still run through them. They count as locked tiles for the ladder.', deal: { boulders: [1, 8, 12, 16, 23] } },
   { id: 'build-around', name: 'Build Around', tag: 'WALTZ is locked across the middle, its points banked', text: 'The middle row starts as the locked word WALTZ, worth 32. Everything else is built through or around it.', deal: { lockedWord: { row: 2, word: 'WALTZ' } } },
 ];
@@ -81,7 +80,7 @@ const GROUP_OF = {
   'slant-bonus': 'bonus', 'open-field': 'bonus', crossroads: 'bonus', 'small-change': 'bonus', 'long-haul': 'bonus', 'hot-spots': 'bonus', 'premium-squares': 'bonus',
   clairvoyant: 'letters', 'pick-of-three': 'letters', drought: 'letters', 'dry-well': 'letters', 'vowel-flood': 'letters', 'heavy-metal': 'letters', 'penny-tiles': 'letters', 'what-you-see': 'letters', quandary: 'letters', stamp: 'letters',
   'no-shorties': 'words', 'full-lines': 'words', mirror: 'words', slant: 'words', bullseye: 'words', 'chain-reaction': 'words', 'fresh-tiles': 'words', twins: 'words',
-  'corner-cutter': 'board', 'three-jokers': 'board', blitz: 'board', conveyor: 'board', rotor: 'board', boulders: 'board', 'build-around': 'board',
+  'corner-cutter': 'board', 'three-jokers': 'board', blitz: 'board', conveyor: 'board', boulders: 'board', 'build-around': 'board',
 };
 /** The catalogue in the page's order: by kind of twist, then as listed above. */
 export const CHALLENGES = GROUPS.flatMap((g) => LIST.filter((c) => GROUP_OF[c.id] === g.id).map((c) => ({ size: 5, ...c, group: g.id, target: TARGETS[c.id] ?? null })));
