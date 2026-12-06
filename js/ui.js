@@ -344,7 +344,7 @@ function marathonHelp() {
   return `Beat all ${CHALLENGES.length}: ${marathonTerms()}. A challenge run that ends or is given up counts as a try; one the marathon has beaten already does not.`;
 }
 
-/** The tracker under the marathon's figures: the attempts along a line past the bronze count, the wins inside them, and a mark where each tier's count falls. */
+/** The tracker under the marathon's figures: the tries along a line past the bronze count, the wins as the share of the challenges beaten within them, and a mark where each tier's count falls. */
 function renderMarathonTrack(m) {
   const track = $('#ch-marathon-track');
   if (!m) {
@@ -353,14 +353,16 @@ function renderMarathonTrack(m) {
   }
   const wins = marathonBeaten(m);
   const last = MARATHON.tiers[MARATHON.tiers.length - 1][1];
-  const span = Math.max(last * 1.1, m.plays * 1.05); // the line runs a little past bronze, and past the attempts once they go further
-  const pct = (n) => `${Math.min(100, (n / span) * 100).toFixed(1)}%`;
+  const span = Math.max(last * 1.1, m.plays * 1.05); // the line runs a little past bronze, and past the tries once they go further
+  const pct = (n) => `${Math.min(100, (n / span) * 100).toFixed(2)}%`;
+  const triesPct = Math.min(100, (m.plays / span) * 100);
+  const winsPct = triesPct * (CHALLENGES.length ? wins / CHALLENGES.length : 0); // the share of the challenges beaten, as a share of the tries bar
   track.hidden = false;
-  track.innerHTML = `<div class="mar-fill attempts" style="width:${pct(m.plays)}"></div><div class="mar-fill wins" style="width:${pct(wins)}"></div>${MARATHON.tiers.map(([t, n]) => `<span class="mar-tick ${t}" style="left:${pct(n)}"><small><i>${TIER_NAMES[t]}</i> ${n}</small></span>`).join('')}`;
-  // a long run squeezes the marks together: once two neighbouring labels would touch, the labels keep the figures alone
+  track.innerHTML = `<div class="mar-fill attempts" style="width:${triesPct.toFixed(2)}%"></div><div class="mar-fill wins" style="width:${winsPct.toFixed(2)}%"></div>${MARATHON.tiers.map(([t, n]) => `<span class="mar-tick ${t}" style="left:${pct(n)}"><small><i>${TIER_NAMES[t]}</i> ${n}</small></span>`).join('')}`;
+  // from the bronze count on, and sooner if two neighbouring labels would touch, the labels keep the figures alone
   const ticks = Array.from(track.querySelectorAll('.mar-tick'));
   const width = track.getBoundingClientRect().width;
-  let tight = false;
+  let tight = m.plays >= last;
   for (let i = 1; i < ticks.length; i++) {
     const gap = ((MARATHON.tiers[i][1] - MARATHON.tiers[i - 1][1]) / span) * (width || 320); // the page may not be laid out yet: a phone's card then
     const need = width ? (ticks[i - 1].firstChild.getBoundingClientRect().width + ticks[i].firstChild.getBoundingClientRect().width) / 2 + 4 : 56;

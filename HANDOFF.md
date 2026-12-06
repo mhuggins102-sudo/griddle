@@ -1,5 +1,11 @@
 # Handoff notes (session of 15 Nov 2026, updated 18 Nov)
 
+6 Dec: Rotor dropped (31 challenges; the block-turn engine and UI stay, unused); Small Change +5 (`perk.shortStackPts`),
+Open Field 175, Corner Cutter 150; Mirror reads right to left along rows and diagonals either way, bottom to top
+down columns (`wordRuleReason`); the tracker's wins fill is the share of challenges beaten within the tries fill, and
+its labels drop the tier names from 100 tries on; `#w-restart` in the HUD (challenges only; `restartChallenge` in
+js/wordui.js) deals a fresh board of the same challenge and counts a marathon try.
+
 2 Dec (latest): the user chose row design A (a target chip, a check badge, beaten rows tinted); designs B and C and
 the Settings row that picked them are gone (`settings.chRows` may linger in old stores, unread). The board shrinks
 under a rule line only while `#w-preview` is open; the Challenges page reads Marathon with the terms as its intro

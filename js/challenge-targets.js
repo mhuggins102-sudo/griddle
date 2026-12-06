@@ -1,10 +1,10 @@
-// The target score per challenge: a run that reaches it passes. Set by hand (the player's own figures, last on 2 Dec 2026);
+// The target score per challenge: a run that reaches it passes. Set by hand (the player's own figures, last on 6 Dec 2026);
 // tools/calibrate-challenges.js --write replaces them from the challenge bot's score distribution (its --pass
 // percentile), so run it only to start afresh. In catalogue order.
 export const TARGETS = {
   'slant-bonus': 175,
-  'corner-cutter': 175,
-  'open-field': 200,
+  'corner-cutter': 150,
+  'open-field': 175,
   'crossroads': 175,
   'small-change': 175,
   'long-haul': 175,
@@ -31,7 +31,6 @@ export const TARGETS = {
   'fresh-tiles': 150,
   'twins': 88,
   'conveyor': 125,
-  'rotor': 125,
   'boulders': 175,
   'build-around': 175,
 };

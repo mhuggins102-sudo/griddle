@@ -384,10 +384,11 @@ export function wordRuleReason(state, word, cells) {
   const last = cells[n - 1];
   if (r.minLen && n < r.minLen) return `only words of ${r.minLen} letters or more count here`;
   if (r.exactLen && n !== r.exactLen) return `only ${r.exactLen}-letter words count here`;
-  if (r.backward && first < last) return 'only backwards words count here: right to left, or bottom to top';
   const dr = g.rowOf(last) - g.rowOf(first);
   const dc = g.colOf(last) - g.colOf(first);
   const kind = dr === 0 ? 'row' : dc === 0 ? 'col' : 'diag';
+  // backwards: right to left along a row or a diagonal (up or down either way), bottom to top down a column
+  if (r.backward && (kind === 'col' ? first < last : dc > 0)) return 'only backwards words count here: right to left, or bottom to top down a column';
   if (r.lines === 'diag' && kind !== 'diag') return 'only diagonal words count here';
   if (r.lines === 'row' && kind !== 'row') return 'only words along a row count here';
   if (r.lines === 'col' && kind !== 'col') return 'only words down a column count here';
@@ -495,7 +496,7 @@ export function perkExtras(state, cells) {
   const reuses = cells.some((c) => state.locked.includes(c));
   if (p.crossroads && reuses) out.push({ card: 'crossroads', pts: p.crossroadsPts || 2 }); // a challenge may pay more than the card
   if (p.openField && !reuses) out.push({ card: 'open-field', pts: p.openFieldPts || 4 });
-  if (p.shortStack && len === 3) out.push({ card: 'short-stack', pts: 3 });
+  if (p.shortStack && len === 3) out.push({ card: 'short-stack', pts: p.shortStackPts || 3 }); // a challenge may pay more than the card
   if (p.longHaul && len === sizeOf(state)) out.push({ card: 'long-haul', pts: 8 });
   if (p.diagonal && isDiagonal(cells, sizeOf(state))) out.push({ card: 'diagonal', pts: 5 });
   return out.filter((x) => x.pts > 0);
