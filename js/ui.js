@@ -10,7 +10,7 @@ import { initTutorial } from './tutorial.js';
 import { initLeaderboard, bestReachedBySize, seedReached } from './leaderboard.js';
 import { dailyKey, shiftDay, dailyRecords, dailyTarget, dayPlayed, dayPossessive, archiveMonths, calendarWeeks, dayState } from './daily.js';
 import { gameSlot } from './game.js';
-import { CHALLENGES, CHALLENGE_BY_ID, GROUPS, challengeRecords, challengePassed, passCount, marathonState, marathonBeaten, marathonPlay, startMarathon, endMarathon, MARATHON, TIER_NAMES } from './challenges.js';
+import { CHALLENGES, CHALLENGE_BY_ID, GROUPS, challengeRecords, challengePassed, passCount, marathonState, marathonBeaten, marathonPlay, startMarathon, endMarathon, settleMarathon, MARATHON, TIER_NAMES } from './challenges.js';
 import { openSheet, closeSheet } from './sheet.js';
 import { setSoundEnabled, setSoundStyle, audioState } from './sound.js';
 import { turnLimit } from './words.js';
@@ -136,6 +136,11 @@ async function boot() {
   if (ui.store.challengeGame && !CHALLENGE_BY_ID[ui.store.challengeGame.challenge]) {
     ui.store.challengeGame = null;
     saveStore(ui.store);
+  }
+  const settled = settleMarathon(ui.store.word); // a marathon whose last challenge left the catalogue is complete
+  if (settled) {
+    saveStore(ui.store);
+    showToast(`Marathon complete: ${TIER_NAMES[settled.tier]} in ${settled.plays} ${settled.plays === 1 ? 'try' : 'tries'}`, 4500);
   }
   ui.tutorial = initTutorial();
   seedReached(ui.store.word); // the per-size top levels catch up with the history; the next save keeps it
