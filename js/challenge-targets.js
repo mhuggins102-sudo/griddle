@@ -1,4 +1,4 @@
-// The target score per challenge: a run that reaches it passes. Set by hand (the player's own figures, last on 6 Dec 2026);
+// The target score per challenge: a run that reaches it passes. Set by hand (the player's own figures, last on 10 Dec 2026);
 // tools/calibrate-challenges.js --write replaces them from the challenge bot's score distribution (its --pass
 // percentile), so run it only to start afresh. In catalogue order.
 export const TARGETS = {
@@ -11,7 +11,7 @@ export const TARGETS = {
   'clairvoyant': 150,
   'pick-of-three': 150,
   'hot-spots': 200,
-  'premium-squares': 225,
+  'premium-squares': 200,
   'three-jokers': 200,
   'blitz': 100,
   'drought': 100,
@@ -24,7 +24,7 @@ export const TARGETS = {
   'stamp': 175,
   'no-shorties': 150,
   'full-lines': 125,
-  'mirror': 150,
+  'mirror': 125,
   'slant': 100,
   'bullseye': 100,
   'chain-reaction': 150,

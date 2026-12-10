@@ -1402,8 +1402,7 @@ button.rs-tile:active { background: var(--line); }
 /* ===========================================================================
    Playful looks chosen in the settings: Candy, Neon and Sky. Each sets every colour token the dark
    block sets (these rules come last, so they win over the system preference), its own face from Google
-   Fonts (fetched when chosen; the system font stands in otherwise) and a few flourishes of its own; the
-   bouncier moves and the arcade sounds are shared by all three. */
+   Fonts (fetched when chosen; the system font stands in otherwise), moves of its own (below) and cues of its own (sound.js). */
 :root[data-theme="candy"] {
   color-scheme: light;
   --bg: #ffe9f3; --panel: #ffffff; --tray: #ffd3e6; --ink: #3a1140; --muted: #8a5a93; --line: #f3b6d2;
@@ -1452,30 +1451,100 @@ button.rs-tile:active { background: var(--line); }
 :root[data-theme="sky"] .btn-big { border-radius: 22px; }
 :root[data-theme="sky"] .btn-primary { box-shadow: 0 4px 0 #d4502f; }
 
-/* Shared by the playful looks: a wobbling logo, a bouncier lock, buttons that squash when pressed (the goal bar shimmers only once the goal is reached, as everywhere) */
-:root:is([data-theme="candy"], [data-theme="neon"], [data-theme="sky"]) .logo-tile { animation: wildWobble 3.2s ease-in-out infinite; }
-:root:is([data-theme="candy"], [data-theme="neon"], [data-theme="sky"]) .logo-row .logo-tile:nth-child(2) { animation-delay: 0.4s; }
-:root:is([data-theme="candy"], [data-theme="neon"], [data-theme="sky"]) .logo-row .logo-tile:nth-child(3) { animation-delay: 0.8s; }
-:root:is([data-theme="candy"], [data-theme="neon"], [data-theme="sky"]) .logo-row .logo-tile:nth-child(4) { animation-delay: 1.2s; }
-:root:is([data-theme="candy"], [data-theme="neon"], [data-theme="sky"]) .logo-row:last-child .logo-tile { animation-delay: 0.2s; }
-:root:is([data-theme="candy"], [data-theme="neon"], [data-theme="sky"]) .logo-row:last-child .logo-tile:nth-child(2) { animation-delay: 0.6s; }
-:root:is([data-theme="candy"], [data-theme="neon"], [data-theme="sky"]) .logo-row:last-child .logo-tile:nth-child(3) { animation-delay: 1s; }
-:root:is([data-theme="candy"], [data-theme="neon"], [data-theme="sky"]) .logo-row:last-child .logo-tile:nth-child(4) { animation-delay: 1.4s; }
+/* Each playful look moves its own way. Neon, the arcade: a wobbling logo, a bouncy lock, a flicker on a swap;
+   Candy, the sweet shop: jelly bounces; Sky: tiles that float and lift. Candy and Neon squash their buttons. */
+:root[data-theme="neon"] .logo-tile { animation: wildWobble 3.2s ease-in-out infinite; }
+:root[data-theme="neon"] .logo-row .logo-tile:nth-child(2) { animation-delay: 0.4s; }
+:root[data-theme="neon"] .logo-row .logo-tile:nth-child(3) { animation-delay: 0.8s; }
+:root[data-theme="neon"] .logo-row .logo-tile:nth-child(4) { animation-delay: 1.2s; }
+:root[data-theme="neon"] .logo-row:last-child .logo-tile { animation-delay: 0.2s; }
+:root[data-theme="neon"] .logo-row:last-child .logo-tile:nth-child(2) { animation-delay: 0.6s; }
+:root[data-theme="neon"] .logo-row:last-child .logo-tile:nth-child(3) { animation-delay: 1s; }
+:root[data-theme="neon"] .logo-row:last-child .logo-tile:nth-child(4) { animation-delay: 1.4s; }
 @keyframes wildWobble {
   0%, 100% { transform: rotate(var(--tilt, 0deg)); }
   50% { transform: rotate(calc(var(--tilt, 0deg) + 3deg)) translateY(-3px); }
 }
-:root:is([data-theme="candy"], [data-theme="neon"], [data-theme="sky"]) .tile.lock-pop { animation: wildPop 520ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+:root[data-theme="neon"] .tile.lock-pop { animation: wildPop 520ms cubic-bezier(0.34, 1.56, 0.64, 1); }
 @keyframes wildPop {
   0% { transform: scale(1) rotate(0deg); }
   40% { transform: scale(1.22) rotate(-5deg); }
   70% { transform: scale(0.94) rotate(3deg); }
   100% { transform: scale(1) rotate(0deg); }
 }
-:root:is([data-theme="candy"], [data-theme="neon"], [data-theme="sky"]) .btn:active { transform: scale(0.95); }
+:root[data-theme="neon"] .tile.swap-arc, :root[data-theme="neon"] .tile.swap-b { animation: neonFlicker 260ms steps(1, end); }
+@keyframes neonFlicker { 0% { filter: brightness(1); } 25% { filter: brightness(1.9); } 50% { filter: brightness(0.75); } 75% { filter: brightness(1.6); } 100% { filter: brightness(1); } }
+:root[data-theme="neon"] .goalbar.celebrate { animation: neonBlink 700ms steps(1, end); }
+@keyframes neonBlink { 0%, 100% { filter: brightness(1); } 20% { filter: brightness(1.8); } 40% { filter: brightness(1); } 60% { filter: brightness(1.8); } }
+:root:is([data-theme="candy"], [data-theme="neon"]) .btn:active { transform: scale(0.95); }
+
+:root[data-theme="candy"] .logo-tile { animation: candyBounce 2.4s ease-in-out infinite; }
+:root[data-theme="candy"] .logo-row .logo-tile:nth-child(2) { animation-delay: 0.15s; }
+:root[data-theme="candy"] .logo-row .logo-tile:nth-child(3) { animation-delay: 0.3s; }
+:root[data-theme="candy"] .logo-row .logo-tile:nth-child(4) { animation-delay: 0.45s; }
+:root[data-theme="candy"] .logo-row:last-child .logo-tile { animation-delay: 0.6s; }
+:root[data-theme="candy"] .logo-row:last-child .logo-tile:nth-child(2) { animation-delay: 0.75s; }
+:root[data-theme="candy"] .logo-row:last-child .logo-tile:nth-child(3) { animation-delay: 0.9s; }
+:root[data-theme="candy"] .logo-row:last-child .logo-tile:nth-child(4) { animation-delay: 1.05s; }
+@keyframes candyBounce {
+  0%, 100% { transform: rotate(var(--tilt, 0deg)) translateY(0) scale(1, 1); }
+  30% { transform: rotate(var(--tilt, 0deg)) translateY(-6px) scale(0.96, 1.06); }
+  50% { transform: rotate(var(--tilt, 0deg)) translateY(0) scale(1.06, 0.94); }
+  65% { transform: rotate(var(--tilt, 0deg)) translateY(-2px) scale(1, 1); }
+}
+:root[data-theme="candy"] .tile.lock-pop { animation: candyJelly 560ms ease-out; }
+@keyframes candyJelly {
+  0% { transform: scale(1, 1); }
+  20% { transform: scale(1.25, 0.8); }
+  40% { transform: scale(0.85, 1.2); }
+  60% { transform: scale(1.12, 0.92); }
+  80% { transform: scale(0.96, 1.04); }
+  100% { transform: scale(1, 1); }
+}
+:root[data-theme="candy"] .tile.swap-arc, :root[data-theme="candy"] .tile.swap-b { animation: candyBoing 260ms ease-out; }
+@keyframes candyBoing { 0% { scale: 1 1; } 40% { scale: 1.18 0.86; } 70% { scale: 0.92 1.1; } 100% { scale: 1 1; } }
+:root[data-theme="candy"] .tile.flip { animation: candyFlip 260ms ease-in-out; }
+:root[data-theme="candy"] .tile.flip-down { animation: candyFlipDown 260ms ease-in-out; }
+@keyframes candyFlip { 0% { transform: none; } 50% { transform: rotateX(90deg) scale(1.1, 0.9); } 100% { transform: none; } }
+@keyframes candyFlipDown { 0% { transform: none; } 50% { transform: rotateX(-90deg) scale(1.1, 0.9); } 100% { transform: none; } }
+:root[data-theme="candy"] .goalbar.celebrate { animation: candyWobble 700ms ease; }
+@keyframes candyWobble { 0%, 100% { transform: none; } 25% { transform: rotate(-1.5deg) scale(1.03); } 50% { transform: rotate(1.5deg) scale(1.01); } 75% { transform: rotate(-0.8deg); } }
+
+:root[data-theme="sky"] .logo-tile { animation: skyFloat 4.2s ease-in-out infinite; }
+:root[data-theme="sky"] .logo-row .logo-tile:nth-child(2) { animation-delay: 0.5s; }
+:root[data-theme="sky"] .logo-row .logo-tile:nth-child(3) { animation-delay: 1s; }
+:root[data-theme="sky"] .logo-row .logo-tile:nth-child(4) { animation-delay: 1.5s; }
+:root[data-theme="sky"] .logo-row:last-child .logo-tile { animation-delay: 0.25s; }
+:root[data-theme="sky"] .logo-row:last-child .logo-tile:nth-child(2) { animation-delay: 0.75s; }
+:root[data-theme="sky"] .logo-row:last-child .logo-tile:nth-child(3) { animation-delay: 1.25s; }
+:root[data-theme="sky"] .logo-row:last-child .logo-tile:nth-child(4) { animation-delay: 1.75s; }
+@keyframes skyFloat {
+  0%, 100% { transform: rotate(var(--tilt, 0deg)) translateY(0); }
+  50% { transform: rotate(calc(var(--tilt, 0deg) - 2deg)) translateY(-7px); }
+}
+:root[data-theme="sky"] .tile.lock-pop { animation: skyLift 520ms ease-out; }
+@keyframes skyLift {
+  0% { transform: translateY(0) scale(1); box-shadow: 0 0 0 0 rgba(43, 140, 255, 0.5); }
+  40% { transform: translateY(-8px) scale(1.06); box-shadow: 0 10px 18px rgba(20, 48, 90, 0.25), 0 0 0 8px rgba(43, 140, 255, 0); }
+  100% { transform: translateY(0) scale(1); box-shadow: 0 0 0 10px rgba(43, 140, 255, 0); }
+}
+:root[data-theme="sky"] .tile.swap-arc, :root[data-theme="sky"] .tile.swap-b { animation: skyGlide 260ms ease-in-out; }
+@keyframes skyGlide { 0% { translate: 0 0; scale: 1; } 50% { translate: 0 -8px; scale: 1.08; filter: drop-shadow(0 8px 8px rgba(20, 48, 90, 0.25)); } 100% { translate: 0 0; scale: 1; } }
+:root[data-theme="sky"] .tile.flip { animation: skyFeather 300ms ease-in-out; }
+:root[data-theme="sky"] .tile.flip-down { animation: skyFeatherDown 300ms ease-in-out; }
+@keyframes skyFeather { 0% { transform: none; } 50% { transform: rotateX(60deg) rotateZ(-4deg) translateY(-4px); } 100% { transform: none; } }
+@keyframes skyFeatherDown { 0% { transform: none; } 50% { transform: rotateX(-60deg) rotateZ(4deg) translateY(4px); } 100% { transform: none; } }
+:root[data-theme="sky"] .goalbar.celebrate { animation: skyGlow 800ms ease; }
+@keyframes skyGlow { 0%, 100% { box-shadow: none; } 40% { box-shadow: 0 0 0 3px rgba(43, 140, 255, 0.35), 0 0 22px rgba(43, 140, 255, 0.5); } }
+:root[data-theme="sky"] .btn:active { transform: translateY(1px) scale(0.985); }
 @media (prefers-reduced-motion: reduce) {
   :root:is([data-theme="candy"], [data-theme="neon"], [data-theme="sky"]) .logo-tile,
-  :root:is([data-theme="candy"], [data-theme="neon"], [data-theme="sky"]) .tile.lock-pop { animation: none; }
+  :root:is([data-theme="candy"], [data-theme="neon"], [data-theme="sky"]) .tile.lock-pop,
+  :root:is([data-theme="candy"], [data-theme="neon"], [data-theme="sky"]) .tile.swap-arc,
+  :root:is([data-theme="candy"], [data-theme="neon"], [data-theme="sky"]) .tile.swap-b,
+  :root:is([data-theme="candy"], [data-theme="neon"], [data-theme="sky"]) .tile.flip,
+  :root:is([data-theme="candy"], [data-theme="neon"], [data-theme="sky"]) .tile.flip-down,
+  :root:is([data-theme="candy"], [data-theme="neon"], [data-theme="sky"]) .goalbar.celebrate { animation: none; }
 }
 
 /* The appearance dropdown in the settings */
