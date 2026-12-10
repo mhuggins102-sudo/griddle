@@ -1,5 +1,13 @@
 # Handoff notes (session of 15 Nov 2026, updated 18 Nov)
 
+10 Dec (icons, sharing): icons/icon.svg is the tile icon; tools/make-icons.js (Playwright) renders the PNGs in icons/
+(favicon, 192, 512, maskable, Apple touch); manifest.webmanifest (standalone) and the head's links, app-capable metas
+and Open Graph card (og:image points at griddle-b9u.pages.dev). Share: every new game records `startBoard` (the
+letters as dealt); `w.share` is built at the end of a board (`sharePayload`) and `copyShare` renders a 1080 PNG
+(`renderShareCard` in js/share.js, the look's colours) for `navigator.share` with files, else the clipboard; the
+link is `?daily=` or `?grid=&draw=`, read once at boot (`parseShareLink`, `openShared` in js/ui.js; a board from a
+link starts through `startMode('free', { board, drawSeed, size })`, its bag `bagForBoard`). Probe `.scratch/share.cjs`.
+
 10 Dec (later): Candy, Neon and Sky each have their own cues (CANDY, NEON (the old PLAYFUL, its draw now a coin), SKY in
 js/sound.js; STYLES keeps 'playful' as neon's old name) and moves (css/style.css: candyBounce/candyJelly/candyBoing,
 wildWobble/wildPop/neonFlicker, skyFloat/skyLift/skyGlide). Mirror 125, Premium Squares 200.

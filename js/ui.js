@@ -6,6 +6,8 @@ import {
 } from './engine.js';
 import { ANIM_MS, wait, neighbours, buildBoardSkeleton, tileIn, animateAction, clearTileEffects } from './board.js';
 import { initWordMode } from './wordui.js';
+import { parseShareLink } from './share.js';
+import { randomSeed } from './rng.js';
 import { initTutorial } from './tutorial.js';
 import { initLeaderboard, bestReachedBySize, seedReached } from './leaderboard.js';
 import { dailyKey, shiftDay, dailyRecords, dailyTarget, dayPlayed, dayPossessive, archiveMonths, calendarWeeks, dayState } from './daily.js';
@@ -147,6 +149,10 @@ async function boot() {
   ui.leaderboard = initLeaderboard({ store: ui.store, saveStore, showToast, boardSize, perksOn: () => !!ui.store.settings.perks });
   ui.word = initWordMode({ store: ui.store, saveStore, showScreen, showHome, showChallenges, showToast, openHelp, openTutorial: (size, opts) => ui.tutorial.open(size, opts), leaderboard: ui.leaderboard });
   showHome();
+  // a link that names a grid (a shared board, a day's grid): read once, then the address is plain again
+  const asked = parseShareLink(location.search, dailyKey());
+  if (location.search) history.replaceState(null, '', location.pathname);
+  if (asked) openShared(asked);
 }
 
 // ---------------------------------------------------------------------------
@@ -454,10 +460,24 @@ function describeSaved(g) {
 /** Start a fresh game of a mode; the saved game, if any, is gone by now. The daily is today's grid, or yesterday's once today's is done. */
 function startMode(mode, id = null) {
   ui.store[gameSlot(mode)] = null;
-  if (mode === 'levels') ui.word.start(false, { mode: 'levels', level: 1, size: boardSize() });
+  if (mode === 'free' && id && id.board) ui.word.start(false, { mode: 'free', board: id.board, drawSeed: id.drawSeed, size: id.size }); // a grid from a link
+  else if (mode === 'levels') ui.word.start(false, { mode: 'levels', level: 1, size: boardSize() });
   else if (mode === 'challenge') ui.word.start(false, { mode: 'challenge', challenge: id });
   else if (mode === 'daily') ui.word.start(false, { mode: 'daily', day: id || dailyTarget(ui.store.word) || dailyKey() });
   else ui.word.start(false, { mode: 'free', size: boardSize() });
+}
+
+/** A link's request: a day's grid (played already: its leaderboard), or a grid as a free game; a bad link says so. */
+function openShared(asked) {
+  if (asked.error) return showToast(asked.error === 'day' ? 'That day\'s grid is not open' : 'That link does not hold a grid', 3500);
+  if (asked.daily) {
+    if (dayPlayed(dailyRecords(ui.store.word), asked.daily)) {
+      showToast(`You have played ${dayPossessive(asked.daily)} grid: here is its board`, 3500);
+      return ui.leaderboard.openDaily(asked.daily);
+    }
+    return chooseMode('daily', asked.daily);
+  }
+  return chooseMode('free', { board: asked.board, drawSeed: asked.drawSeed ?? randomSeed(), size: asked.size });
 }
 
 /** The saved game of a kind is given up for another of that kind. A daily grid given up is noted, without a score, and stays open to play again. */
