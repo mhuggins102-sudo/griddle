@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <!-- GridLock's icon: one letter tile as the board draws it, a face on its edge with the letter and its value -->
+  <rect x="6" y="12" width="116" height="110" rx="26" fill="#b9ab8c"/>
+  <rect x="6" y="6" width="116" height="110" rx="26" fill="#fbf6ea" stroke="#d8ccb4" stroke-width="3"/>
+  <text x="60" y="90" font-family="'DejaVu Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="74" font-weight="700" text-anchor="middle" fill="#1f2430">G</text>
+  <text x="109" y="105" font-family="'DejaVu Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="21" font-weight="700" text-anchor="end" fill="#4a5060">2</text>
+</svg>

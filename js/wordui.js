@@ -26,6 +26,7 @@ import {
 } from './words.js';
 import { botPlay, goalFor, targetBotScore, closestToTarget, CANDIDATE_BOARDS } from './wordbot.js';
 import { play } from './sound.js';
+import { encodeBoard, decodeBoard, shareLink, bagForBoard, renderShareCard } from './share.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -339,6 +340,7 @@ export function initWordMode(ctx) {
       const drawSeed = daily ? daily.drawSeed : (opts.drawSeed ?? randomSeed());
       let state;
       if (ch) state = challengeState(ch, seed, drawSeed);
+      else if (opts.board) state = createWordState(opts.board.slice(), bagForBoard(opts.board), drawSeed); // a board from a link or a replay: the bag is what dealing it would leave
       else {
         const { board, bag } = dealLetters(seed, size);
         state = createWordState(board, bag, drawSeed);
@@ -404,6 +406,10 @@ export function initWordMode(ctx) {
     closeSheet($('#w-shop'));
     ctx.showScreen('screen-word');
     ensureBoard(w.game.size);
+    if (!w.game.startBoard && w.game.state.turns === 0) {
+      w.game.startBoard = encodeBoard(w.game.state.board); // the letters as dealt, for the share and a replay
+      persist();
+    }
     w.wordCount = w.game.state.words.length; // the bar animates only a word locked from here on
     closeTilePop();
     closeSheet($('#w-result'));
@@ -2619,7 +2625,7 @@ export function initWordMode(ctx) {
     w.over = true;
     const perkGame = !!(g.perks && !g.perks.retry); // a run with perk cards: its own best level and its own leaderboard boards
     const handSnap = perkGame ? { gold: g.perks.levelStart.gold, deck: (g.perks.levelStart.deck || g.perks.deck).slice() } : g.retry && g.retry.perks ? g.retry.perks : null;
-    w.lastBoard = { seed: g.seed, drawSeed: g.drawSeed, size: g.size, challenge: g.challenge || null, practice: !!g.practice, retry: g.mode === 'levels' ? { level: g.level, goal: g.goal, botScore: g.botScore, perks: handSnap } : g.retry ? { ...g.retry, botScore: g.botScore } : null };
+    w.lastBoard = { seed: g.seed, drawSeed: g.drawSeed, size: g.size, startBoard: g.startBoard || null, challenge: g.challenge || null, practice: !!g.practice, retry: g.mode === 'levels' ? { level: g.level, goal: g.goal, botScore: g.botScore, perks: handSnap } : g.retry ? { ...g.retry, botScore: g.botScore } : null };
     w.pending = null;
     w.first = null;
     closeMenu();
@@ -2759,6 +2765,7 @@ export function initWordMode(ctx) {
     }
     play(ch ? (chPassed ? 'fanfare' : 'lock') : levelsRun ? (passed ? 'fanfare' : 'fail') : isBoardFull(st) ? 'fanfare' : 'lock');
     w.shareText = (ch ? `${ch.name} challenge · ${chPassed ? 'passed' : 'not passed'}${marathon && marathon.done === 'complete' ? ` · Marathon ${TIER_NAMES[marathon.tier]}` : ''} · ` : levelsRun ? `Level ${g.level} ${passed ? 'passed' : 'failed'} · ` : g.retry ? `Level ${g.retry.level} retry · ` : g.mode === 'daily' ? `Daily Grid ${g.daily} · ` : '') + wordShareLine(total, st.words, g.size === 6 ? 'GridLock 6×6' : 'GridLock');
+    w.share = sharePayload(g, total);
     const showNext = levelsRun && passed && !g.replay;
     w.nextLevel = passed ? g.level + 1 : 1;
     renderHud();
@@ -2809,6 +2816,7 @@ export function initWordMode(ctx) {
     const left = Math.max(0, turnLimit(st) - st.turns);
     const gold = perkRun() ? ` · +${g.perks.gained} gold` : '';
     w.shareText = `Level ${g.level} passed · ` + wordShareLine(total, st.words, g.size === 6 ? 'GridLock 6×6' : 'GridLock');
+    w.share = sharePayload(g, total);
     showResult({
       state: 'passed',
       title: `Level ${g.level} passed!`,
@@ -3011,16 +3019,65 @@ export function initWordMode(ctx) {
     openPopAt(scorePopHtml(w.game.state), anchor, 'below');
   }
 
+  /** The letters a board started with: as recorded at its start, else dealt again from its seed (a save from before that record). */
+  function startingBoard(g) {
+    if (g.startBoard) return decodeBoard(g.startBoard) || g.state.board.slice();
+    const ch = g.mode === 'challenge' ? CHALLENGE_BY_ID[g.challenge] : null;
+    if (ch) return challengeState(ch, g.seed, g.drawSeed).board;
+    return dealLetters(g.mode === 'daily' && g.daily ? dailySpec(g.daily).seed : g.seed, g.size).board;
+  }
+
+  /** What the Share button sends: the text, the starting grid, the score, the line under the name, and where the link leads (the day of a daily grid, else the grid as a free game). */
+  function sharePayload(g, total) {
+    const ch = g.mode === 'challenge' ? CHALLENGE_BY_ID[g.challenge] : null;
+    const day = g.mode === 'daily' && g.daily ? new Date(`${g.daily}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+    const line = g.mode === 'daily' ? `Daily Grid · ${day}` : ch ? `${ch.name} challenge` : g.mode === 'levels' ? `Level ${g.level} · ${g.size}×${g.size}` : `Free Play · ${g.size}×${g.size}`;
+    return { text: w.shareText, score: total, size: g.size, board: startingBoard(g), drawSeed: g.drawSeed, daily: g.mode === 'daily' && !g.replay ? g.daily : null, line };
+  }
+
+  /** The look's colours for the share picture, read from the page so the card matches the look in use. */
+  function shareColors() {
+    const cs = getComputedStyle(document.documentElement);
+    const v = (name) => cs.getPropertyValue(name).trim() || undefined;
+    return { bg: v('--bg'), panel: v('--panel'), tray: v('--tray'), ink: v('--ink'), muted: v('--muted'), line: v('--line'), tile: v('--tile'), tileEdge: v('--tile-edge'), tileInk: v('--tile-ink'), tileVal: v('--tile-val'), wild: v('--wild'), wildEdge: v('--wild-edge') };
+  }
+
+  /**
+   * Share: a picture of the starting grid with the score, the result in a line, and a link that opens the same
+   * grid (a daily grid by its day, anything else as a free game). The share sheet takes the picture where it can
+   * (phones); failing that the picture and the link go to the clipboard, or the link alone.
+   */
   async function copyShare() {
-    const text = w.shareText || '';
+    const s = w.share;
+    if (!s) return;
+    const url = shareLink(location.href, { daily: s.daily, board: s.board, drawSeed: s.drawSeed });
+    const text = `${s.text}\n${url}`;
+    let file = null;
+    try {
+      const blob = await renderShareCard({ board: s.board, size: s.size, score: s.score, line: s.line, host: location.host, colors: shareColors(), font: getComputedStyle(document.body).fontFamily });
+      if (blob) file = new File([blob], 'gridlock.png', { type: 'image/png' });
+    } catch {
+      // the picture is a bonus
+    }
     try {
       if (navigator.share) {
-        await navigator.share({ text });
+        if (file && navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], text: s.text, url });
+        else await navigator.share({ text: s.text, url });
         return;
       }
+      if (file && navigator.clipboard && typeof ClipboardItem !== 'undefined') {
+        try {
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': file, 'text/plain': new Blob([text], { type: 'text/plain' }) })]);
+          ctx.showToast('Copied the picture and the link.');
+          return;
+        } catch {
+          // a clipboard without pictures: the link alone
+        }
+      }
       await navigator.clipboard.writeText(text);
-      ctx.showToast('Copied to clipboard.');
-    } catch {
+      ctx.showToast('Copied the link.');
+    } catch (e) {
+      if (e && e.name === 'AbortError') return; // the share sheet was closed
       ctx.showToast('Could not share; the result is in your history.');
     }
   }
@@ -3184,7 +3241,7 @@ export function initWordMode(ctx) {
       if (w.over) w.game = null;
       return ctx.showChallenges();
     }
-    if (b) start(false, { mode: 'free', seed: b.seed, drawSeed: b.drawSeed, size: b.size, replay: true, retry: b.retry, practice: b.practice }); // under the conditions of the original: a daily's replay gets no undo or word list
+    if (b) start(false, { mode: 'free', seed: b.seed, drawSeed: b.drawSeed, size: b.size, board: b.startBoard ? decodeBoard(b.startBoard) : undefined, replay: true, retry: b.retry, practice: b.practice }); // under the conditions of the original: a daily's replay gets no undo or word list
   });
   $('#w-home').addEventListener('click', () => {
     cancelGesture();
