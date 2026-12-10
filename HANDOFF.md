@@ -1,5 +1,10 @@
 # Handoff notes (session of 15 Nov 2026, updated 18 Nov)
 
+10 Dec: two more looks, Chrome (dark, brushed metal, cyan; Exo 2) and Ink (light, letterpress, vermilion; Lora): token
+blocks at the end of css/style.css with their own logo, lock, swap, flip and goal-bar animations; cue sets CHROME and
+INK in js/sound.js (`setSoundStyle` takes any name in STYLES; `tone` gained a `cutoff` low-pass); `SOUND_STYLES` in
+js/ui.js maps a look to its cues. Probe `.scratch/themes.cjs`.
+
 6 Dec: Rotor dropped (31 challenges; the block-turn engine and UI stay, unused); Small Change +5 (`perk.shortStackPts`),
 Open Field 175, Corner Cutter 150; Mirror reads right to left along rows and diagonals either way, bottom to top
 down columns (`wordRuleReason`); the tracker's wins fill is the share of challenges beaten within the tries fill, and

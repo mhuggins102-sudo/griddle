@@ -527,12 +527,15 @@ function persist() {
 }
 
 /** Light, dark, or follow the system (the default). */
-const THEMES = ['system', 'light', 'dark', 'candy', 'neon', 'sky'];
-const PLAYFUL = ['candy', 'neon', 'sky']; // the looks with their own face, bouncier moves and brighter sounds
+const THEMES = ['system', 'light', 'dark', 'candy', 'neon', 'sky', 'chrome', 'ink'];
+/** The looks with cues of their own (sound.js): the playful three share the arcade set; Chrome and Ink have each their own. */
+const SOUND_STYLES = { candy: 'playful', neon: 'playful', sky: 'playful', chrome: 'chrome', ink: 'ink' };
 const THEME_FONTS = {
   candy: 'https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap',
   neon: 'https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap',
   sky: 'https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;800&display=swap',
+  chrome: 'https://fonts.googleapis.com/css2?family=Exo+2:wght@400;600;700&display=swap',
+  ink: 'https://fonts.googleapis.com/css2?family=Lora:wght@400;600;700&display=swap',
 };
 /** Names earlier builds saved for a look that was renamed or replaced. */
 const THEME_ALIASES = { wild: 'candy', citrus: 'sky' };
@@ -543,14 +546,14 @@ function applyTheme(theme) {
   if (THEMES.includes(theme) && theme !== 'system') root.dataset.theme = theme;
   else delete root.dataset.theme;
   if (THEME_FONTS[theme] && !document.getElementById(`font-${theme}`)) {
-    // a playful look's face comes from Google Fonts, fetched only when that look is chosen; without it the system font stands in
+    // a look's face comes from Google Fonts, fetched only when that look is chosen; without it the system font stands in
     const link = document.createElement('link');
     link.id = `font-${theme}`;
     link.rel = 'stylesheet';
     link.href = THEME_FONTS[theme];
     document.head.appendChild(link);
   }
-  setSoundStyle(PLAYFUL.includes(theme) ? 'playful' : 'plain');
+  setSoundStyle(SOUND_STYLES[theme] || 'plain');
 }
 
 /** The board size chosen on the home screen (5 unless 6x6 is selected). */

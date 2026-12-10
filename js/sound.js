@@ -70,8 +70,8 @@ if (typeof document !== 'undefined') {
   window.addEventListener('focus', checkAlive);
 }
 
-/** A tone with an attack/decay envelope. */
-function tone(ac, { freq = 440, to = null, type = 'sine', start = 0, dur = 0.15, gain = 0.2, attack = 0.005 }) {
+/** A tone with an attack/decay envelope; `cutoff` puts a low-pass filter on it (a sawtooth loses its edge). */
+function tone(ac, { freq = 440, to = null, type = 'sine', start = 0, dur = 0.15, gain = 0.2, attack = 0.005, cutoff = null }) {
   const osc = ac.createOscillator();
   const g = ac.createGain();
   osc.type = type;
@@ -81,7 +81,12 @@ function tone(ac, { freq = 440, to = null, type = 'sine', start = 0, dur = 0.15,
   g.gain.setValueAtTime(0.0001, t0);
   g.gain.exponentialRampToValueAtTime(gain, t0 + attack);
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  osc.connect(g).connect(ac.destination);
+  if (cutoff) {
+    const lp = ac.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = cutoff;
+    osc.connect(lp).connect(g).connect(ac.destination);
+  } else osc.connect(g).connect(ac.destination);
   osc.start(t0);
   osc.stop(t0 + dur + 0.02);
 }
@@ -248,16 +253,140 @@ const PLAYFUL = {
   },
 };
 
+// The Chrome look's cues: filtered sawtooths, servo whirs and pings, like a console powering up
+const CHROME = {
+  slide: (ac) => {
+    noise(ac, { dur: 0.2, gain: 0.1, from: 2200, to: 500, q: 2 });
+    tone(ac, { freq: 420, to: 240, type: 'sawtooth', dur: 0.2, gain: 0.05, cutoff: 900 });
+  },
+  swap: (ac) => {
+    tone(ac, { freq: 980, type: 'square', dur: 0.05, gain: 0.035, cutoff: 2500 });
+    tone(ac, { freq: 1460, type: 'square', start: 0.06, dur: 0.05, gain: 0.035, cutoff: 2500 });
+    noise(ac, { start: 0.1, dur: 0.05, gain: 0.05, from: 4000, to: 2000, q: 4 });
+  },
+  nudge: (ac) => {
+    tone(ac, { freq: 1500, to: 1900, type: 'square', dur: 0.035, gain: 0.03, cutoff: 3000 });
+    noise(ac, { dur: 0.02, gain: 0.05, from: 5000, to: 3000, q: 6 });
+  },
+  nudgeDown: (ac) => {
+    tone(ac, { freq: 1900, to: 1500, type: 'square', dur: 0.035, gain: 0.03, cutoff: 3000 });
+    noise(ac, { dur: 0.02, gain: 0.05, from: 5000, to: 3000, q: 6 });
+  },
+  draw: (ac) => {
+    for (let i = 0; i < 6; i++) tone(ac, { freq: 600 + i * 240, type: 'sine', start: i * 0.035, dur: 0.04, gain: 0.06 });
+    tone(ac, { freq: 2200, type: 'sine', start: 0.24, dur: 0.3, gain: 0.08 });
+    tone(ac, { freq: 1100, type: 'triangle', start: 0.24, dur: 0.2, gain: 0.04 });
+  },
+  boggle: (ac) => {
+    for (let i = 0; i < 9; i++) tone(ac, { freq: 500 + ((i * 371) % 1300), type: 'square', start: i * 0.04, dur: 0.035, gain: 0.03, cutoff: 2800 });
+    tone(ac, { freq: 300, to: 1800, type: 'sawtooth', start: 0.4, dur: 0.22, gain: 0.04, cutoff: 1600 });
+  },
+  lock: (ac) => {
+    tone(ac, { freq: 90, type: 'sine', dur: 0.12, gain: 0.14 });
+    tone(ac, { freq: 220, to: 1320, type: 'sawtooth', dur: 0.26, gain: 0.05, cutoff: 1400 });
+    tone(ac, { freq: 1760, type: 'sine', start: 0.14, dur: 0.35, gain: 0.08 });
+    tone(ac, { freq: 2640, type: 'sine', start: 0.2, dur: 0.3, gain: 0.03 });
+  },
+  wild: (ac) => {
+    tone(ac, { freq: 400, to: 2400, type: 'sawtooth', dur: 0.35, gain: 0.04, cutoff: 1800 });
+    tone(ac, { freq: 800, to: 3200, type: 'sine', start: 0.05, dur: 0.3, gain: 0.05 });
+  },
+  fanfare: (ac) => {
+    [262, 330, 392, 523].forEach((f, i) => tone(ac, { freq: f, type: 'sawtooth', start: i * 0.11, dur: 0.3, gain: 0.04, cutoff: 1200 }));
+    [1046, 1319, 1568, 2093].forEach((f, i) => tone(ac, { freq: f, type: 'sine', start: i * 0.11, dur: 0.25, gain: 0.05 }));
+    tone(ac, { freq: 3136, type: 'sine', start: 0.5, dur: 0.6, gain: 0.05 });
+  },
+  win: (ac) => {
+    tone(ac, { freq: 300, to: 1200, type: 'sawtooth', dur: 0.3, gain: 0.045, cutoff: 1500 });
+    [1319, 1568, 1976].forEach((f, i) => tone(ac, { freq: f, type: 'sine', start: 0.12 + i * 0.08, dur: 0.3, gain: 0.06 }));
+  },
+  fail: (ac) => {
+    tone(ac, { freq: 440, to: 110, type: 'sawtooth', dur: 0.5, gain: 0.05, cutoff: 900 });
+    for (let i = 0; i < 4; i++) noise(ac, { start: 0.1 + i * 0.09, dur: 0.04, gain: 0.05, from: 1500, to: 600, q: 3 });
+  },
+  undo: (ac) => {
+    tone(ac, { freq: 1300, to: 300, type: 'square', dur: 0.16, gain: 0.03, cutoff: 2000 });
+  },
+  tap: (ac) => {
+    tone(ac, { freq: 1800, type: 'sine', dur: 0.02, gain: 0.04 });
+  },
+  buzz: (ac) => {
+    tone(ac, { freq: 95, to: 80, type: 'sawtooth', dur: 0.16, gain: 0.05, cutoff: 500 });
+  },
+};
+
+// The Ink look's cues: paper, wood and a typewriter bell
+const bell = (ac, freq, start, dur, gain) => {
+  tone(ac, { freq, type: 'sine', start, dur, gain, attack: 0.002 });
+  tone(ac, { freq: freq * 2.76, type: 'sine', start, dur: dur * 0.5, gain: gain * 0.25, attack: 0.002 }); // a bell's bright partial
+};
+const INK = {
+  slide: (ac) => {
+    noise(ac, { dur: 0.26, gain: 0.14, from: 2600, to: 500, q: 0.9 });
+  },
+  swap: (ac) => {
+    noise(ac, { dur: 0.08, gain: 0.12, from: 3200, to: 900, q: 1.2 });
+    noise(ac, { start: 0.09, dur: 0.08, gain: 0.12, from: 2600, to: 700, q: 1.2 });
+  },
+  nudge: (ac) => {
+    noise(ac, { dur: 0.03, gain: 0.16, from: 4500, to: 1500, q: 2 });
+    tone(ac, { freq: 820, type: 'sine', dur: 0.025, gain: 0.05 });
+  },
+  nudgeDown: (ac) => {
+    noise(ac, { dur: 0.03, gain: 0.16, from: 3500, to: 1200, q: 2 });
+    tone(ac, { freq: 640, type: 'sine', dur: 0.025, gain: 0.05 });
+  },
+  draw: (ac) => {
+    for (let i = 0; i < 4; i++) noise(ac, { start: i * 0.06, dur: 0.06, gain: 0.1, from: 3000, to: 900, q: 1.5 });
+    bell(ac, 1760, 0.26, 0.4, 0.09);
+  },
+  boggle: (ac) => {
+    for (let i = 0; i < 8; i++) noise(ac, { start: i * 0.045, dur: 0.06, gain: 0.1, from: 2400 + (i % 2) * 800, to: 700, q: 1.3 });
+    bell(ac, 1320, 0.4, 0.35, 0.08);
+  },
+  lock: (ac) => {
+    noise(ac, { dur: 0.1, gain: 0.2, from: 400, to: 90, q: 0.8 }); // the stamp comes down
+    tone(ac, { freq: 130, to: 70, type: 'sine', dur: 0.1, gain: 0.16 });
+    bell(ac, 2093, 0.1, 0.55, 0.08); // the carriage bell
+  },
+  wild: (ac) => {
+    [523, 659, 784, 1046, 1319].forEach((f, i) => bell(ac, f, i * 0.06, 0.3, 0.05));
+  },
+  fanfare: (ac) => {
+    [1046, 1319, 1568, 2093].forEach((f, i) => bell(ac, f, i * 0.14, 0.5, 0.08));
+    bell(ac, 3136, 0.6, 0.7, 0.04);
+  },
+  win: (ac) => {
+    [1319, 1568, 1976, 2637].forEach((f, i) => bell(ac, f, i * 0.09, 0.4, 0.07));
+  },
+  fail: (ac) => {
+    noise(ac, { dur: 0.12, gain: 0.16, from: 300, to: 80, q: 0.8 });
+    tone(ac, { freq: 330, to: 165, type: 'sine', start: 0.12, dur: 0.45, gain: 0.1 });
+  },
+  undo: (ac) => {
+    noise(ac, { dur: 0.16, gain: 0.12, from: 600, to: 2600, q: 1 });
+  },
+  tap: (ac) => {
+    tone(ac, { freq: 1000, to: 600, type: 'sine', dur: 0.03, gain: 0.05 });
+    noise(ac, { dur: 0.015, gain: 0.06, from: 3000, to: 1500, q: 3 });
+  },
+  buzz: (ac) => {
+    tone(ac, { freq: 180, to: 120, type: 'sine', dur: 0.12, gain: 0.08 });
+    noise(ac, { dur: 0.05, gain: 0.08, from: 400, to: 200, q: 1 });
+  },
+};
+
+const STYLES = { playful: PLAYFUL, chrome: CHROME, ink: INK };
 let style = 'plain';
-/** 'playful' swaps in the arcade cues (the Candy, Neon and Citrus looks); 'plain' is the usual set. */
+/** 'playful' (the Candy, Neon and Sky looks), 'chrome' or 'ink' swap in that look's cues; 'plain' is the usual set. */
 export function setSoundStyle(s) {
-  style = s === 'playful' ? 'playful' : 'plain';
+  style = STYLES[s] ? s : 'plain';
 }
 
 /** Play a named cue; silently does nothing when sound is off or unavailable. */
 export function play(name) {
   if (!enabled) return;
-  const cue = (style === 'playful' && PLAYFUL[name]) || CUES[name];
+  const cue = (STYLES[style] && STYLES[style][name]) || CUES[name];
   if (!cue) return;
   try {
     const ac = audio();
