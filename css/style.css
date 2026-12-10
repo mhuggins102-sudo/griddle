@@ -1465,8 +1465,8 @@ button.rs-tile:active { background: var(--line); }
   0%, 100% { transform: rotate(var(--tilt, 0deg)); }
   50% { transform: rotate(calc(var(--tilt, 0deg) + 3deg)) translateY(-3px); }
 }
-:root[data-theme="neon"] .tile.lock-pop { animation: wildPop 520ms cubic-bezier(0.34, 1.56, 0.64, 1); }
-@keyframes wildPop {
+:root[data-theme="neon"] .tile.lock-pop { animation: neonPop 520ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes neonPop {
   0% { transform: scale(1) rotate(0deg); }
   40% { transform: scale(1.22) rotate(-5deg); }
   70% { transform: scale(0.94) rotate(3deg); }
@@ -1503,8 +1503,8 @@ button.rs-tile:active { background: var(--line); }
 }
 :root[data-theme="candy"] .tile.swap-arc, :root[data-theme="candy"] .tile.swap-b { animation: candyBoing 260ms ease-out; }
 @keyframes candyBoing { 0% { scale: 1 1; } 40% { scale: 1.18 0.86; } 70% { scale: 0.92 1.1; } 100% { scale: 1 1; } }
-:root[data-theme="candy"] .tile.flip { animation: candyFlip 260ms ease-in-out; }
-:root[data-theme="candy"] .tile.flip-down { animation: candyFlipDown 260ms ease-in-out; }
+:root[data-theme="candy"] .tile.flip { animation: candyFlip 240ms ease-in-out; }
+:root[data-theme="candy"] .tile.flip-down { animation: candyFlipDown 240ms ease-in-out; }
 @keyframes candyFlip { 0% { transform: none; } 50% { transform: rotateX(90deg) scale(1.1, 0.9); } 100% { transform: none; } }
 @keyframes candyFlipDown { 0% { transform: none; } 50% { transform: rotateX(-90deg) scale(1.1, 0.9); } 100% { transform: none; } }
 :root[data-theme="candy"] .goalbar.celebrate { animation: candyWobble 700ms ease; }
@@ -1530,8 +1530,8 @@ button.rs-tile:active { background: var(--line); }
 }
 :root[data-theme="sky"] .tile.swap-arc, :root[data-theme="sky"] .tile.swap-b { animation: skyGlide 260ms ease-in-out; }
 @keyframes skyGlide { 0% { translate: 0 0; scale: 1; } 50% { translate: 0 -8px; scale: 1.08; filter: drop-shadow(0 8px 8px rgba(20, 48, 90, 0.25)); } 100% { translate: 0 0; scale: 1; } }
-:root[data-theme="sky"] .tile.flip { animation: skyFeather 300ms ease-in-out; }
-:root[data-theme="sky"] .tile.flip-down { animation: skyFeatherDown 300ms ease-in-out; }
+:root[data-theme="sky"] .tile.flip { animation: skyFeather 240ms ease-in-out; } /* within the board's wait, so the tile settles rather than snaps */
+:root[data-theme="sky"] .tile.flip-down { animation: skyFeatherDown 240ms ease-in-out; }
 @keyframes skyFeather { 0% { transform: none; } 50% { transform: rotateX(60deg) rotateZ(-4deg) translateY(-4px); } 100% { transform: none; } }
 @keyframes skyFeatherDown { 0% { transform: none; } 50% { transform: rotateX(-60deg) rotateZ(4deg) translateY(4px); } 100% { transform: none; } }
 :root[data-theme="sky"] .goalbar.celebrate { animation: skyGlow 800ms ease; }
@@ -1673,8 +1673,8 @@ button.rs-tile:active { background: var(--line); }
 /* both cards turn over as they trade places (rotate composes with the slide the board sets in transform) */
 :root[data-theme="ink"] .tile.swap-arc, :root[data-theme="ink"] .tile.swap-b { animation: inkTurn 280ms ease-in-out; }
 @keyframes inkTurn { 0% { rotate: y 0deg; } 50% { rotate: y -90deg; filter: brightness(0.85); } 100% { rotate: y 0deg; } }
-:root[data-theme="ink"] .tile.flip { animation: inkFlip 260ms ease-in-out; }
-:root[data-theme="ink"] .tile.flip-down { animation: inkFlipDown 260ms ease-in-out; }
+:root[data-theme="ink"] .tile.flip { animation: inkFlip 240ms ease-in-out; }
+:root[data-theme="ink"] .tile.flip-down { animation: inkFlipDown 240ms ease-in-out; }
 @keyframes inkFlip { 0% { transform: none; } 35% { transform: translateY(-6px) rotateX(35deg); filter: brightness(0.92); } 100% { transform: none; } }
 @keyframes inkFlipDown { 0% { transform: none; } 35% { transform: translateY(6px) rotateX(-35deg); filter: brightness(0.92); } 100% { transform: none; } }
 :root[data-theme="ink"] .goalbar.celebrate { animation: inkRing 700ms ease; }
