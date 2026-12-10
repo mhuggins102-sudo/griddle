@@ -5,7 +5,7 @@ import {
   applyWordAction, findWords, findWordAt, lockWord, parseDictionary, turnLimit, actionCost, moveRefusal, wordRuleReason, bagTotal, WILD, LETTER_VALUES, finalScore, perkExtras,
 } from '../js/words.js';
 import {
-  CHALLENGES, CHALLENGE_BY_ID, GROUPS, challengeState, dealChallenge, passes, challengePassed, passCount, marathonTier, marathonState, marathonPlay, marathonNext, startMarathon, endMarathon, MARATHON, VOWELS,
+  CHALLENGES, CHALLENGE_BY_ID, GROUPS, challengeState, dealChallenge, passes, challengePassed, passCount, marathonTier, marathonState, marathonPlay, marathonNext, startMarathon, endMarathon, settleMarathon, MARATHON, VOWELS,
 } from '../js/challenges.js';
 import { botPlayChallenge } from '../js/challengebot.js';
 import { emptyPerk } from '../js/perks.js';
@@ -269,10 +269,22 @@ test('the marathon: tiers by plays with no limit; plays counted, passes beaten, 
   assert.equal(word.marathons.runs, 2);
   assert.equal(word.marathons.best.tier, 'gold');
   assert.equal(word.marathons.last.tier, 'completed');
-  // a run given up ends without a tier
+  // a run whose one challenge left was dropped from the catalogue settles as complete, with its tier
   startMarathon(word);
+  word.marathon.plays = 40;
+  for (const c of CHALLENGES) word.marathon.beaten[c.id] = c.target;
+  word.marathon.beaten.rotor = undefined; // never beaten; no longer listed
+  assert.equal(settleMarathon({ challenges: {} }), null, 'no marathon: nothing to settle');
+  const settled = settleMarathon(word);
+  assert.equal(settled.tier, 'gold');
+  assert.equal(settled.plays, 40);
+  assert.equal(marathonState(word), null);
+  assert.equal(word.marathons.last.tier, 'gold');
+  startMarathon(word);
+  assert.equal(settleMarathon(word), null, 'a run with challenges left stays open');
+  // a run given up ends without a tier
   assert.equal(endMarathon(word).tier, null);
-  assert.equal(word.marathons.runs, 3);
+  assert.equal(word.marathons.runs, 4);
   assert.equal(endMarathon(word), null);
   // the ribbon ranks below a bronze; a faster run of the same tier replaces the best
   const w2 = { marathons: { runs: 0, best: { tier: 'bronze', plays: 90 } } };

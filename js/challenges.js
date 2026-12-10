@@ -250,6 +250,16 @@ function closeMarathon(word, m, tier) {
   return result;
 }
 
+/**
+ * A marathon that has beaten every challenge now in the catalogue but is still open (a challenge it had left was
+ * dropped in an update) is complete: it closes with its tier and the result is returned; otherwise null.
+ */
+export function settleMarathon(word) {
+  const m = marathonState(word);
+  if (!m || marathonBeaten(m) < CHALLENGES.length) return null;
+  return closeMarathon(word, m, marathonTier(m.plays));
+}
+
 /** The marathon in progress is given up: it ends without a tier. */
 export function endMarathon(word) {
   const m = marathonState(word);

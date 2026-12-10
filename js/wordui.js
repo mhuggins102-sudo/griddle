@@ -312,7 +312,7 @@ export function initWordMode(ctx) {
           st.rules = { ...(st.rules || {}), turns: savedCh.rules.turns };
           changed = true;
         }
-        if (savedCh.perk && st.perk) for (const k of ['openFieldPts', 'crossroadsPts']) if (savedCh.perk[k] && st.perk[k] !== savedCh.perk[k]) {
+        if (savedCh.perk && st.perk) for (const k of Object.keys(savedCh.perk).filter((key) => key.endsWith('Pts'))) if (savedCh.perk[k] && st.perk[k] !== savedCh.perk[k]) { // every per-word figure a twist pays
           st.perk[k] = savedCh.perk[k];
           changed = true;
         }
