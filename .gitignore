@@ -3,3 +3,4 @@ node_modules/
 *.log
 .netlify/
 .scratch/
+.wrangler/

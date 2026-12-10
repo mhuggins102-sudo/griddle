@@ -109,4 +109,4 @@ Things to know: the publishable key is designed to be public, so anyone could sc
 
 ## Deploy
 
-The site is static. `netlify.toml` publishes the repository root; no build step.
+The site is static, deployed from the branch with no build step: it lives on Cloudflare Pages (griddle-b9u.pages.dev); `netlify.toml` publishes the repository root the same way on Netlify. One Cloudflare Pages Function, `functions/index.js`, serves the page itself: a share link that carries a score (`?daily=2026-12-10&score=50`, `?grid=…&draw=…&score=50`) gets the page's Open Graph title written as "Can you beat my 50?", so the link's preview in a messaging app asks the question (iMessage shows a link's title and its site, never its description, so the question has to be the title). Pages compiles the function on deploy with nothing to install, and the static files never pass through it. On a host without Pages Functions the link still opens the grid; its preview just says GridLock. `npm test` covers the function's logic; `npx wrangler pages dev .` serves the site with it locally.

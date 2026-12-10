@@ -1,6 +1,7 @@
 // Sharing a finished board: a link that opens the same grid (the day of a daily grid, else the letters and the draw
-// seed as a free game), and a picture of the starting grid with the score for the share sheet. The pure parts (the
-// letters in a link, the bag a board leaves, the link and its reading) are tested; the picture needs a canvas.
+// seed as a free game, and the score, which the link's preview asks the reader to beat: functions/index.js), and a
+// picture of the starting grid with the score for the share sheet. The pure parts (the letters in a link, the bag a
+// board leaves, the link and its reading) are tested; the picture needs a canvas.
 
 import { WILD, LETTERS, LETTER_COUNTS, LETTER_VALUES } from './words.js';
 import { isDailyKey, DAILY_FIRST } from './daily.js';
@@ -25,8 +26,8 @@ export function bagForBoard(board) {
   return bag;
 }
 
-/** The link that opens this board again, on the page at `base`: the day of a daily grid, else the letters and the draw seed. */
-export function shareLink(base, { daily = null, board = null, drawSeed = 0 }) {
+/** The link that opens this board again, on the page at `base`: the day of a daily grid, else the letters and the draw seed; the score, for the link's preview. */
+export function shareLink(base, { daily = null, board = null, drawSeed = 0, score = null }) {
   const u = new URL(base);
   u.search = '';
   u.hash = '';
@@ -35,6 +36,7 @@ export function shareLink(base, { daily = null, board = null, drawSeed = 0 }) {
     u.searchParams.set('grid', encodeBoard(board || []));
     u.searchParams.set('draw', (drawSeed >>> 0).toString(36)); // short, for a link drawn into a picture
   }
+  if (Number.isInteger(score) && score >= 0) u.searchParams.set('score', String(score)); // the preview of the link asks "Can you beat my N?"
   return u.toString();
 }
 
@@ -43,18 +45,24 @@ export function linkText(url) {
   return String(url).replace(/^https?:\/\//, '');
 }
 
-/** What a link asks for: { daily }, { board, drawSeed, size }, { error: 'day' | 'grid' }, or null when it asks nothing. */
+/**
+ * What a link asks for: { daily }, { board, drawSeed, size }, { error: 'day' | 'grid' }, or null when it asks nothing;
+ * a grid's request carries the sharer's `score` when the link holds one (the score to beat).
+ */
 export function parseShareLink(search, today = null) {
   const p = new URLSearchParams(search || '');
+  const rawScore = p.get('score');
+  const score = rawScore !== null && /^\d{1,5}$/.test(rawScore) ? Number(rawScore) : null;
+  const scored = (asked) => (score === null ? asked : { ...asked, score });
   const daily = p.get('daily');
-  if (daily !== null) return isDailyKey(daily) && daily >= DAILY_FIRST && (!today || daily <= today) ? { daily } : { error: 'day' };
+  if (daily !== null) return isDailyKey(daily) && daily >= DAILY_FIRST && (!today || daily <= today) ? scored({ daily }) : { error: 'day' };
   const grid = p.get('grid');
   if (grid !== null) {
     const board = decodeBoard(grid);
     if (!board) return { error: 'grid' };
     const raw = p.get('draw');
     const draw = raw !== null && /^[0-9a-z]+$/i.test(raw) ? parseInt(raw, 36) : NaN;
-    return { board, drawSeed: Number.isFinite(draw) ? draw >>> 0 : null, size: board.length === 36 ? 6 : 5 };
+    return scored({ board, drawSeed: Number.isFinite(draw) ? draw >>> 0 : null, size: board.length === 36 ? 6 : 5 });
   }
   return null;
 }
