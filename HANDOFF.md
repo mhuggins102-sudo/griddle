@@ -1,5 +1,9 @@
 # Handoff notes (session of 15 Nov 2026, updated 18 Nov)
 
+10 Dec (later): Candy, Neon and Sky each have their own cues (CANDY, NEON (the old PLAYFUL, its draw now a coin), SKY in
+js/sound.js; STYLES keeps 'playful' as neon's old name) and moves (css/style.css: candyBounce/candyJelly/candyBoing,
+wildWobble/wildPop/neonFlicker, skyFloat/skyLift/skyGlide). Mirror 125, Premium Squares 200.
+
 10 Dec: two more looks, Chrome (dark, brushed metal, cyan; Exo 2) and Ink (light, letterpress, vermilion; Lora): token
 blocks at the end of css/style.css with their own logo, lock, swap, flip and goal-bar animations; cue sets CHROME and
 INK in js/sound.js (`setSoundStyle` takes any name in STYLES; `tone` gained a `cutoff` low-pass); `SOUND_STYLES` in

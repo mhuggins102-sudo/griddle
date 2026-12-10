@@ -202,8 +202,8 @@ export function unlockAudio() {
 }
 if (typeof document !== 'undefined') document.addEventListener('pointerdown', unlockAudio, { passive: true, capture: true });
 
-// The playful looks' cues: square and triangle waves, arpeggios and boings, like a small arcade machine
-const PLAYFUL = {
+// The Neon look's cues: square and triangle waves, arpeggios and boings, like a small arcade machine
+const NEON = {
   slide: (ac) => {
     tone(ac, { freq: 300, to: 900, type: 'square', dur: 0.12, gain: 0.05 });
     tone(ac, { freq: 900, to: 450, type: 'triangle', start: 0.1, dur: 0.12, gain: 0.08 });
@@ -221,9 +221,11 @@ const PLAYFUL = {
   nudgeDown: (ac) => {
     tone(ac, { freq: 1100, to: 700, type: 'square', dur: 0.07, gain: 0.05 });
   },
+  // a coin dropping in: two quick notes and a bright tail (the lock's arpeggio is a different thing)
   draw: (ac) => {
-    [523, 659, 784, 1046, 1319].forEach((f, i) => tone(ac, { freq: f, type: 'square', start: i * 0.05, dur: 0.08, gain: 0.045 }));
-    tone(ac, { freq: 1568, type: 'triangle', start: 0.3, dur: 0.3, gain: 0.08 });
+    tone(ac, { freq: 988, type: 'square', dur: 0.07, gain: 0.05 });
+    tone(ac, { freq: 1319, type: 'square', start: 0.07, dur: 0.3, gain: 0.05 });
+    tone(ac, { freq: 2637, type: 'triangle', start: 0.1, dur: 0.25, gain: 0.03 });
   },
   lock: (ac) => {
     [523, 659, 784, 1046].forEach((f, i) => tone(ac, { freq: f, type: 'square', start: i * 0.06, dur: 0.12, gain: 0.05 }));
@@ -376,9 +378,131 @@ const INK = {
   },
 };
 
-const STYLES = { playful: PLAYFUL, chrome: CHROME, ink: INK };
+// The Candy look's cues: bubbles popping, a slide whistle, a xylophone
+const pop = (ac, freq, start, gain = 0.09) => {
+  tone(ac, { freq, to: freq * 1.6, type: 'sine', start, dur: 0.07, gain, attack: 0.002 });
+  noise(ac, { start, dur: 0.02, gain: gain * 0.5, from: 3000, to: 1500, q: 2 });
+};
+const CANDY = {
+  slide: (ac) => {
+    tone(ac, { freq: 500, to: 1000, type: 'sine', dur: 0.22, gain: 0.08 }); // a slide whistle
+    pop(ac, 900, 0.22, 0.06);
+  },
+  swap: (ac) => {
+    pop(ac, 600, 0);
+    pop(ac, 800, 0.08);
+  },
+  nudge: (ac) => pop(ac, 900, 0, 0.07),
+  nudgeDown: (ac) => pop(ac, 700, 0, 0.07),
+  // a gumball machine: a rattle, then the ball drops
+  draw: (ac) => {
+    for (let i = 0; i < 5; i++) noise(ac, { start: i * 0.05, dur: 0.04, gain: 0.08, from: 2500, to: 1800, q: 3 });
+    pop(ac, 700, 0.28, 0.1);
+    tone(ac, { freq: 1568, type: 'sine', start: 0.3, dur: 0.25, gain: 0.07 });
+  },
+  boggle: (ac) => {
+    for (let i = 0; i < 8; i++) pop(ac, 500 + ((i * 173) % 700), i * 0.045, 0.06);
+    tone(ac, { freq: 600, to: 1400, type: 'sine', start: 0.4, dur: 0.2, gain: 0.07 });
+  },
+  // bubbles rising, then a xylophone chord
+  lock: (ac) => {
+    [523, 659, 784].forEach((f, i) => pop(ac, f, i * 0.07, 0.08));
+    tone(ac, { freq: 1046, type: 'sine', start: 0.22, dur: 0.35, gain: 0.09 });
+    tone(ac, { freq: 1568, type: 'triangle', start: 0.26, dur: 0.3, gain: 0.05 });
+  },
+  wild: (ac) => {
+    for (let i = 0; i < 6; i++) pop(ac, 600 + i * 200, i * 0.04, 0.06);
+  },
+  fanfare: (ac) => {
+    [784, 1046, 1319, 1568, 2093].forEach((f, i) => {
+      tone(ac, { freq: f, type: 'sine', start: i * 0.11, dur: 0.3, gain: 0.08 });
+      tone(ac, { freq: f * 1.5, type: 'triangle', start: i * 0.11, dur: 0.2, gain: 0.03 });
+    });
+    [1046, 1319, 1568].forEach((f, i) => pop(ac, f, 0.6 + i * 0.05, 0.06));
+  },
+  win: (ac) => {
+    [1046, 1319, 1568, 2093].forEach((f, i) => pop(ac, f, i * 0.06, 0.07));
+    tone(ac, { freq: 2637, type: 'sine', start: 0.26, dur: 0.4, gain: 0.06 });
+  },
+  fail: (ac) => {
+    tone(ac, { freq: 900, to: 300, type: 'sine', dur: 0.5, gain: 0.08 }); // the whistle slides down
+    tone(ac, { freq: 150, to: 100, type: 'sine', start: 0.45, dur: 0.12, gain: 0.08 });
+  },
+  undo: (ac) => {
+    tone(ac, { freq: 1200, to: 600, type: 'sine', dur: 0.08, gain: 0.07 });
+    noise(ac, { dur: 0.02, gain: 0.04, from: 2500, to: 1200, q: 2 });
+  },
+  tap: (ac) => tone(ac, { freq: 1500, to: 2200, type: 'sine', dur: 0.025, gain: 0.04 }),
+  // a boing
+  buzz: (ac) => {
+    tone(ac, { freq: 220, to: 140, type: 'sine', dur: 0.18, gain: 0.07 });
+    tone(ac, { freq: 180, to: 120, type: 'triangle', dur: 0.18, gain: 0.03 });
+  },
+};
+
+// The Sky look's cues: breezes, a flute and wind chimes
+const chime = (ac, freq, start, dur = 0.9, gain = 0.07) => {
+  tone(ac, { freq, type: 'sine', start, dur, gain, attack: 0.003 });
+  tone(ac, { freq: freq * 2, type: 'sine', start, dur: dur * 0.6, gain: gain * 0.3, attack: 0.003 });
+  tone(ac, { freq: freq * 3.01, type: 'sine', start, dur: dur * 0.3, gain: gain * 0.12, attack: 0.003 });
+};
+const breeze = (ac, start, dur, gain = 0.1, up = true) => noise(ac, { start, dur, gain, from: up ? 900 : 1800, to: up ? 1800 : 900, q: 0.6 });
+const flute = (ac, freq, start, dur, gain = 0.07, to = null) => {
+  tone(ac, { freq, to, type: 'sine', start, dur, gain, attack: 0.025 });
+  noise(ac, { start, dur: Math.min(dur, 0.08), gain: gain * 0.25, from: 1500, to: 1000, q: 0.8 }); // a breath
+};
+const SKY = {
+  slide: (ac) => {
+    breeze(ac, 0, 0.3, 0.14);
+    breeze(ac, 0.12, 0.25, 0.08, false);
+  },
+  swap: (ac) => {
+    breeze(ac, 0, 0.1, 0.12);
+    breeze(ac, 0.09, 0.1, 0.12, false);
+  },
+  nudge: (ac) => flute(ac, 880, 0, 0.14),
+  nudgeDown: (ac) => flute(ac, 740, 0, 0.14),
+  // a breeze, a bird, a chime
+  draw: (ac) => {
+    breeze(ac, 0, 0.25, 0.1);
+    tone(ac, { freq: 1800, to: 2600, type: 'sine', start: 0.2, dur: 0.06, gain: 0.06 });
+    tone(ac, { freq: 2400, to: 1900, type: 'sine', start: 0.28, dur: 0.08, gain: 0.06 });
+    chime(ac, 1568, 0.36, 0.7, 0.06);
+  },
+  boggle: (ac) => {
+    breeze(ac, 0, 0.5, 0.16);
+    [1046, 1319, 1760].forEach((f, i) => chime(ac, f, 0.3 + i * 0.1, 0.7, 0.05));
+  },
+  // wind chimes
+  lock: (ac) => {
+    [[1046, 0], [1319, 0.06], [1568, 0.15], [2093, 0.27]].forEach(([f, t]) => chime(ac, f, t, 0.9, 0.06));
+  },
+  wild: (ac) => {
+    [880, 1175, 1480, 1760, 2349].forEach((f, i) => chime(ac, f, i * 0.05, 0.7, 0.05));
+  },
+  fanfare: (ac) => {
+    breeze(ac, 0, 0.6, 0.08);
+    [784, 1046, 1319, 1568, 2093].forEach((f, i) => chime(ac, f, i * 0.13, 1, 0.07));
+  },
+  win: (ac) => {
+    [1319, 1568, 1976, 2637].forEach((f, i) => chime(ac, f, i * 0.09, 0.8, 0.06));
+  },
+  fail: (ac) => {
+    flute(ac, 660, 0, 0.6, 0.08, 330);
+    breeze(ac, 0.1, 0.4, 0.06, false);
+  },
+  undo: (ac) => breeze(ac, 0, 0.18, 0.1, false),
+  tap: (ac) => tone(ac, { freq: 1400, type: 'sine', dur: 0.02, gain: 0.03 }),
+  // a hollow thud
+  buzz: (ac) => {
+    tone(ac, { freq: 160, to: 110, type: 'sine', dur: 0.15, gain: 0.08 });
+    noise(ac, { dur: 0.08, gain: 0.06, from: 500, to: 200, q: 1 });
+  },
+};
+
+const STYLES = { neon: NEON, playful: NEON, candy: CANDY, sky: SKY, chrome: CHROME, ink: INK };
 let style = 'plain';
-/** 'playful' (the Candy, Neon and Sky looks), 'chrome' or 'ink' swap in that look's cues; 'plain' is the usual set. */
+/** A look's own cues by name (neon, candy, sky, chrome, ink; 'playful' is neon's old name); 'plain' is the usual set. */
 export function setSoundStyle(s) {
   style = STYLES[s] ? s : 'plain';
 }

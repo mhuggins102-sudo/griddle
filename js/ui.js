@@ -528,8 +528,8 @@ function persist() {
 
 /** Light, dark, or follow the system (the default). */
 const THEMES = ['system', 'light', 'dark', 'candy', 'neon', 'sky', 'chrome', 'ink'];
-/** The looks with cues of their own (sound.js): the playful three share the arcade set; Chrome and Ink have each their own. */
-const SOUND_STYLES = { candy: 'playful', neon: 'playful', sky: 'playful', chrome: 'chrome', ink: 'ink' };
+/** The looks with cues of their own (sound.js), each its own set. */
+const SOUND_STYLES = { candy: 'candy', neon: 'neon', sky: 'sky', chrome: 'chrome', ink: 'ink' };
 const THEME_FONTS = {
   candy: 'https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap',
   neon: 'https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap',
