@@ -26,7 +26,7 @@ import {
 } from './words.js';
 import { botPlay, goalFor, targetBotScore, closestToTarget, CANDIDATE_BOARDS } from './wordbot.js';
 import { play } from './sound.js';
-import { encodeBoard, decodeBoard, shareLink, linkText, bagForBoard, renderShareCard } from './share.js';
+import { encodeBoard, decodeBoard, shareLink, bagForBoard, renderShareCard } from './share.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -3044,10 +3044,10 @@ export function initWordMode(ctx) {
   }
 
   /**
-   * Share: a picture of the starting grid with the score and, drawn into it, the link that opens the same grid (a
-   * daily grid by its day, anything else as a free game), with a line of text. The share sheet takes the picture
-   * where it can (phones), and then gets no separate link, so no link card crowds the picture; failing that the
-   * text and link are shared, or the picture and the link go to the clipboard, or the link alone.
+   * Share: a picture of the starting grid with the score, a line of text, and the link that opens the same grid (a
+   * daily grid by its day, anything else as a free game) beside it, where a press opens it; the page carries no
+   * Open Graph picture, so the link shows as a plain line rather than a card. Without a share sheet the picture
+   * and the link go to the clipboard, or the link alone.
    */
   async function copyShare() {
     const s = w.share;
@@ -3056,14 +3056,14 @@ export function initWordMode(ctx) {
     const text = `${s.text}\n${url}`;
     let file = null;
     try {
-      const blob = await renderShareCard({ board: s.board, size: s.size, score: s.score, line: s.line, link: linkText(url), colors: shareColors(), font: getComputedStyle(document.body).fontFamily });
+      const blob = await renderShareCard({ board: s.board, size: s.size, score: s.score, line: s.line, host: location.host, colors: shareColors(), font: getComputedStyle(document.body).fontFamily });
       if (blob) file = new File([blob], 'gridlock.png', { type: 'image/png' });
     } catch {
       // the picture is a bonus
     }
     try {
       if (navigator.share) {
-        if (file && navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], text: s.text });
+        if (file && navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], text: s.text, url }); // the link beside the picture, where a press opens it
         else await navigator.share({ text: s.text, url });
         return;
       }
