@@ -424,7 +424,7 @@ export function initWordMode(ctx) {
     if (opts.note) say(opts.note, 'good', 2800);
     else if (opts.retry) say(`Replaying the board that ended your run · goal ${opts.retry.goal} · not counted in stats`, '', 3500);
     else if (opts.replay) say('Replaying this board · not counted in your stats', '', 3000);
-    else if (w.game.shared && !resume) say('A shared board · counts in your stats, not on the leaderboard', '', 3500);
+    else if (w.game.shared && !resume && !w.game.practice) say('A shared board · counts in your stats, not on the leaderboard', '', 3500); // under practice mode the practice line below says what counts
     else if (w.game.mode === 'daily') say(`${dayPossessive(w.game.daily)} Daily Grid · the same board for everyone · one try`, '', 3500);
     else if (challenge()) { /* the rule line over the board says the twist; nothing under the board */ }
     else if (practiceLive()) say(`Practice board · Undo on${wordsOption() ? ' · words shown' : ''} · not counted in stats`, '', 3500);
