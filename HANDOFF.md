@@ -6,8 +6,8 @@ and Open Graph card (og:image points at griddle-b9u.pages.dev). Share: every new
 letters as dealt); `w.share` is built at the end of a board (`sharePayload`) and `copyShare` renders a 1080 PNG
 (`renderShareCard` in js/share.js, the look's colours) for `navigator.share` with files, else the clipboard; the
 link is `?daily=` or `?grid=&draw=`, read once at boot (`parseShareLink`, `openShared` in js/ui.js; a board from a
-link starts through `startMode('free', { board, drawSeed, size })`, its bag `bagForBoard`). Probe `.scratch/share.cjs`. The link is drawn into the picture (`linkText`, the draw seed
-in base 36) and the share with files carries no url; a board from a link is `g.shared` (stats yes, leaderboard no);
+link starts through `startMode('free', { board, drawSeed, size })`, its bag `bagForBoard`). Probe `.scratch/share.cjs`. The share carries the picture, the text and the url (a press on the link opens the grid; no
+og:image, so the link is a plain line); the draw seed is base 36; a board from a link is `g.shared` (stats yes, leaderboard no);
 Fresh Deal resets `startBoard`; the maskable and Apple icons are the tile edge to edge (`full()` in the tool).
 
 10 Dec (later): Candy, Neon and Sky each have their own cues (CANDY, NEON (the old PLAYFUL, its draw now a coin), SKY in

@@ -103,10 +103,10 @@ function drawTile(ctx, x, y, s, letter, c, font) {
 
 /**
  * A picture of the starting grid with the score, 1080 square, as a PNG blob: the name under a tile for an
- * icon, the line (the mode, the day), the grid as dealt, the score, and the link that opens the grid, drawn in
- * so the picture carries it. Null where there is no canvas.
+ * icon, the line (the mode, the day), the grid as dealt, the score, and the site at the foot (the link itself
+ * travels beside the picture, where a press can open it). Null where there is no canvas.
  */
-export function renderShareCard({ board, size = 5, score = 0, title = 'GridLock', line = '', link = '', colors = {}, font = 'sans-serif' }) {
+export function renderShareCard({ board, size = 5, score = 0, title = 'GridLock', line = '', host = '', colors = {}, font = 'sans-serif' }) {
   if (typeof document === 'undefined') return Promise.resolve(null);
   const c = { ...DEFAULTS, ...Object.fromEntries(Object.entries(colors).filter(([, v]) => v)) };
   const W = 1080;
@@ -150,13 +150,11 @@ export function renderShareCard({ board, size = 5, score = 0, title = 'GridLock'
   ctx.fillStyle = c.ink;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
-  ctx.font = `800 60px ${font}`;
-  ctx.fillText(`Score ${score}`, 84, 968);
-  // the link, shrunk to fit the card's width when long
-  ctx.fillStyle = c.accent || c.muted;
-  let px = 30;
-  ctx.font = `600 ${px}px ${font}`;
-  while (px > 18 && ctx.measureText(link).width > W - 168) ctx.font = `600 ${(px -= 1)}px ${font}`;
-  ctx.fillText(link, 84, 1016);
+  ctx.font = `800 64px ${font}`;
+  ctx.fillText(`Score ${score}`, 84, 996);
+  ctx.fillStyle = c.muted;
+  ctx.textAlign = 'right';
+  ctx.font = `600 30px ${font}`;
+  ctx.fillText(host, W - 84, 996);
   return new Promise((resolve) => canvas.toBlob((blob) => resolve(blob), 'image/png'));
 }
