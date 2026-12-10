@@ -26,7 +26,7 @@ import {
 } from './words.js';
 import { botPlay, goalFor, targetBotScore, closestToTarget, CANDIDATE_BOARDS } from './wordbot.js';
 import { play } from './sound.js';
-import { encodeBoard, decodeBoard, shareLink, bagForBoard, renderShareCard } from './share.js';
+import { encodeBoard, decodeBoard, shareLink, linkText, bagForBoard, renderShareCard } from './share.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -406,6 +406,7 @@ export function initWordMode(ctx) {
     closeSheet($('#w-shop'));
     ctx.showScreen('screen-word');
     ensureBoard(w.game.size);
+    if (opts.shared && !resume) w.game.shared = true; // a board from a link: known to whoever shared it, so it is not posted to the leaderboard
     if (!w.game.startBoard && w.game.state.turns === 0) {
       w.game.startBoard = encodeBoard(w.game.state.board); // the letters as dealt, for the share and a replay
       persist();
@@ -423,6 +424,7 @@ export function initWordMode(ctx) {
     if (opts.note) say(opts.note, 'good', 2800);
     else if (opts.retry) say(`Replaying the board that ended your run · goal ${opts.retry.goal} · not counted in stats`, '', 3500);
     else if (opts.replay) say('Replaying this board · not counted in your stats', '', 3000);
+    else if (w.game.shared && !resume && !w.game.practice) say('A shared board · counts in your stats, not on the leaderboard', '', 3500); // under practice mode the practice line below says what counts
     else if (w.game.mode === 'daily') say(`${dayPossessive(w.game.daily)} Daily Grid · the same board for everyone · one try`, '', 3500);
     else if (challenge()) { /* the rule line over the board says the twist; nothing under the board */ }
     else if (practiceLive()) say(`Practice board · Undo on${wordsOption() ? ' · words shown' : ''} · not counted in stats`, '', 3500);
@@ -2478,6 +2480,7 @@ export function initWordMode(ctx) {
     const { board, bag } = dealLetters(prep.seed, g.size);
     g.seed = prep.seed;
     g.state = createWordState(board, bag, g.drawSeed);
+    g.startBoard = encodeBoard(board); // the share and a replay follow the new deal
     g.state.perk = { ...(prevPerk || emptyPerk()), log: [] }; // cards played before the first move (extra turns, squares, flags) carry over to the new board
     g.history = [];
     Object.assign(g, { botScore: prep.botScore, botFinal: prep.botFinal, botWords: prep.botWords });
@@ -2717,7 +2720,7 @@ export function initWordMode(ctx) {
         levelReached: g.mode === 'levels' ? store.word[perkGame ? `bestReachedPerks${g.size}` : `bestReached${g.size}`] : 0,
         perks: perkGame,
         daily: g.mode === 'daily' ? g.daily : null, // an archive day joins its day's board like any other
-        replay: !!g.replay || !!g.practice,
+        replay: !!g.replay || !!g.practice || !!g.shared, // a shared board is known in advance to whoever shared it
         prompt: !silent,
       });
       if (g.mode === 'daily' && !g.replay) ctx.leaderboard.prefetchDays([g.daily]); // the result card's trophy button opens that day's board at once
@@ -2764,7 +2767,6 @@ export function initWordMode(ctx) {
       }
     }
     play(ch ? (chPassed ? 'fanfare' : 'lock') : levelsRun ? (passed ? 'fanfare' : 'fail') : isBoardFull(st) ? 'fanfare' : 'lock');
-    w.shareText = (ch ? `${ch.name} challenge · ${chPassed ? 'passed' : 'not passed'}${marathon && marathon.done === 'complete' ? ` · Marathon ${TIER_NAMES[marathon.tier]}` : ''} · ` : levelsRun ? `Level ${g.level} ${passed ? 'passed' : 'failed'} · ` : g.retry ? `Level ${g.retry.level} retry · ` : g.mode === 'daily' ? `Daily Grid ${g.daily} · ` : '') + wordShareLine(total, st.words, g.size === 6 ? 'GridLock 6×6' : 'GridLock');
     w.share = sharePayload(g, total);
     const showNext = levelsRun && passed && !g.replay;
     w.nextLevel = passed ? g.level + 1 : 1;
@@ -2815,7 +2817,6 @@ export function initWordMode(ctx) {
     const total = finalScore(st);
     const left = Math.max(0, turnLimit(st) - st.turns);
     const gold = perkRun() ? ` · +${g.perks.gained} gold` : '';
-    w.shareText = `Level ${g.level} passed · ` + wordShareLine(total, st.words, g.size === 6 ? 'GridLock 6×6' : 'GridLock');
     w.share = sharePayload(g, total);
     showResult({
       state: 'passed',
@@ -3032,20 +3033,21 @@ export function initWordMode(ctx) {
     const ch = g.mode === 'challenge' ? CHALLENGE_BY_ID[g.challenge] : null;
     const day = g.mode === 'daily' && g.daily ? new Date(`${g.daily}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
     const line = g.mode === 'daily' ? `Daily Grid · ${day}` : ch ? `${ch.name} challenge` : g.mode === 'levels' ? `Level ${g.level} · ${g.size}×${g.size}` : `Free Play · ${g.size}×${g.size}`;
-    return { text: w.shareText, score: total, size: g.size, board: startingBoard(g), drawSeed: g.drawSeed, daily: g.mode === 'daily' && !g.replay ? g.daily : null, line };
+    return { text: `GridLock · ${line} · Score ${total}`, score: total, size: g.size, board: startingBoard(g), drawSeed: g.drawSeed, daily: g.mode === 'daily' && !g.replay ? g.daily : null, line };
   }
 
   /** The look's colours for the share picture, read from the page so the card matches the look in use. */
   function shareColors() {
     const cs = getComputedStyle(document.documentElement);
     const v = (name) => cs.getPropertyValue(name).trim() || undefined;
-    return { bg: v('--bg'), panel: v('--panel'), tray: v('--tray'), ink: v('--ink'), muted: v('--muted'), line: v('--line'), tile: v('--tile'), tileEdge: v('--tile-edge'), tileInk: v('--tile-ink'), tileVal: v('--tile-val'), wild: v('--wild'), wildEdge: v('--wild-edge') };
+    return { bg: v('--bg'), panel: v('--panel'), tray: v('--tray'), ink: v('--ink'), muted: v('--muted'), line: v('--line'), tile: v('--tile'), tileEdge: v('--tile-edge'), tileInk: v('--tile-ink'), tileVal: v('--tile-val'), wild: v('--wild'), wildEdge: v('--wild-edge'), accent: v('--accent') };
   }
 
   /**
-   * Share: a picture of the starting grid with the score, the result in a line, and a link that opens the same
-   * grid (a daily grid by its day, anything else as a free game). The share sheet takes the picture where it can
-   * (phones); failing that the picture and the link go to the clipboard, or the link alone.
+   * Share: a picture of the starting grid with the score and, drawn into it, the link that opens the same grid (a
+   * daily grid by its day, anything else as a free game), with a line of text. The share sheet takes the picture
+   * where it can (phones), and then gets no separate link, so no link card crowds the picture; failing that the
+   * text and link are shared, or the picture and the link go to the clipboard, or the link alone.
    */
   async function copyShare() {
     const s = w.share;
@@ -3054,14 +3056,14 @@ export function initWordMode(ctx) {
     const text = `${s.text}\n${url}`;
     let file = null;
     try {
-      const blob = await renderShareCard({ board: s.board, size: s.size, score: s.score, line: s.line, host: location.host, colors: shareColors(), font: getComputedStyle(document.body).fontFamily });
+      const blob = await renderShareCard({ board: s.board, size: s.size, score: s.score, line: s.line, link: linkText(url), colors: shareColors(), font: getComputedStyle(document.body).fontFamily });
       if (blob) file = new File([blob], 'gridlock.png', { type: 'image/png' });
     } catch {
       // the picture is a bonus
     }
     try {
       if (navigator.share) {
-        if (file && navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], text: s.text, url });
+        if (file && navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], text: s.text });
         else await navigator.share({ text: s.text, url });
         return;
       }
