@@ -33,9 +33,14 @@ export function shareLink(base, { daily = null, board = null, drawSeed = 0 }) {
   if (daily && isDailyKey(daily)) u.searchParams.set('daily', daily);
   else {
     u.searchParams.set('grid', encodeBoard(board || []));
-    u.searchParams.set('draw', String(drawSeed >>> 0));
+    u.searchParams.set('draw', (drawSeed >>> 0).toString(36)); // short, for a link drawn into a picture
   }
   return u.toString();
+}
+
+/** A link as a picture shows it: without its scheme. */
+export function linkText(url) {
+  return String(url).replace(/^https?:\/\//, '');
 }
 
 /** What a link asks for: { daily }, { board, drawSeed, size }, { error: 'day' | 'grid' }, or null when it asks nothing. */
@@ -47,13 +52,14 @@ export function parseShareLink(search, today = null) {
   if (grid !== null) {
     const board = decodeBoard(grid);
     if (!board) return { error: 'grid' };
-    const draw = Number(p.get('draw'));
-    return { board, drawSeed: p.get('draw') !== null && Number.isFinite(draw) ? draw >>> 0 : null, size: board.length === 36 ? 6 : 5 };
+    const raw = p.get('draw');
+    const draw = raw !== null && /^[0-9a-z]+$/i.test(raw) ? parseInt(raw, 36) : NaN;
+    return { board, drawSeed: Number.isFinite(draw) ? draw >>> 0 : null, size: board.length === 36 ? 6 : 5 };
   }
   return null;
 }
 
-const DEFAULTS = { bg: '#f4efe6', panel: '#fffdf8', tray: '#e9e2d4', ink: '#1f2430', muted: '#6b6f7a', line: '#d9d2c5', tile: '#fbf6ea', tileEdge: '#d8ccb4', tileInk: '#1f2430', tileVal: '#4a5060', wild: '#e3d8f7', wildEdge: '#a98de0' };
+const DEFAULTS = { bg: '#f4efe6', panel: '#fffdf8', tray: '#e9e2d4', ink: '#1f2430', muted: '#6b6f7a', line: '#d9d2c5', tile: '#fbf6ea', tileEdge: '#d8ccb4', tileInk: '#1f2430', tileVal: '#4a5060', wild: '#e3d8f7', wildEdge: '#a98de0', accent: '#2b5fd9' };
 
 function roundRect(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -97,9 +103,10 @@ function drawTile(ctx, x, y, s, letter, c, font) {
 
 /**
  * A picture of the starting grid with the score, 1080 square, as a PNG blob: the name under a tile for an
- * icon, the line (the mode, the day), the grid as dealt, the score, and the site. Null where there is no canvas.
+ * icon, the line (the mode, the day), the grid as dealt, the score, and the link that opens the grid, drawn in
+ * so the picture carries it. Null where there is no canvas.
  */
-export function renderShareCard({ board, size = 5, score = 0, title = 'GridLock', line = '', host = '', colors = {}, font = 'sans-serif' }) {
+export function renderShareCard({ board, size = 5, score = 0, title = 'GridLock', line = '', link = '', colors = {}, font = 'sans-serif' }) {
   if (typeof document === 'undefined') return Promise.resolve(null);
   const c = { ...DEFAULTS, ...Object.fromEntries(Object.entries(colors).filter(([, v]) => v)) };
   const W = 1080;
@@ -143,11 +150,13 @@ export function renderShareCard({ board, size = 5, score = 0, title = 'GridLock'
   ctx.fillStyle = c.ink;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
-  ctx.font = `800 64px ${font}`;
-  ctx.fillText(`Score ${score}`, 84, 996);
-  ctx.fillStyle = c.muted;
-  ctx.textAlign = 'right';
-  ctx.font = `600 30px ${font}`;
-  ctx.fillText(host, W - 84, 996);
+  ctx.font = `800 60px ${font}`;
+  ctx.fillText(`Score ${score}`, 84, 968);
+  // the link, shrunk to fit the card's width when long
+  ctx.fillStyle = c.accent || c.muted;
+  let px = 30;
+  ctx.font = `600 ${px}px ${font}`;
+  while (px > 18 && ctx.measureText(link).width > W - 168) ctx.font = `600 ${(px -= 1)}px ${font}`;
+  ctx.fillText(link, 84, 1016);
   return new Promise((resolve) => canvas.toBlob((blob) => resolve(blob), 'image/png'));
 }

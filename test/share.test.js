@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { encodeBoard, decodeBoard, bagForBoard, shareLink, parseShareLink } from '../js/share.js';
+import { encodeBoard, decodeBoard, bagForBoard, shareLink, linkText, parseShareLink } from '../js/share.js';
 import { dealLetters, WILD } from '../js/words.js';
 
 test('a board goes into a link as letters and comes back, a wild as an underscore', () => {
@@ -29,13 +29,16 @@ test('a share link names the day of a daily grid, else the letters and the draw 
   const base = 'https://example.test/play/?old=1#x';
   const board = 'QUIETPLAZAJOKERZEBRAMANGO'.split('');
   assert.equal(shareLink(base, { daily: '2026-11-29', board, drawSeed: 5 }), 'https://example.test/play/?daily=2026-11-29');
-  assert.equal(shareLink(base, { board, drawSeed: 4000000000 }), 'https://example.test/play/?grid=QUIETPLAZAJOKERZEBRAMANGO&draw=4000000000');
+  assert.equal(shareLink(base, { board, drawSeed: 4000000000 }), `https://example.test/play/?grid=QUIETPLAZAJOKERZEBRAMANGO&draw=${(4000000000).toString(36)}`, 'the draw seed in base 36, short enough to draw into a picture');
+  assert.equal(linkText('https://example.test/play/?daily=2026-11-29'), 'example.test/play/?daily=2026-11-29');
   assert.equal(shareLink(base, { daily: 'not-a-day', board, drawSeed: 5 }), 'https://example.test/play/?grid=QUIETPLAZAJOKERZEBRAMANGO&draw=5', 'a bad day falls back to the grid');
   assert.deepEqual(parseShareLink('?daily=2026-11-29', '2026-12-10'), { daily: '2026-11-29' });
   assert.deepEqual(parseShareLink('?daily=2030-01-01', '2026-12-10'), { error: 'day' }, 'a day to come');
   assert.deepEqual(parseShareLink('?daily=2026-11-01', '2026-12-10'), { error: 'day' }, 'before the first grid');
   assert.deepEqual(parseShareLink('?daily=yesterday', '2026-12-10'), { error: 'day' });
   assert.deepEqual(parseShareLink('?grid=QUIETPLAZAJOKERZEBRAMANGO&draw=5'), { board, drawSeed: 5, size: 5 });
+  assert.deepEqual(parseShareLink(`?grid=QUIETPLAZAJOKERZEBRAMANGO&draw=${(4000000000).toString(36)}`), { board, drawSeed: 4000000000, size: 5 });
+  assert.deepEqual(parseShareLink('?grid=QUIETPLAZAJOKERZEBRAMANGO&draw=-x'), { board, drawSeed: null, size: 5 }, 'a draw seed that is not one: the game picks one');
   assert.deepEqual(parseShareLink('?grid=' + 'A'.repeat(36)), { board: 'A'.repeat(36).split(''), drawSeed: null, size: 6 }, 'no draw seed: the game picks one');
   assert.deepEqual(parseShareLink('?grid=ABC'), { error: 'grid' });
   assert.equal(parseShareLink(''), null);
