@@ -1670,9 +1670,11 @@ button.rs-tile:active { background: var(--line); }
   55% { transform: scale(0.96) rotate(1deg); opacity: 1; box-shadow: 0 0 0 5px rgba(181, 38, 27, 0.35); }
   100% { transform: scale(1) rotate(0deg); box-shadow: 0 0 0 9px rgba(181, 38, 27, 0); }
 }
-/* both cards turn over as they trade places (rotate composes with the slide the board sets in transform) */
+/* both cards turn over as they trade places, about the axis across their path, so a sideways and an up-or-down swap read alike (rotate composes with the slide the board sets in transform) */
 :root[data-theme="ink"] .tile.swap-arc, :root[data-theme="ink"] .tile.swap-b { animation: inkTurn 280ms ease-in-out; }
+:root[data-theme="ink"] .tile.swap-v { animation-name: inkTurnV; }
 @keyframes inkTurn { 0% { rotate: y 0deg; } 50% { rotate: y -90deg; filter: brightness(0.85); } 100% { rotate: y 0deg; } }
+@keyframes inkTurnV { 0% { rotate: x 0deg; } 50% { rotate: x 90deg; filter: brightness(0.85); } 100% { rotate: x 0deg; } }
 :root[data-theme="ink"] .tile.flip { animation: inkFlip 240ms ease-in-out; }
 :root[data-theme="ink"] .tile.flip-down { animation: inkFlipDown 240ms ease-in-out; }
 @keyframes inkFlip { 0% { transform: none; } 35% { transform: translateY(-6px) rotateX(35deg); filter: brightness(0.92); } 100% { transform: none; } }
@@ -1697,6 +1699,7 @@ button.rs-tile:active { background: var(--line); }
   :root:is([data-theme="chrome"], [data-theme="ink"]) .tile.lock-pop,
   :root:is([data-theme="chrome"], [data-theme="ink"]) .tile.swap-arc,
   :root:is([data-theme="chrome"], [data-theme="ink"]) .tile.swap-b,
+  :root:is([data-theme="chrome"], [data-theme="ink"]) .tile.swap-v,
   :root:is([data-theme="chrome"], [data-theme="ink"]) .tile.flip,
   :root:is([data-theme="chrome"], [data-theme="ink"]) .tile.flip-down,
   :root:is([data-theme="chrome"], [data-theme="ink"]) .goalbar.celebrate { animation: none; } /* these outrank the base reduced-motion rule, so they are named again */

@@ -8,7 +8,7 @@ wildWobble/wildPop/neonFlicker, skyFloat/skyLift/skyGlide). Mirror 125, Premium 
 blocks at the end of css/style.css with their own logo, lock, swap, flip and goal-bar animations; cue sets CHROME and
 INK in js/sound.js (`setSoundStyle` takes any name in STYLES; `tone` gained a `cutoff` low-pass); `SOUND_STYLES` in
 js/ui.js maps a look to its cues. Probe `.scratch/themes.cjs`. The swap's second tile carries `.swap-b` (js/board.js) so a
-look can move both; a look's swap keyframes must use `translate`/`rotate`/`scale`, never `transform`, which the board
+look can move both, and both carry `.swap-v` on an up-or-down swap (Ink turns those about the x axis, `inkTurnV`); a look's swap keyframes must use `translate`/`rotate`/`scale`, never `transform`, which the board
 uses inline for the slide. Every fixed corner is overridden per look at the end of css/style.css.
 
 6 Dec: Rotor dropped (31 challenges; the block-turn engine and UI stay, unused); Small Change +5 (`perk.shortStackPts`),

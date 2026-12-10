@@ -111,6 +111,10 @@ export function animateAction(boardEl, action, before, after, applyFace) {
     const dy = (rowOf(b) - rowOf(a)) * step;
     ta.classList.add('moving', 'swap-arc');
     tb.classList.add('moving', 'swap-b'); // a look may animate this one too
+    if (dx === 0) { // straight up or down: a look may turn the tiles about the other axis
+      ta.classList.add('swap-v');
+      tb.classList.add('swap-v');
+    }
     ta.style.transform = `translate(${dx}px, ${dy}px)`;
     tb.style.transform = `translate(${-dx}px, ${-dy}px)`;
     return wait(ANIM_MS + 50);
@@ -213,5 +217,5 @@ export function clearTileEffects(tileEl) {
     void tileEl.offsetWidth;
     tileEl.style.transition = '';
   }
-  tileEl.classList.remove('moving', 'wrapping', 'fade', 'bump', 'swap-arc', 'swap-b', 'flip', 'flip-down', 'spin', 'lock-pop', 'wild-pop');
+  tileEl.classList.remove('moving', 'wrapping', 'fade', 'bump', 'swap-arc', 'swap-b', 'swap-v', 'flip', 'flip-down', 'spin', 'lock-pop', 'wild-pop');
 }
