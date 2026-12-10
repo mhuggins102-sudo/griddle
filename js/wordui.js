@@ -406,7 +406,10 @@ export function initWordMode(ctx) {
     closeSheet($('#w-shop'));
     ctx.showScreen('screen-word');
     ensureBoard(w.game.size);
-    if (opts.shared && !resume) w.game.shared = true; // a board from a link: known to whoever shared it, so it is not posted to the leaderboard
+    if (opts.shared && !resume) {
+      w.game.shared = true; // a board from a link: known to whoever shared it, so it is not posted to the leaderboard
+      if (Number.isInteger(opts.beat)) w.game.beat = opts.beat; // the sharer's score, the one the link asked the player to beat
+    }
     if (!w.game.startBoard && w.game.state.turns === 0) {
       w.game.startBoard = encodeBoard(w.game.state.board); // the letters as dealt, for the share and a replay
       persist();
@@ -424,7 +427,7 @@ export function initWordMode(ctx) {
     if (opts.note) say(opts.note, 'good', 2800);
     else if (opts.retry) say(`Replaying the board that ended your run · goal ${opts.retry.goal} · not counted in stats`, '', 3500);
     else if (opts.replay) say('Replaying this board · not counted in your stats', '', 3000);
-    else if (w.game.shared && !resume && !w.game.practice) say('A shared board · counts in your stats, not on the leaderboard', '', 3500); // under practice mode the practice line below says what counts
+    else if (w.game.shared && !resume && !w.game.practice) say(`A shared board · ${w.game.beat ? `score to beat ${w.game.beat} · ` : ''}counts in your stats, not on the leaderboard`, '', 3500); // under practice mode the practice line below says what counts
     else if (w.game.mode === 'daily') say(`${dayPossessive(w.game.daily)} Daily Grid · the same board for everyone · one try`, '', 3500);
     else if (challenge()) { /* the rule line over the board says the twist; nothing under the board */ }
     else if (practiceLive()) say(`Practice board · Undo on${wordsOption() ? ' · words shown' : ''} · not counted in stats`, '', 3500);
@@ -3028,12 +3031,12 @@ export function initWordMode(ctx) {
     return dealLetters(g.mode === 'daily' && g.daily ? dailySpec(g.daily).seed : g.seed, g.size).board;
   }
 
-  /** What the Share button sends: the text, the starting grid, the score, the line under the name, and where the link leads (the day of a daily grid, else the grid as a free game). */
+  /** What the Share button sends: the starting grid, the score, the line under the name in the picture, and where the link leads (the day of a daily grid, else the grid as a free game). */
   function sharePayload(g, total) {
     const ch = g.mode === 'challenge' ? CHALLENGE_BY_ID[g.challenge] : null;
     const day = g.mode === 'daily' && g.daily ? new Date(`${g.daily}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
     const line = g.mode === 'daily' ? `Daily Grid · ${day}` : ch ? `${ch.name} challenge` : g.mode === 'levels' ? `Level ${g.level} · ${g.size}×${g.size}` : `Free Play · ${g.size}×${g.size}`;
-    return { text: `GridLock · ${line} · Score ${total}`, score: total, size: g.size, board: startingBoard(g), drawSeed: g.drawSeed, daily: g.mode === 'daily' && !g.replay ? g.daily : null, line };
+    return { score: total, size: g.size, board: startingBoard(g), drawSeed: g.drawSeed, daily: g.mode === 'daily' && !g.replay ? g.daily : null, line };
   }
 
   /** The look's colours for the share picture, read from the page so the card matches the look in use. */
@@ -3044,16 +3047,16 @@ export function initWordMode(ctx) {
   }
 
   /**
-   * Share: a picture of the starting grid with the score, a line of text, and the link that opens the same grid (a
-   * daily grid by its day, anything else as a free game) beside it, where a press opens it; the page carries no
-   * Open Graph picture, so the link shows as a plain line rather than a card. Without a share sheet the picture
-   * and the link go to the clipboard, or the link alone.
+   * Share: a picture of the starting grid with the score, and beside it the link that opens the same grid (a
+   * daily grid by its day, anything else as a free game), where a press opens it; no line of text. The link carries
+   * the score, so its preview asks "Can you beat my N?" (functions/index.js writes that into the page's Open Graph
+   * title; the page carries no Open Graph picture, so the link is a line under the picture, not a card). Without a
+   * share sheet the picture and the link go to the clipboard, or the link alone.
    */
   async function copyShare() {
     const s = w.share;
     if (!s) return;
-    const url = shareLink(location.href, { daily: s.daily, board: s.board, drawSeed: s.drawSeed });
-    const text = `${s.text}\n${url}`;
+    const url = shareLink(location.href, { daily: s.daily, board: s.board, drawSeed: s.drawSeed, score: s.score });
     let file = null;
     try {
       const blob = await renderShareCard({ board: s.board, size: s.size, score: s.score, line: s.line, host: location.host, colors: shareColors(), font: getComputedStyle(document.body).fontFamily });
@@ -3063,20 +3066,20 @@ export function initWordMode(ctx) {
     }
     try {
       if (navigator.share) {
-        if (file && navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], text: s.text, url }); // the link beside the picture, where a press opens it
-        else await navigator.share({ text: s.text, url });
+        if (file && navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], url }); // the link beside the picture, where a press opens it
+        else await navigator.share({ url });
         return;
       }
       if (file && navigator.clipboard && typeof ClipboardItem !== 'undefined') {
         try {
-          await navigator.clipboard.write([new ClipboardItem({ 'image/png': file, 'text/plain': new Blob([text], { type: 'text/plain' }) })]);
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': file, 'text/plain': new Blob([url], { type: 'text/plain' }) })]);
           ctx.showToast('Copied the picture and the link.');
           return;
         } catch {
           // a clipboard without pictures: the link alone
         }
       }
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(url);
       ctx.showToast('Copied the link.');
     } catch (e) {
       if (e && e.name === 'AbortError') return; // the share sheet was closed

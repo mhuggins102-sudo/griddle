@@ -1,14 +1,22 @@
 # Handoff notes (session of 15 Nov 2026, updated 18 Nov)
 
-10 Dec (icons, sharing): icons/icon.svg is the tile icon; tools/make-icons.js (Playwright) renders the PNGs in icons/
-(favicon, 192, 512, maskable, Apple touch); manifest.webmanifest (standalone) and the head's links, app-capable metas
-and Open Graph card (og:image points at griddle-b9u.pages.dev). Share: every new game records `startBoard` (the
-letters as dealt); `w.share` is built at the end of a board (`sharePayload`) and `copyShare` renders a 1080 PNG
-(`renderShareCard` in js/share.js, the look's colours) for `navigator.share` with files, else the clipboard; the
-link is `?daily=` or `?grid=&draw=`, read once at boot (`parseShareLink`, `openShared` in js/ui.js; a board from a
-link starts through `startMode('free', { board, drawSeed, size })`, its bag `bagForBoard`). Probe `.scratch/share.cjs`. The share carries the picture, the text and the url (a press on the link opens the grid; no
-og:image, so the link is a plain line); the draw seed is base 36; a board from a link is `g.shared` (stats yes, leaderboard no);
-Fresh Deal resets `startBoard`; the maskable and Apple icons are the rounded tile on cream (`onCream()` in the tool; the user chose it over edge to edge).
+10 Dec (icons, sharing): icons/icon.svg is the tile icon, its G and 2 outlined into paths (fontTools) so no browser
+draws them with a font of its own; tools/make-icons.js (Playwright) renders the PNGs in icons/ (favicons 16/32/48, 192,
+512, maskable, Apple touch) plus favicon.ico and apple-touch-icon.png at the site root; the head links the PNG favicons
+by size (no SVG link: pickers that draw SVG with their own font, or cannot draw it, were showing another icon), the Apple
+icon (180) and manifest.webmanifest (standalone), with the app-capable metas and an Open Graph title and description (no
+og:image). Share: every new game records `startBoard` (the letters as dealt); `w.share` is built at the end of a board
+(`sharePayload`) and `copyShare` renders a 1080 PNG (`renderShareCard` in js/share.js, the look's colours) for
+`navigator.share` with files, else the clipboard; the link is `?daily=` or `?grid=&draw=`, plus `&score=`, read once at
+boot (`parseShareLink`, `openShared` in js/ui.js; a board from a link starts through `startMode('free', { board,
+drawSeed, size, score })`, its bag `bagForBoard`). Probe `.scratch/share.cjs`. The share carries the picture and the url
+only (no line of text; a press on the link opens the grid; no og:image, so the link is a plain line). functions/index.js
+is a Cloudflare Pages Function served for "/" only (tested in test/functions.test.js; `npx wrangler pages dev .` runs it
+locally): a link with a score gets og:title "Can you beat my N?" (iMessage shows a link's title and its site, never its
+description, so the question is the title) and a description naming the daily grid's day or the free grid; a board
+opened from such a link keeps `beat` and the strip says "score to beat N". The draw seed is base 36; a board from a link
+is `g.shared` (stats yes, leaderboard no); Fresh Deal resets `startBoard`; the maskable and Apple icons are the rounded
+tile on cream (`onCream()` in the tool; the user chose it over edge to edge).
 
 10 Dec (later): Candy, Neon and Sky each have their own cues (CANDY, NEON (the old PLAYFUL, its draw now a coin), SKY in
 js/sound.js; STYLES keeps 'playful' as neon's old name) and moves (css/style.css: candyBounce/candyJelly/candyBoing,

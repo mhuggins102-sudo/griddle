@@ -460,7 +460,7 @@ function describeSaved(g) {
 /** Start a fresh game of a mode; the saved game, if any, is gone by now. The daily is today's grid, or yesterday's once today's is done. */
 function startMode(mode, id = null) {
   ui.store[gameSlot(mode)] = null;
-  if (mode === 'free' && id && id.board) ui.word.start(false, { mode: 'free', board: id.board, drawSeed: id.drawSeed, size: id.size, shared: true }); // a grid from a link
+  if (mode === 'free' && id && id.board) ui.word.start(false, { mode: 'free', board: id.board, drawSeed: id.drawSeed, size: id.size, shared: true, beat: id.score }); // a grid from a link, with the sharer's score to beat
   else if (mode === 'levels') ui.word.start(false, { mode: 'levels', level: 1, size: boardSize() });
   else if (mode === 'challenge') ui.word.start(false, { mode: 'challenge', challenge: id });
   else if (mode === 'daily') ui.word.start(false, { mode: 'daily', day: id || dailyTarget(ui.store.word) || dailyKey() });
@@ -477,7 +477,7 @@ function openShared(asked) {
     }
     return chooseMode('daily', asked.daily);
   }
-  return chooseMode('free', { board: asked.board, drawSeed: asked.drawSeed ?? randomSeed(), size: asked.size });
+  return chooseMode('free', { board: asked.board, drawSeed: asked.drawSeed ?? randomSeed(), size: asked.size, score: asked.score });
 }
 
 /** The saved game of a kind is given up for another of that kind. A daily grid given up is noted, without a score, and stays open to play again. */

@@ -1,7 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
-  <!-- GridLock's icon: one letter tile as the board draws it, a face on its edge with the letter and its value -->
+  <!-- GridLock's icon: one letter tile as the board draws it, a face on its edge with the letter and its value.
+       The G and the 2 are DejaVu Sans Bold outlined into paths (fontTools; see tools/make-icons.js), so the icon
+       draws the same wherever it is shown, with no font to find. -->
   <rect x="6" y="12" width="116" height="110" rx="26" fill="#b9ab8c"/>
   <rect x="6" y="6" width="116" height="110" rx="26" fill="#fbf6ea" stroke="#d8ccb4" stroke-width="3"/>
-  <text x="60" y="90" font-family="'DejaVu Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="74" font-weight="700" text-anchor="middle" fill="#1f2430">G</text>
-  <text x="109" y="105" font-family="'DejaVu Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="21" font-weight="700" text-anchor="end" fill="#4a5060">2</text>
+  <path fill="#1f2430" d="M84.91 85.99Q79.71 88.52 74.11 89.78Q68.51 91.05 62.55 91.05Q49.07 91.05 41.19 83.51Q33.32 75.98 33.32 63.08Q33.32 50.04 41.34 42.56Q49.36 35.08 63.31 35.08Q68.69 35.08 73.62 36.09Q78.55 37.1 82.93 39.09V50.25Q78.41 47.69 73.95 46.42Q69.48 45.16 65 45.16Q56.69 45.16 52.2 49.8Q47.7 54.45 47.7 63.08Q47.7 71.64 52.03 76.31Q56.37 80.97 64.35 80.97Q66.52 80.97 68.38 80.7Q70.24 80.42 71.73 79.85V69.37H63.23V60.05H84.91Z"/>
+  <path fill="#4a5060" d="M100.44 102.1H107.17V105H96.05V102.1L101.64 97.17Q102.39 96.49 102.75 95.84Q103.1 95.2 103.1 94.5Q103.1 93.42 102.38 92.77Q101.66 92.11 100.46 92.11Q99.54 92.11 98.44 92.51Q97.34 92.9 96.09 93.68V90.32Q97.42 89.88 98.73 89.64Q100.03 89.41 101.28 89.41Q104.03 89.41 105.55 90.62Q107.07 91.83 107.07 94Q107.07 95.25 106.43 96.33Q105.78 97.41 103.71 99.23Z"/>
 </svg>
