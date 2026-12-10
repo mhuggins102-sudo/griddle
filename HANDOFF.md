@@ -8,7 +8,7 @@ letters as dealt); `w.share` is built at the end of a board (`sharePayload`) and
 link is `?daily=` or `?grid=&draw=`, read once at boot (`parseShareLink`, `openShared` in js/ui.js; a board from a
 link starts through `startMode('free', { board, drawSeed, size })`, its bag `bagForBoard`). Probe `.scratch/share.cjs`. The share carries the picture, the text and the url (a press on the link opens the grid; no
 og:image, so the link is a plain line); the draw seed is base 36; a board from a link is `g.shared` (stats yes, leaderboard no);
-Fresh Deal resets `startBoard`; the maskable and Apple icons are the tile edge to edge (`full()` in the tool).
+Fresh Deal resets `startBoard`; the maskable and Apple icons are the rounded tile on cream (`onCream()` in the tool; the user chose it over edge to edge).
 
 10 Dec (later): Candy, Neon and Sky each have their own cues (CANDY, NEON (the old PLAYFUL, its draw now a coin), SKY in
 js/sound.js; STYLES keeps 'playful' as neon's old name) and moves (css/style.css: candyBounce/candyJelly/candyBoing,
