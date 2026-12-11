@@ -13,8 +13,13 @@ drawSeed, size, score })`, its bag `bagForBoard`). Probe `.scratch/share.cjs`. T
 only (no line of text; a press on the link opens the grid; no og:image, so the link is a plain line). functions/index.js
 is a Cloudflare Pages Function served for "/" only (tested in test/functions.test.js; `npx wrangler pages dev .` runs it
 locally): a link with a score gets og:title "Can you beat my N?" (iMessage shows a link's title and its site, never its
-description, so the question is the title) and a description naming the daily grid's day or the free grid; a board
-opened from such a link keeps `beat` and the strip says "score to beat N". The draw seed is base 36; a board from a link
+description, so the question is the title) and a description naming the daily grid's day or the free grid, but only for a
+link the game will open (a real day from the first grid to the day after the server's, letters that are a board; the
+function imports `decodeBoard` and `isDailyKey`/`DAILY_FIRST`, which Pages bundles); any error there serves the plain page.
+The score goes into the link only when the reader plays the same game (`beat` in `sharePayload`: a daily grid, or a plain
+free or Multi Round board with no cards and no practice; a challenge, a perk run or a practice board shares a link with no
+score). A board opened from a scored link keeps `beat` (through `chooseMode`/`startMode`/`resumeChoice` for the daily
+path too) and the strip says "score to beat N". The draw seed is base 36; a board from a link
 is `g.shared` (stats yes, leaderboard no); Fresh Deal resets `startBoard`; the maskable and Apple icons are the rounded
 tile on cream (`onCream()` in the tool; the user chose it over edge to edge).
 

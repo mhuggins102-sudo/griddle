@@ -6,11 +6,21 @@ import { previewMeta, withPreview, onRequest } from '../functions/index.js';
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 
 test('a share link with a score previews as "Can you beat my N?", with the grid it leads to', () => {
-  assert.deepEqual(previewMeta('?daily=2026-12-10&score=50'), { title: 'Can you beat my 50?', description: "GridLock's Daily Grid for 10 Dec 2026: the same board for everyone, one try." });
+  const now = new Date('2026-12-10T23:30:00Z');
+  assert.deepEqual(previewMeta('?daily=2026-12-10&score=50', now), { title: 'Can you beat my 50?', description: "GridLock's Daily Grid for 10 Dec 2026: the same board for everyone, one try." });
   assert.deepEqual(previewMeta('?grid=QUIETPLAZAJOKERZEBRAMANGO&draw=5&score=120'), { title: 'Can you beat my 120?', description: 'The same GridLock grid for you: play it and beat the score.' });
-  assert.equal(previewMeta('?daily=2026-12-10&score=007').title, 'Can you beat my 7?');
-  assert.equal(previewMeta('?daily=2026-13-45&score=9').description, "GridLock's Daily Grid for 2026-13-45: the same board for everyone, one try.", 'a day that is not one is named as it came; the game says the link is bad');
-  assert.equal(previewMeta('?daily=2026-12-10'), null, 'no score: the page as it is');
+  assert.equal(previewMeta('?grid=QUIETPLAZAJO_ERZEBRAMANGO&score=3').title, 'Can you beat my 3?', 'a wild tile');
+  assert.equal(previewMeta(`?grid=${'A'.repeat(36)}&score=3`).title, 'Can you beat my 3?', 'a 6x6 grid');
+  assert.equal(previewMeta('?daily=2026-12-10&score=007', now).title, 'Can you beat my 7?');
+  assert.equal(previewMeta('?daily=2026-12-11&score=9', now).title, 'Can you beat my 9?', 'the sharer\'s day may be a day ahead of the server\'s');
+  assert.equal(previewMeta('?daily=2026-12-12&score=9', now), null, 'but no further: a day the game would turn away gets no promise');
+  assert.equal(previewMeta('?daily=2030-01-01&score=50', now), null);
+  assert.equal(previewMeta('?daily=2026-11-01&score=9', now), null, 'before the first grid');
+  assert.equal(previewMeta('?daily=2026-13-45&score=9', now), null, 'a day that is not one');
+  assert.equal(previewMeta('?daily=&score=5', now), null);
+  assert.equal(previewMeta('?grid=ABC&score=50'), null, 'letters that are not a board');
+  assert.equal(previewMeta('?grid=QUIETPLAZAJOKERZEBRAMANG0&score=50'), null);
+  assert.equal(previewMeta('?daily=2026-12-10', now), null, 'no score: the page as it is');
   assert.equal(previewMeta('?score=50'), null, 'a score with no grid');
   assert.equal(previewMeta('?daily=2026-12-10&score=5x'), null);
   assert.equal(previewMeta('?daily=2026-12-10&score=123456'), null);
@@ -51,4 +61,15 @@ test('the function rewrites a GET for a scored link and passes everything else t
   const notFound = await onRequest({ request: new Request('https://example.test/?daily=2026-12-10&score=50'), env: { ASSETS: { fetch: async () => new Response('gone', { status: 404 }) } } });
   assert.equal(notFound.status, 404);
   assert.equal(await notFound.text(), 'gone');
+  let calls = 0;
+  const broken = { ASSETS: { fetch: async () => (++calls === 1 ? new Response('not really html', { status: 200, headers: { 'content-type': 'text/html' }, }) : asset()) } };
+  const origText = Response.prototype.text;
+  Response.prototype.text = async function () { if (calls === 1) throw new Error('boom'); return origText.call(this); };
+  try {
+    const rescued = await onRequest({ request: new Request('https://example.test/?daily=2026-12-10&score=50'), env: broken });
+    assert.equal(await rescued.text(), html, 'whatever goes wrong in the rewrite, the page itself is served');
+    assert.equal(calls, 2);
+  } finally {
+    Response.prototype.text = origText;
+  }
 });

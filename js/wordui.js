@@ -406,10 +406,8 @@ export function initWordMode(ctx) {
     closeSheet($('#w-shop'));
     ctx.showScreen('screen-word');
     ensureBoard(w.game.size);
-    if (opts.shared && !resume) {
-      w.game.shared = true; // a board from a link: known to whoever shared it, so it is not posted to the leaderboard
-      if (Number.isInteger(opts.beat)) w.game.beat = opts.beat; // the sharer's score, the one the link asked the player to beat
-    }
+    if (opts.shared && !resume) w.game.shared = true; // a board from a link: known to whoever shared it, so it is not posted to the leaderboard
+    if (Number.isInteger(opts.beat) && !resume) w.game.beat = opts.beat; // the sharer's score, the one the link asked the player to beat (a shared grid or a day's grid)
     if (!w.game.startBoard && w.game.state.turns === 0) {
       w.game.startBoard = encodeBoard(w.game.state.board); // the letters as dealt, for the share and a replay
       persist();
@@ -424,14 +422,15 @@ export function initWordMode(ctx) {
     $('#w-locked').hidden = false;
     $('#w-strip').hidden = false;
     renderAll();
+    const beat = w.game.beat ? ` · score to beat ${w.game.beat}` : ''; // from a link that asked "Can you beat my N?"
     if (opts.note) say(opts.note, 'good', 2800);
     else if (opts.retry) say(`Replaying the board that ended your run · goal ${opts.retry.goal} · not counted in stats`, '', 3500);
     else if (opts.replay) say('Replaying this board · not counted in your stats', '', 3000);
-    else if (w.game.shared && !resume && !w.game.practice) say(`A shared board · ${w.game.beat ? `score to beat ${w.game.beat} · ` : ''}counts in your stats, not on the leaderboard`, '', 3500); // under practice mode the practice line below says what counts
-    else if (w.game.mode === 'daily') say(`${dayPossessive(w.game.daily)} Daily Grid · the same board for everyone · one try`, '', 3500);
+    else if (w.game.shared && !resume && !w.game.practice) say(`A shared board${beat} · counts in your stats, not on the leaderboard`, '', 3500); // under practice mode the practice line below says what counts
+    else if (w.game.mode === 'daily') say(`${dayPossessive(w.game.daily)} Daily Grid${beat || ' · the same board for everyone'} · one try`, '', 3500);
     else if (challenge()) { /* the rule line over the board says the twist; nothing under the board */ }
-    else if (practiceLive()) say(`Practice board · Undo on${wordsOption() ? ' · words shown' : ''} · not counted in stats`, '', 3500);
-    else if (w.game.practice && w.game.mode !== 'daily') say('Practice board · not counted in stats', '', 3500); // marked practice earlier, the setting since switched off
+    else if (practiceLive()) say(`Practice board${beat} · Undo on${wordsOption() ? ' · words shown' : ''} · not counted in stats`, '', 3500);
+    else if (w.game.practice && w.game.mode !== 'daily') say(`Practice board${beat} · not counted in stats`, '', 3500); // marked practice earlier, the setting since switched off
     ensureBotData(w.game);
     const pk0 = w.game.state.perk;
     if (pk0 && choiceDrawOn(w.game.state) && pk0.choiceCell != null && canInteract()) openDraw3(pk0.choiceCell); // a Choice Draw left mid-choice: its three letters again, for the same tile
@@ -3031,12 +3030,19 @@ export function initWordMode(ctx) {
     return dealLetters(g.mode === 'daily' && g.daily ? dailySpec(g.daily).seed : g.seed, g.size).board;
   }
 
-  /** What the Share button sends: the starting grid, the score, the line under the name in the picture, and where the link leads (the day of a daily grid, else the grid as a free game). */
+  /**
+   * What the Share button sends: the starting grid, the score, the line under the name in the picture, and where the
+   * link leads (the day of a daily grid, else the grid as a free game). `beat` is the score the link asks the reader
+   * to beat: the score, when the reader will play the same game (a daily grid, or a plain Single or Multi Round board
+   * with no cards and no practice); a challenge's twist, a perk run's cards or practice's undo would make it a
+   * different game, so those links carry no score and their preview is the site's own.
+   */
   function sharePayload(g, total) {
     const ch = g.mode === 'challenge' ? CHALLENGE_BY_ID[g.challenge] : null;
+    const sameGame = g.mode === 'daily' || ((g.mode === 'free' || g.mode === 'levels') && !g.practice && !(g.perks && !g.perks.retry));
     const day = g.mode === 'daily' && g.daily ? new Date(`${g.daily}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
     const line = g.mode === 'daily' ? `Daily Grid · ${day}` : ch ? `${ch.name} challenge` : g.mode === 'levels' ? `Level ${g.level} · ${g.size}×${g.size}` : `Free Play · ${g.size}×${g.size}`;
-    return { score: total, size: g.size, board: startingBoard(g), drawSeed: g.drawSeed, daily: g.mode === 'daily' && !g.replay ? g.daily : null, line };
+    return { score: total, beat: sameGame ? total : null, size: g.size, board: startingBoard(g), drawSeed: g.drawSeed, daily: g.mode === 'daily' && !g.replay ? g.daily : null, line };
   }
 
   /** The look's colours for the share picture, read from the page so the card matches the look in use. */
@@ -3049,14 +3055,14 @@ export function initWordMode(ctx) {
   /**
    * Share: a picture of the starting grid with the score, and beside it the link that opens the same grid (a
    * daily grid by its day, anything else as a free game), where a press opens it; no line of text. The link carries
-   * the score, so its preview asks "Can you beat my N?" (functions/index.js writes that into the page's Open Graph
+   * the score to beat, so its preview asks "Can you beat my N?" (functions/index.js writes that into the page's Open Graph
    * title; the page carries no Open Graph picture, so the link is a line under the picture, not a card). Without a
    * share sheet the picture and the link go to the clipboard, or the link alone.
    */
   async function copyShare() {
     const s = w.share;
     if (!s) return;
-    const url = shareLink(location.href, { daily: s.daily, board: s.board, drawSeed: s.drawSeed, score: s.score });
+    const url = shareLink(location.href, { daily: s.daily, board: s.board, drawSeed: s.drawSeed, score: s.beat });
     let file = null;
     try {
       const blob = await renderShareCard({ board: s.board, size: s.size, score: s.score, line: s.line, host: location.host, colors: shareColors(), font: getComputedStyle(document.body).fontFamily });

@@ -457,13 +457,13 @@ function describeSaved(g) {
   return `${size === 6 ? '6×6 · ' : ''}${where}turn ${turn} of ${lim} · ${g.state.score || 0} points${perks}${g.practice && g.mode !== 'daily' ? ' · practice' : ''}`;
 }
 
-/** Start a fresh game of a mode; the saved game, if any, is gone by now. The daily is today's grid, or yesterday's once today's is done. */
-function startMode(mode, id = null) {
+/** Start a fresh game of a mode; the saved game, if any, is gone by now. The daily is today's grid, or yesterday's once today's is done; `beat` is a link's score to beat. */
+function startMode(mode, id = null, beat = null) {
   ui.store[gameSlot(mode)] = null;
-  if (mode === 'free' && id && id.board) ui.word.start(false, { mode: 'free', board: id.board, drawSeed: id.drawSeed, size: id.size, shared: true, beat: id.score }); // a grid from a link, with the sharer's score to beat
+  if (mode === 'free' && id && id.board) ui.word.start(false, { mode: 'free', board: id.board, drawSeed: id.drawSeed, size: id.size, shared: true, beat }); // a grid from a link
   else if (mode === 'levels') ui.word.start(false, { mode: 'levels', level: 1, size: boardSize() });
   else if (mode === 'challenge') ui.word.start(false, { mode: 'challenge', challenge: id });
-  else if (mode === 'daily') ui.word.start(false, { mode: 'daily', day: id || dailyTarget(ui.store.word) || dailyKey() });
+  else if (mode === 'daily') ui.word.start(false, { mode: 'daily', day: id || dailyTarget(ui.store.word) || dailyKey(), beat });
   else ui.word.start(false, { mode: 'free', size: boardSize() });
 }
 
@@ -475,9 +475,9 @@ function openShared(asked) {
       showToast(`You have played ${dayPossessive(asked.daily)} grid: here is its board`, 3500);
       return ui.leaderboard.openDaily(asked.daily);
     }
-    return chooseMode('daily', asked.daily);
+    return chooseMode('daily', asked.daily, asked.score);
   }
-  return chooseMode('free', { board: asked.board, drawSeed: asked.drawSeed ?? randomSeed(), size: asked.size, score: asked.score });
+  return chooseMode('free', { board: asked.board, drawSeed: asked.drawSeed ?? randomSeed(), size: asked.size }, asked.score);
 }
 
 /** The saved game of a kind is given up for another of that kind. A daily grid given up is noted, without a score, and stays open to play again. */
@@ -495,25 +495,25 @@ function giveUpSaved(mode) {
   saveStore(ui.store);
 }
 
-let resumeChoice = null; // the mode (and challenge) the player pressed while a game was saved
+let resumeChoice = null; // the mode (and challenge, or a link's score to beat) the player pressed while a game was saved
 
 /**
  * A mode was chosen. Only a game of the same kind matters (a challenge and a Single Round can both be in
  * progress): with none saved the game starts; the daily grid in progress simply carries on when it is the
  * one asked for; otherwise a sheet offers to continue the saved game or to start the chosen one instead.
  */
-function chooseMode(mode, id = null) {
+function chooseMode(mode, id = null, beat = null) {
   const g = ui.store[gameSlot(mode)];
   if (mode === 'challenge') {
     const m = marathonState(ui.store.word);
     if (m && m.beaten[id] !== undefined) return showToast('Beaten in this marathon already', 2500);
   }
-  if (!g || !g.state) return startMode(mode, id);
+  if (!g || !g.state) return startMode(mode, id, beat);
   const wantDay = mode === 'daily' ? id || dailyTarget(ui.store.word) || dailyKey() : null;
   if (mode === 'daily' && g.mode === 'daily' && g.daily === wantDay) return ui.word.start(true, { mode }); // the daily in progress is only ever continued
   const saved = g.mode === 'challenge' ? `${savedChallengeName(g)} challenge` : MODE_NAMES[g.mode] || 'Game';
   const dailySaved = g.mode === 'daily' && g.daily;
-  resumeChoice = { mode, id };
+  resumeChoice = { mode, id, beat };
   $('#resume-title').textContent = `${saved} in progress`;
   // the day named as the home screen and the leaderboard name it; a daily given up stays open to play again from the start
   const dayName = !dailySaved ? '' : dayPossessive(g.daily);
@@ -1218,7 +1218,7 @@ function wireEvents() {
     closeResume();
     if (!choice) return;
     giveUpSaved(choice.mode);
-    startMode(choice.mode, choice.id);
+    startMode(choice.mode, choice.id, choice.beat);
   });
   $('#btn-challenges').addEventListener('click', showChallenges);
   $('#ch-home').addEventListener('click', showHome);
