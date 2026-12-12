@@ -1,5 +1,26 @@
 # Handoff notes (session of 15 Nov 2026, updated 18 Nov)
 
+12 Dec (Relics, experimental): js/relics.js is the mode: `RELICS` (36, each `kind` active | placed | passive | run and
+`from`, the level its offer can first come at), `newRelicRun`, `beginRelicLevel` (flags, extra turns from Extra Turn and
+Time Bank's `bank`, the placements on distinct free cells, `used` and `offer` reset), `ensureOffer`/`pickRelic`/
+`offerPending`, `relicBlock` (used this level; Mulligan before the first move, Second Wind with a step back, Letter Change
+with an unlocked letter; else the card's `playBlock`), `netCatches` (Safety Net), `timeBankAfterPass`, `relicGoal`
+(`RELIC_GOALS`: 80 +10 / 120 +15). Engine: `applyPerkAction(state, action, { free })` costs no turn for an active;
+`letterchange` action; `perkExtras` pays `heavy`, `double-word` (spent in `lockWord`) and `bonus-line`; `perkLabel` names
+them. UI (js/wordui.js): `relics()`, `relicsEnabled()` (settings.relics under Advanced, not practice); startGame takes
+`opts.relics` or starts a run at level 1 (random seed, no `takePrepared`/`prefetch`, goal from `relicGoal`); `game.relics`,
+`game.netPass`; `goalReached` counts a net pass; `relicsBank` at the pass; `spendCard` marks `used` when there is no gold
+run; `cardBlock` goes through `relicBlock`; `playCard` knows mulligan/second-wind/letter-change; `armCard` tags
+`w.perk.relic` so `doPerkAction` plays free (a free relic that moved letters is still a move for Mulligan: `record`);
+`showPassed` → `renderOffer` (two `.offer-card`s in `#w-offer` under the tally, Next disabled until the pick,
+`syncNextButton`); `startNextLevel` passes `relics` and names the pick; `finish` has `relicGame`: no stats, no leaderboard,
+no retry, title "Run over"; the ✦ `#w-hand` opens `#w-relics` (`renderRelics`, `useRelic`). Peek with Choice Draw shows
+the three in the bag panel and the hold menu. Settings toggle `#opt-relics` (js/ui.js, which also skips the home-screen
+prefetch while Relics would start, `relicsOn`), the Free Play Advanced label, help chapter 11 (`#help-relics`), the
+tutorial's relics page. Tests test/relics.test.js; probe `.scratch/relics.cjs` (a pass is forced by editing the save).
+The word bot on 40 random boards (scratch `relicsim.mjs`): 5x5 final mean 198 (banked 134), 6x6 284 (219); so the plain
+bot clears the Relics goals to about level 10 to 13 before any relic: the schedule is the user's first guess, to tune.
+
 10 Dec (icons, sharing): icons/icon.svg is the tile icon, its G and 2 outlined into paths (fontTools) so no browser
 draws them with a font of its own; tools/make-icons.js (Playwright) renders the PNGs in icons/ (favicons 16/32/48, 192,
 512, maskable, Apple touch) plus favicon.ico and apple-touch-icon.png at the site root; the head links the PNG favicons

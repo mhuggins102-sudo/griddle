@@ -6,6 +6,7 @@
 import { ANIM_MS, wait, buildBoardSkeleton, tileIn, animateAction, beginMoves, removeGhosts, clearTileEffects } from './board.js';
 import { createWordState, slideMoves, applyWordAction, letterValue, scoreWord, LENGTH_BONUS, COVERAGE_LADDER, TURNS_BY_SIZE, FULL_COVER_TURN_BONUS, WILD_COST } from './words.js';
 import { GOAL_START_PERCENT, GOAL_STEP_PERCENT, GOAL_SCHEDULE } from './wordbot.js';
+import { RELIC_GOALS } from './relics.js';
 import { CARDS, cardCost } from './perks.js';
 import { play, unlockAudio } from './sound.js';
 import { openSheet, closeSheet } from './sheet.js';
@@ -196,6 +197,12 @@ export function initTutorial() {
       locked: lockEx.cells,
       html: `<p><strong>Perk cards</strong> are on. In Multi Round, every turn you have to spare when a level's goal is reached is one <strong>gold</strong> (◆): pass with 3 turns left and you earn 3. The gold button in the header opens the <strong>shop</strong> while a board is in play.</p><p>Each card is bought once per run, for ${Math.min(...costs)} to ${Math.max(...costs)} gold, and plays at once (a cancelled card is refunded). Cards that make a move for you cost that turn; the rest cost none. Extra Turn and Borrowed Time add turns, Rewind takes any number of moves back, and card points are added up in the result card's perks tile.</p>`,
     };
+    const relicPage = {
+      title: 'Relics',
+      rows: lockEx.rows,
+      locked: lockEx.cells,
+      html: `<p><strong>Relics</strong> is on (an experimental mode). Beat a level and you are offered <strong>two relics</strong>: keep one, and it stays with you for the rest of the run. A relic is always on, laid on random tiles each level, or an <strong>active</strong> you use once per level from the ✦ button in the header, at no turn cost. Miss a goal and the run is over.</p><p>Boards are dealt at random here and the goal climbs by a fixed step: ${RELIC_GOALS[n].start} at level 1 and ${RELIC_GOALS[n].step} more each level. Relic points are added up in the result card's perks tile. Relics runs are not counted in Stats or on the leaderboard.</p>`,
+    };
     const goalLine = opts.mode === 'levels'
       ? `<p>This is <strong>Multi Round</strong>: reach the goal score and the level is passed at once${opts.goal ? ` (this board's goal is <strong>${opts.goal}</strong>)` : ''}. Run out of turns below it and the run ends.</p>`
       : opts.mode === 'daily'
@@ -227,7 +234,7 @@ export function initTutorial() {
         locked: manyLocked,
         html: `<p>From the <strong>${firstRung}th locked tile</strong> the bonus climbs by 1, 3, 5, 7… per tile: the tiles past ${firstRung - 1}, squared (${ladderText(n)}). Lock all ${cells} with turns to spare and each spare turn adds +${FULL_COVER_TURN_BONUS}. The board here has ${manyLocked.length} locked: +${COVERAGE_LADDER[n][manyLocked.length] || 0}.</p><p>In Multi Round the goal is fixed by the level: ${GOAL_SCHEDULE[n].start} at level 1 and ${GOAL_SCHEDULE[n].step} more each level, with no ceiling. Each board is chosen to fit its goal: a bot plays a few candidates and the one kept is the board whose word points come closest to making the goal ${GOAL_START_PERCENT}% of them at level 1 and ${GOAL_STEP_PERCENT} percentage points more each level. Your fill bonuses count toward the goal, so crossing words through locked tiles to cover the board is what carries a run.</p>`,
       },
-      ...(opts.perks ? [perkPage] : []), // the mode's own page, last
+      ...(opts.relics ? [relicPage] : opts.perks ? [perkPage] : []), // the mode's own page, last
     ];
   }
 

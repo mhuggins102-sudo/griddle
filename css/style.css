@@ -1302,6 +1302,34 @@ button.rs-tile:active { background: var(--line); }
 :root[data-theme="dark"] { --gold: #e2b84a; --gold-bg: #3a3222; }
 /* the tiles stay cream in both themes, so the badges on them keep the light palette and the sticker badge the light gold */
 .tile .pbadge.sticker { background: #7d5f0a; }
+/* Relics (experimental): a violet of their own, for the header button, the sheet's chip and the Double Word badge */
+:root { --relic: #6b4fbb; --relic-bg: #ece6fa; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --relic: #b9a3ff; --relic-bg: #2f2846; }
+}
+:root[data-theme="dark"] { --relic: #b9a3ff; --relic-bg: #2f2846; }
+.hand-btn.relic-btn .hand-gold { color: var(--relic); }
+.gold-chip.relic-chip { color: var(--relic); background: var(--relic-bg); }
+.tile .pbadge.dw { background: #6b4fbb; font-size: max(8px, 13cqw); }
+/* the Bonus Line relic's row or column: a gold bar along the foot of each of its tiles */
+.tile.bline::before { content: ""; position: absolute; left: 22%; right: 22%; bottom: max(2px, 7cqw); height: max(2px, 4cqw); border-radius: 999px; background: #7d5f0a; opacity: 0.6; pointer-events: none; z-index: 1; }
+/* a relic card: the level it enters the pool where a shop card shows its price */
+.mk-card .mk-cost.relic-from { color: var(--relic); font-size: 12px; font-weight: 700; }
+.perk-list .relic-from { color: var(--relic); font-weight: 700; font-size: 12px; }
+.mk-card .mk-use { min-width: 64px; }
+/* the offer after a pass: two relic cards, tap one to keep it */
+.offer { margin-top: 12px; }
+.offer-title { margin: 0 0 8px; font-size: 15px; }
+.offer-cards { display: flex; flex-direction: column; gap: 8px; }
+.offer-card { font: inherit; color: inherit; text-align: left; cursor: pointer; width: 100%; }
+.offer-card:not(:disabled):hover, .offer-card:not(:disabled):focus-visible { border-color: var(--relic); box-shadow: 0 0 0 2px var(--relic-bg); }
+.offer-card.chosen { background: var(--relic-bg); border-color: var(--relic); }
+.offer-card.passed { opacity: 0.5; }
+.offer-card .mk-why { color: var(--relic); font-weight: 700; }
+@media (orientation: landscape) and (min-width: 640px) {
+  .offer-cards { flex-direction: row; }
+  .offer-card { flex: 1 1 0; }
+}
 
 .gold-chip { font-size: 18px; font-weight: 800; color: var(--gold); background: var(--gold-bg); border-radius: 999px; padding: 4px 12px; white-space: nowrap; }
 .hud-tools .hand-btn { width: auto; padding: 0 10px; border-radius: 19px; } /* wider than an icon button, the gold centred */

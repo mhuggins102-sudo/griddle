@@ -466,10 +466,14 @@ export function extrasTotal(extras) {
   return extras.reduce((a, x) => a + x.pts, 0);
 }
 
+/** Heavy Hitters (a relic) doubles letters worth this much or more. */
+export const HEAVY_MIN = 4;
+
 /**
  * What the perk cards in play add to a word locked on these cells, as [{ card, pts }]: letter squares
  * and stickers on its cells, the bonuses waiting for the next (qualifying) word, and the board-wide
- * Crossroads, Open Field, Short Stack, Long Haul and Diagonal Dividend. Empty without perks.
+ * Crossroads, Open Field, Short Stack, Long Haul and Diagonal Dividend; and the relics (js/relics.js):
+ * Heavy Hitters, the Double Word tile and the Bonus Line. Empty without perks.
  */
 export function perkExtras(state, cells) {
   const p = state.perk;
@@ -478,9 +482,11 @@ export function perkExtras(state, cells) {
   const squares = {}; // by the card that laid the square (Power Pair or Triple Up)
   let stickers = 0;
   let letters = 0;
+  let heavy = 0;
   for (const c of cells) {
     const v = letterValue(state.board[c]);
     letters += v;
+    if (v >= HEAVY_MIN) heavy += v;
     const m = p.squares && p.squares[c];
     if (m) {
       const by = (p.squareCard && p.squareCard[c]) || 'squares';
@@ -499,6 +505,9 @@ export function perkExtras(state, cells) {
   if (p.shortStack && len === 3) out.push({ card: 'short-stack', pts: p.shortStackPts || 3 }); // a challenge may pay more than the card
   if (p.longHaul && len === sizeOf(state)) out.push({ card: 'long-haul', pts: 8 });
   if (p.diagonal && isDiagonal(cells, sizeOf(state))) out.push({ card: 'diagonal', pts: 5 });
+  if (p.heavy && heavy) out.push({ card: 'heavy', pts: heavy });
+  if (p.doubleWord !== null && p.doubleWord !== undefined && cells.includes(Number(p.doubleWord))) out.push({ card: 'double-word', pts: letters });
+  if (p.bonusLine && cells.every((c) => (p.bonusLine.axis === 'row' ? gridOfState(state).rowOf(c) : gridOfState(state).colOf(c)) === p.bonusLine.index)) out.push({ card: 'bonus-line', pts: p.bonusLinePts || 10 });
   return out.filter((x) => x.pts > 0);
 }
 
@@ -581,6 +590,7 @@ export function lockWord(state, candidate) {
     const len = candidate.cells.length;
     if (p.double) p.double = false; // the next lock, whatever its length
     if (p.stretch && len >= 4) p.stretch = false; // waits for a word long enough
+    if (p.doubleWord !== null && p.doubleWord !== undefined && candidate.cells.includes(Number(p.doubleWord))) p.doubleWord = null; // the Double Word tile pays for one word
     for (const x of extras) p.log.push({ card: x.card, pts: x.pts, word: candidate.word });
     next.perk = p;
     next.perkPoints = (state.perkPoints || 0) + extrasTotal(extras);

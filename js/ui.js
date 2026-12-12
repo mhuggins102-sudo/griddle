@@ -17,6 +17,7 @@ import { openSheet, closeSheet } from './sheet.js';
 import { setSoundEnabled, setSoundStyle, audioState } from './sound.js';
 import { turnLimit } from './words.js';
 import { CARDS, CARD_BY_ID, FAMILIES, cardText, cardCost } from './perks.js';
+import { RELICS, KINDS, KIND_ORDER, relicText } from './relics.js';
 import {
   loadStore, saveStore, newGame, currentRound, lockBid, playAction, giveUp, runningTotal, isGameOver, advanceRound,
   summarizeGame, shareLine, recordGame, findPuzzle, defaultStore,
@@ -50,6 +51,7 @@ async function boot() {
   $('#opt-practice').checked = !!ui.store.settings.practice;
   $('#opt-show-words').checked = !!ui.store.settings.showWords;
   $('#opt-mamacita').checked = !!ui.store.settings.mamacita;
+  $('#opt-relics').checked = !!ui.store.settings.relics;
   syncPracticeSub();
   $(ui.store.settings.perks ? '#opt-perks-advanced' : '#opt-perks-base').checked = true;
   $(ui.store.settings.freeMode === 'levels' ? '#opt-mode-levels' : '#opt-mode-free').checked = true;
@@ -70,7 +72,7 @@ async function boot() {
     r.addEventListener('change', () => {
       ui.store.settings.boardSize = Number(document.querySelector('input[name="opt-size"]:checked').value);
       saveStore(ui.store);
-      if (!ui.store.wordGame && ui.word) ui.word.prefetch(1, boardSize()); // level 1's board is chosen while the player decides
+      if (!ui.store.wordGame && ui.word && !relicsOn()) ui.word.prefetch(1, boardSize()); // level 1's board is chosen while the player decides
     });
   }
   $('#opt-sound').addEventListener('change', (e) => {
@@ -95,6 +97,11 @@ async function boot() {
     ui.store.settings.mamacita = e.target.checked; // practice mode's house rules: words on locked tiles, and Boggle
     saveStore(ui.store);
   });
+  $('#opt-relics').addEventListener('change', (e) => {
+    ui.store.settings.relics = e.target.checked; // the experimental mode: Advanced plays Relics instead of perk cards (new runs only)
+    saveStore(ui.store);
+    syncPerksSeg();
+  });
   // Free Play: the mode, and Base or Advanced (perk cards) for Multi Round; new runs only, a run in progress keeps its mode
   for (const r of document.querySelectorAll('input[name="opt-mode"]')) {
     r.addEventListener('change', () => {
@@ -115,6 +122,8 @@ async function boot() {
   for (const r of document.querySelectorAll('input[name="opt-size"]')) r.addEventListener('change', perkList);
   $('#help-challenges').innerHTML = GROUPS.map((g) => `<li class="help-group">${g.name}</li>` + CHALLENGES.filter((c) => c.group === g.id).map((c) => `<li><b>${escapeHtml(c.name)}</b> · ${escapeHtml(c.tag)}${c.target != null ? ` <span class="perk-cost">Target: ${c.target}</span>` : ''}<br>${escapeHtml(c.text)}</li>`).join('')).join('');
   $('#help-marathon').textContent = marathonHelp();
+  // the relics by kind, with the level each enters the pool
+  $('#help-relics').innerHTML = KIND_ORDER.map((k) => `<li class="help-group">${escapeHtml(KINDS[k])}</li>` + RELICS.filter((r) => r.kind === k).map((r) => `<li><b>${escapeHtml(r.name)}</b>${r.from > 1 ? ` <span class="perk-cost relic-from">from level ${r.from}</span>` : ''}<br>${escapeHtml(relicText(r, boardSize()))}</li>`).join('')).join('');
   try {
     const res = await fetch('data/puzzles.json', { cache: 'no-cache' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -163,6 +172,12 @@ function showScreen(id) {
   window.scrollTo(0, 0);
 }
 
+/** Whether Advanced would start a Relics run (the experimental toggle, with Advanced chosen, outside practice mode): its boards are dealt at random, so none is prepared ahead. */
+function relicsOn() {
+  const s = ui.store.settings;
+  return !!(s.relics && s.perks && !s.practice);
+}
+
 /** Perk cards belong to Multi Round, outside practice mode: the Base / Advanced switch is dimmed while Single Round is chosen or practice mode is on. */
 function syncPerksSeg() {
   const single = document.querySelector('input[name="opt-mode"]:checked').value === 'free';
@@ -170,6 +185,7 @@ function syncPerksSeg() {
   const off = single || practice;
   $('#opt-perks-seg').classList.toggle('disabled', off);
   for (const r of document.querySelectorAll('input[name="opt-perks"]')) r.disabled = off;
+  $('#opt-perks-advanced-sub').textContent = ui.store.settings.relics ? 'relics (experimental)' : 'gold and perk cards';
   $('#freeplay-perknote').hidden = !(practice && !single);
 }
 
@@ -235,7 +251,7 @@ function showHome() {
   else dailySub = 'Same for everyone • One try';
   $('#daily-sub').textContent = dailySub;
   showScreen('screen-home'); // the figures live on the Stats screen
-  if (!fg && ui.word) ui.word.prefetch(1, boardSize()); // a new run's first board is chosen while the player is here
+  if (!fg && ui.word && !relicsOn()) ui.word.prefetch(1, boardSize()); // a new run's first board is chosen while the player is here (a Relics run deals at random)
 }
 
 const MODE_NAMES = { levels: 'Multi Round', free: 'Single Round', daily: 'Daily Grid', challenge: 'Challenge' };
@@ -452,7 +468,7 @@ function describeSaved(g) {
   const size = g.size || Math.round(Math.sqrt(g.state.board.length));
   const lim = turnLimit(g.state); // the engine's count: the size's, a challenge's own, plus any turns a card added
   const turn = Math.min((g.state.turns || 0) + 1, lim);
-  const perks = g.perks && !g.perks.retry ? ` · ◆ ${g.perks.gold}` : '';
+  const perks = g.perks && !g.perks.retry ? ` · ◆ ${g.perks.gold}` : g.relics ? ` · ✦ ${g.relics.kept.length} relic${g.relics.kept.length === 1 ? '' : 's'}` : '';
   const where = g.mode === 'levels' ? `Level ${g.level || 1} · ` : g.mode === 'challenge' ? `${savedChallengeName(g)} · ` : g.replay ? 'Replay · ' : '';
   return `${size === 6 ? '6×6 · ' : ''}${where}turn ${turn} of ${lim} · ${g.state.score || 0} points${perks}${g.practice && g.mode !== 'daily' ? ' · practice' : ''}`;
 }

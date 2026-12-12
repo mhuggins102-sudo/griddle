@@ -81,8 +81,12 @@ export function cardText(card, size = 5) {
 /** How a scoring line is labelled on the result card and in the words popup. */
 export function perkLabel(card) {
   if (card === 'squares') return 'Letter squares';
+  if (RELIC_LABELS[card]) return RELIC_LABELS[card];
   return CARD_BY_ID[card] ? CARD_BY_ID[card].name : card;
 }
+
+/** The scoring lines that belong to Relics (js/relics.js) rather than to a card. */
+const RELIC_LABELS = { heavy: 'Heavy Hitters', 'double-word': 'Double Word', 'bonus-line': 'Bonus Line', 'premium-squares': 'Premium Squares' };
 
 /** The empty per-board perk record (state.perk). */
 export function emptyPerk() {
@@ -288,7 +292,12 @@ export function peekDraws(state, n = 1) {
 // ---------------------------------------------------------------------------
 // Board actions
 
-const ACTION_COST = { pswap: 1, rotate: 1, setletter: 1, draw3: 1, unlock: 0, locktile: 0, exchange: 1, freshline: 1, slideN: 1, trade: 1, wildcard: 1, squares: 0, sticker: 0, flag: 0, turns: 0 };
+const ACTION_COST = { pswap: 1, rotate: 1, setletter: 1, draw3: 1, unlock: 0, locktile: 0, exchange: 1, freshline: 1, slideN: 1, trade: 1, wildcard: 1, letterchange: 1, squares: 0, sticker: 0, flag: 0, turns: 0 };
+
+/** The turns an action costs by itself (a relic plays it free). */
+export function actionTurns(type) {
+  return ACTION_COST[type] || 0;
+}
 
 /**
  * Apply a perk action; returns the new state (input untouched). Throws on an illegal target.
@@ -303,16 +312,19 @@ const ACTION_COST = { pswap: 1, rotate: 1, setletter: 1, draw3: 1, unlock: 0, lo
  *   { type: 'slideN', axis, index, dir, steps }   the line slides steps (2 or more) steps, one turn
  *   { type: 'trade', a, b }              the letters of any two tiles change places, one turn
  *   { type: 'wildcard', cell }           one turn
+ *   { type: 'letterchange', from, to }   every unlocked tile reading `from` becomes `to` (Letter Change, a relic), one turn
  *   { type: 'squares', cells: [{ cell, mult }], card }   card: the card laying them, credited when they pay
  *   { type: 'sticker', cell }            +5 for every word through the cell
  *   { type: 'flag', key, value }         double | stretch | crossroads | diagonal | openField | shortStack | longHaul | headStart | choiceDraw | peek | hint | diagonalSwap
  *   { type: 'turns', n }                 extra turns
+ * opts.free: the action costs no turn (an active relic).
  */
-export function applyPerkAction(state, action) {
+export function applyPerkAction(state, action, opts = {}) {
   const g = gridOfState(state);
   const p = state.perk || emptyPerk();
-  const cost = ACTION_COST[action.type];
-  if (cost === undefined) throw new Error(`Unknown perk action: ${action.type}`);
+  const base = ACTION_COST[action.type];
+  if (base === undefined) throw new Error(`Unknown perk action: ${action.type}`);
+  const cost = opts.free ? 0 : base;
   if (state.turns + cost > turnLimit(state)) throw new Error('No turns left');
   const next = {
     ...state,
@@ -458,6 +470,15 @@ export function applyPerkAction(state, action) {
       delete next.perk.squares[action.cell]; // a wild scores 0: nothing to multiply
       break;
     }
+    case 'letterchange': {
+      if (!LETTERS.includes(action.from) || !LETTERS.includes(action.to)) throw new Error('Not a letter');
+      if (action.from === action.to) throw new Error('Pick a different letter');
+      const cells = state.board.map((ch, i) => i).filter((i) => state.board[i] === action.from && !isLocked(state, i));
+      if (!cells.length) throw new Error(`No unlocked ${action.from} on the board`);
+      for (const c of cells) next.board[c] = action.to;
+      next.changed = cells; // for the animation
+      break;
+    }
     case 'squares': {
       next.perk.squareCard = { ...(p.squareCard || {}) };
       for (const { cell, mult } of action.cells || []) {
@@ -475,7 +496,7 @@ export function applyPerkAction(state, action) {
       break;
     }
     case 'flag': {
-      if (!['double', 'stretch', 'crossroads', 'diagonal', 'openField', 'shortStack', 'longHaul', 'headStart', 'choiceDraw', 'peek', 'hint', 'diagonalSwap'].includes(action.key)) throw new Error('Unknown perk flag');
+      if (!['double', 'stretch', 'crossroads', 'diagonal', 'openField', 'shortStack', 'longHaul', 'headStart', 'choiceDraw', 'peek', 'hint', 'diagonalSwap', 'heavy'].includes(action.key)) throw new Error('Unknown perk flag');
       next.perk[action.key] = action.value;
       break;
     }
