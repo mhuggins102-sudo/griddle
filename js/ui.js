@@ -17,6 +17,7 @@ import { openSheet, closeSheet } from './sheet.js';
 import { setSoundEnabled, setSoundStyle, audioState } from './sound.js';
 import { turnLimit } from './words.js';
 import { CARDS, CARD_BY_ID, FAMILIES, cardText, cardCost } from './perks.js';
+import { RELICS, KINDS, KIND_ORDER, relicText } from './relics.js';
 import {
   loadStore, saveStore, newGame, currentRound, lockBid, playAction, giveUp, runningTotal, isGameOver, advanceRound,
   summarizeGame, shareLine, recordGame, findPuzzle, defaultStore,
@@ -50,6 +51,7 @@ async function boot() {
   $('#opt-practice').checked = !!ui.store.settings.practice;
   $('#opt-show-words').checked = !!ui.store.settings.showWords;
   $('#opt-mamacita').checked = !!ui.store.settings.mamacita;
+  $('#opt-relics').checked = !!ui.store.settings.relics;
   syncPracticeSub();
   $(ui.store.settings.perks ? '#opt-perks-advanced' : '#opt-perks-base').checked = true;
   $(ui.store.settings.freeMode === 'levels' ? '#opt-mode-levels' : '#opt-mode-free').checked = true;
@@ -70,7 +72,7 @@ async function boot() {
     r.addEventListener('change', () => {
       ui.store.settings.boardSize = Number(document.querySelector('input[name="opt-size"]:checked').value);
       saveStore(ui.store);
-      if (!ui.store.wordGame && ui.word) ui.word.prefetch(1, boardSize()); // level 1's board is chosen while the player decides
+      if (!ui.store.wordGame && ui.word && !relicsOn()) ui.word.prefetch(1, boardSize()); // level 1's board is chosen while the player decides
     });
   }
   $('#opt-sound').addEventListener('change', (e) => {
@@ -95,6 +97,11 @@ async function boot() {
     ui.store.settings.mamacita = e.target.checked; // practice mode's house rules: words on locked tiles, and Boggle
     saveStore(ui.store);
   });
+  $('#opt-relics').addEventListener('change', (e) => {
+    ui.store.settings.relics = e.target.checked; // the experimental mode: Advanced plays Relics instead of perk cards (new runs only)
+    saveStore(ui.store);
+    syncPerksSeg();
+  });
   // Free Play: the mode, and Base or Advanced (perk cards) for Multi Round; new runs only, a run in progress keeps its mode
   for (const r of document.querySelectorAll('input[name="opt-mode"]')) {
     r.addEventListener('change', () => {
@@ -115,6 +122,8 @@ async function boot() {
   for (const r of document.querySelectorAll('input[name="opt-size"]')) r.addEventListener('change', perkList);
   $('#help-challenges').innerHTML = GROUPS.map((g) => `<li class="help-group">${g.name}</li>` + CHALLENGES.filter((c) => c.group === g.id).map((c) => `<li><b>${escapeHtml(c.name)}</b> · ${escapeHtml(c.tag)}${c.target != null ? ` <span class="perk-cost">Target: ${c.target}</span>` : ''}<br>${escapeHtml(c.text)}</li>`).join('')).join('');
   $('#help-marathon').textContent = marathonHelp();
+  // the relics by kind, with the level each enters the pool
+  $('#help-relics').innerHTML = KIND_ORDER.map((k) => `<li class="help-group">${escapeHtml(KINDS[k])}</li>` + RELICS.filter((r) => r.kind === k).map((r) => `<li><b>${escapeHtml(r.name)}</b>${r.from > 1 ? ` <span class="perk-cost relic-from">from level ${r.from}</span>` : ''}<br>${escapeHtml(relicText(r, boardSize()))}</li>`).join('')).join('');
   try {
     const res = await fetch('data/puzzles.json', { cache: 'no-cache' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -163,6 +172,12 @@ function showScreen(id) {
   window.scrollTo(0, 0);
 }
 
+/** Whether Advanced would start a Relics run (the experimental toggle, with Advanced chosen, outside practice mode): its boards are dealt at random, so none is prepared ahead. */
+function relicsOn() {
+  const s = ui.store.settings;
+  return !!(s.relics && s.perks && !s.practice);
+}
+
 /** Perk cards belong to Multi Round, outside practice mode: the Base / Advanced switch is dimmed while Single Round is chosen or practice mode is on. */
 function syncPerksSeg() {
   const single = document.querySelector('input[name="opt-mode"]:checked').value === 'free';
@@ -170,6 +185,7 @@ function syncPerksSeg() {
   const off = single || practice;
   $('#opt-perks-seg').classList.toggle('disabled', off);
   for (const r of document.querySelectorAll('input[name="opt-perks"]')) r.disabled = off;
+  $('#opt-perks-advanced-sub').textContent = ui.store.settings.relics ? 'relics (experimental)' : 'gold and perk cards';
   $('#freeplay-perknote').hidden = !(practice && !single);
 }
 
@@ -235,7 +251,7 @@ function showHome() {
   else dailySub = 'Same for everyone • One try';
   $('#daily-sub').textContent = dailySub;
   showScreen('screen-home'); // the figures live on the Stats screen
-  if (!fg && ui.word) ui.word.prefetch(1, boardSize()); // a new run's first board is chosen while the player is here
+  if (!fg && ui.word && !relicsOn()) ui.word.prefetch(1, boardSize()); // a new run's first board is chosen while the player is here (a Relics run deals at random)
 }
 
 const MODE_NAMES = { levels: 'Multi Round', free: 'Single Round', daily: 'Daily Grid', challenge: 'Challenge' };
@@ -452,18 +468,18 @@ function describeSaved(g) {
   const size = g.size || Math.round(Math.sqrt(g.state.board.length));
   const lim = turnLimit(g.state); // the engine's count: the size's, a challenge's own, plus any turns a card added
   const turn = Math.min((g.state.turns || 0) + 1, lim);
-  const perks = g.perks && !g.perks.retry ? ` · ◆ ${g.perks.gold}` : '';
+  const perks = g.perks && !g.perks.retry ? ` · ◆ ${g.perks.gold}` : g.relics ? ` · ✦ ${g.relics.kept.length} relic${g.relics.kept.length === 1 ? '' : 's'}` : '';
   const where = g.mode === 'levels' ? `Level ${g.level || 1} · ` : g.mode === 'challenge' ? `${savedChallengeName(g)} · ` : g.replay ? 'Replay · ' : '';
   return `${size === 6 ? '6×6 · ' : ''}${where}turn ${turn} of ${lim} · ${g.state.score || 0} points${perks}${g.practice && g.mode !== 'daily' ? ' · practice' : ''}`;
 }
 
-/** Start a fresh game of a mode; the saved game, if any, is gone by now. The daily is today's grid, or yesterday's once today's is done. */
-function startMode(mode, id = null) {
+/** Start a fresh game of a mode; the saved game, if any, is gone by now. The daily is today's grid, or yesterday's once today's is done; `beat` is a link's score to beat. */
+function startMode(mode, id = null, beat = null) {
   ui.store[gameSlot(mode)] = null;
-  if (mode === 'free' && id && id.board) ui.word.start(false, { mode: 'free', board: id.board, drawSeed: id.drawSeed, size: id.size, shared: true, beat: id.score }); // a grid from a link, with the sharer's score to beat
+  if (mode === 'free' && id && id.board) ui.word.start(false, { mode: 'free', board: id.board, drawSeed: id.drawSeed, size: id.size, shared: true, beat }); // a grid from a link
   else if (mode === 'levels') ui.word.start(false, { mode: 'levels', level: 1, size: boardSize() });
   else if (mode === 'challenge') ui.word.start(false, { mode: 'challenge', challenge: id });
-  else if (mode === 'daily') ui.word.start(false, { mode: 'daily', day: id || dailyTarget(ui.store.word) || dailyKey() });
+  else if (mode === 'daily') ui.word.start(false, { mode: 'daily', day: id || dailyTarget(ui.store.word) || dailyKey(), beat });
   else ui.word.start(false, { mode: 'free', size: boardSize() });
 }
 
@@ -475,9 +491,9 @@ function openShared(asked) {
       showToast(`You have played ${dayPossessive(asked.daily)} grid: here is its board`, 3500);
       return ui.leaderboard.openDaily(asked.daily);
     }
-    return chooseMode('daily', asked.daily);
+    return chooseMode('daily', asked.daily, asked.score);
   }
-  return chooseMode('free', { board: asked.board, drawSeed: asked.drawSeed ?? randomSeed(), size: asked.size, score: asked.score });
+  return chooseMode('free', { board: asked.board, drawSeed: asked.drawSeed ?? randomSeed(), size: asked.size }, asked.score);
 }
 
 /** The saved game of a kind is given up for another of that kind. A daily grid given up is noted, without a score, and stays open to play again. */
@@ -495,25 +511,25 @@ function giveUpSaved(mode) {
   saveStore(ui.store);
 }
 
-let resumeChoice = null; // the mode (and challenge) the player pressed while a game was saved
+let resumeChoice = null; // the mode (and challenge, or a link's score to beat) the player pressed while a game was saved
 
 /**
  * A mode was chosen. Only a game of the same kind matters (a challenge and a Single Round can both be in
  * progress): with none saved the game starts; the daily grid in progress simply carries on when it is the
  * one asked for; otherwise a sheet offers to continue the saved game or to start the chosen one instead.
  */
-function chooseMode(mode, id = null) {
+function chooseMode(mode, id = null, beat = null) {
   const g = ui.store[gameSlot(mode)];
   if (mode === 'challenge') {
     const m = marathonState(ui.store.word);
     if (m && m.beaten[id] !== undefined) return showToast('Beaten in this marathon already', 2500);
   }
-  if (!g || !g.state) return startMode(mode, id);
+  if (!g || !g.state) return startMode(mode, id, beat);
   const wantDay = mode === 'daily' ? id || dailyTarget(ui.store.word) || dailyKey() : null;
-  if (mode === 'daily' && g.mode === 'daily' && g.daily === wantDay) return ui.word.start(true, { mode }); // the daily in progress is only ever continued
+  if (mode === 'daily' && g.mode === 'daily' && g.daily === wantDay) return ui.word.start(true, { mode, beat }); // the daily in progress is only ever continued (a link's score to beat comes along)
   const saved = g.mode === 'challenge' ? `${savedChallengeName(g)} challenge` : MODE_NAMES[g.mode] || 'Game';
   const dailySaved = g.mode === 'daily' && g.daily;
-  resumeChoice = { mode, id };
+  resumeChoice = { mode, id, beat };
   $('#resume-title').textContent = `${saved} in progress`;
   // the day named as the home screen and the leaderboard name it; a daily given up stays open to play again from the start
   const dayName = !dailySaved ? '' : dayPossessive(g.daily);
@@ -1218,7 +1234,7 @@ function wireEvents() {
     closeResume();
     if (!choice) return;
     giveUpSaved(choice.mode);
-    startMode(choice.mode, choice.id);
+    startMode(choice.mode, choice.id, choice.beat);
   });
   $('#btn-challenges').addEventListener('click', showChallenges);
   $('#ch-home').addEventListener('click', showHome);

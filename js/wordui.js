@@ -25,6 +25,10 @@ import {
   COVERAGE_LADDER, MAX_WILDS, moveRefusal,
 } from './words.js';
 import { botPlay, goalFor, targetBotScore, closestToTarget, CANDIDATE_BOARDS } from './wordbot.js';
+import {
+  RELIC_BY_ID, KINDS, KIND_ORDER, newRelicRun, beginRelicLevel, relicGoal, ensureOffer, offerPending as relicOfferPending, pickRelic, relicBlock, relicName, relicText,
+  placementText, levelNotes, netCatches, timeBankAfterPass, changeableLetters,
+} from './relics.js';
 import { play } from './sound.js';
 import { encodeBoard, decodeBoard, shareLink, bagForBoard, renderShareCard } from './share.js';
 
@@ -133,6 +137,10 @@ export function initWordMode(ctx) {
   const perksEnabled = () => !!(ctx.store.settings && ctx.store.settings.perks && !ctx.store.settings.practice); // Advanced under Free Play; never in practice mode
   /** A run earning gold and shopping between levels (a retry carries a hand but earns nothing). */
   const perkRun = () => !!(w.game && w.game.perks && !w.game.perks.retry);
+  const relics = () => (w.game && w.game.relics) || null; // the Relics run record (what is kept, what is used this level), or null
+  const relicsEnabled = () => perksEnabled() && !!ctx.store.settings.relics; // the experimental toggle: Advanced plays Relics instead of perk cards
+  const nameOf = (id) => (CARD_BY_ID[id] && CARD_BY_ID[id].name) || (RELIC_BY_ID[id] && RELIC_BY_ID[id].name) || 'A card';
+  const offerPending = () => relicOfferPending(relics()); // a passed level still waiting for its relic to be chosen
   const reduceMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   async function ensureDict() {
@@ -262,7 +270,7 @@ export function initWordMode(ctx) {
 
   /** An old save without the bot's figures gets them in the background (the goal itself is fixed by the level). */
   function ensureBotData(game) {
-    if (game.mode !== 'levels' || game.botScore !== null || game.retry) return;
+    if (game.mode !== 'levels' || game.botScore !== null || game.retry || game.relics) return; // a Relics board is random: no bot figure to show
     runBot(game.seed, game.size).then((result) => {
       if (w.game !== game || game.botScore !== null) return;
       Object.assign(game, botData(result));
@@ -301,6 +309,7 @@ export function initWordMode(ctx) {
       if (w.game.practice === undefined) w.game.practice = false;
       if (w.game.mode === 'levels' && w.game.goal === null) w.game.goal = goalFor(w.game.level, w.game.size); // a save from the bot-set days
       if (w.game.perks === undefined) w.game.perks = null;
+      if (w.game.relics === undefined) w.game.relics = null;
       if (w.game.perks && !w.game.state.perk) w.game.state.perk = emptyPerk();
       if (w.game.daily === undefined) w.game.daily = null;
       if (w.game.challenge === undefined) w.game.challenge = null;
@@ -334,8 +343,13 @@ export function initWordMode(ctx) {
       if (opts.mode === 'challenge' && !ch) return;
       const size = daily ? daily.size : ch ? ch.size : SIZES.includes(opts.size) ? opts.size : 5;
       const level = opts.level || 1;
+      const levelsMode = (opts.mode || 'free') === 'levels';
+      // Relics: a new run starts one when the toggle is on (under Advanced); the next level carries the run on. Its boards are dealt at random.
+      let relicRun = null;
+      if (opts.relics) relicRun = opts.relics;
+      else if (levelsMode && !opts.retry && level === 1 && opts.seed === undefined && relicsEnabled()) relicRun = newRelicRun(size);
       // a level's board is chosen to fit its goal; the choice is usually made ahead of time
-      const prepared = (opts.mode || 'free') === 'levels' && !opts.retry && opts.seed === undefined ? await takePrepared(level, size) : null;
+      const prepared = levelsMode && !opts.retry && opts.seed === undefined && !relicRun ? await takePrepared(level, size) : null;
       const seed = daily ? daily.seed : prepared ? prepared.seed : (opts.seed ?? randomSeed());
       const drawSeed = daily ? daily.drawSeed : (opts.drawSeed ?? randomSeed());
       let state;
@@ -349,7 +363,7 @@ export function initWordMode(ctx) {
       // retry of a lost board gets the gold and the shop it had going in, but earns nothing
       let run = null;
       if (opts.perks) run = opts.perks;
-      else if ((opts.mode || 'free') === 'levels' && !opts.retry && level === 1 && perksEnabled()) run = newPerkRun(size);
+      else if (levelsMode && !opts.retry && level === 1 && perksEnabled() && !relicRun) run = newPerkRun(size);
       else if (opts.retry && opts.retry.perks) {
         const snap = opts.retry.perks;
         run = { gold: snap.gold, deck: (snap.deck || []).slice(), goldRush: false, gained: 0, levelStart: { gold: snap.gold, deck: (snap.deck || []).slice() }, retry: true };
@@ -358,17 +372,23 @@ export function initWordMode(ctx) {
         beginLevel(run);
         state.perk = emptyPerk();
       }
+      if (relicRun) {
+        state.perk = emptyPerk();
+        beginRelicLevel(relicRun, state, level); // the passives go on, the placed relics land, the actives are fresh
+      }
       w.game = {
         seed,
         drawSeed,
         size,
         state,
         perks: run,
+        relics: relicRun,
+        netPass: false, // Safety Net let this board pass short of its goal
         runId: opts.runId || `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`, // ties the levels of one run together in the stats
         startedAt: new Date().toISOString(),
         mode: opts.mode || 'free',
         level,
-        goal: (opts.mode || 'free') === 'levels' ? goalFor(level, size) : null,
+        goal: levelsMode ? (relicRun ? relicGoal(level, size) : goalFor(level, size)) : null,
         botScore: prepared ? prepared.botScore : null,
         botFinal: prepared ? prepared.botFinal : null,
         botWords: prepared ? prepared.botWords : null,
@@ -404,11 +424,13 @@ export function initWordMode(ctx) {
     closePreview();
     closeCardDialog();
     closeSheet($('#w-shop'));
+    closeSheet($('#w-relics'));
     ctx.showScreen('screen-word');
     ensureBoard(w.game.size);
-    if (opts.shared && !resume) {
-      w.game.shared = true; // a board from a link: known to whoever shared it, so it is not posted to the leaderboard
-      if (Number.isInteger(opts.beat)) w.game.beat = opts.beat; // the sharer's score, the one the link asked the player to beat
+    if (opts.shared && !resume) w.game.shared = true; // a board from a link: known to whoever shared it, so it is not posted to the leaderboard
+    if (Number.isInteger(opts.beat) && (!resume || w.game.beat == null)) { // the sharer's score, the one the link asked the player to beat (a shared grid or a day's grid; a day's grid already under way takes it too)
+      w.game.beat = opts.beat;
+      persist();
     }
     if (!w.game.startBoard && w.game.state.turns === 0) {
       w.game.startBoard = encodeBoard(w.game.state.board); // the letters as dealt, for the share and a replay
@@ -424,18 +446,20 @@ export function initWordMode(ctx) {
     $('#w-locked').hidden = false;
     $('#w-strip').hidden = false;
     renderAll();
+    const beat = w.game.beat ? ` · score to beat ${w.game.beat}` : ''; // from a link that asked "Can you beat my N?"
     if (opts.note) say(opts.note, 'good', 2800);
     else if (opts.retry) say(`Replaying the board that ended your run · goal ${opts.retry.goal} · not counted in stats`, '', 3500);
     else if (opts.replay) say('Replaying this board · not counted in your stats', '', 3000);
-    else if (w.game.shared && !resume && !w.game.practice) say(`A shared board · ${w.game.beat ? `score to beat ${w.game.beat} · ` : ''}counts in your stats, not on the leaderboard`, '', 3500); // under practice mode the practice line below says what counts
-    else if (w.game.mode === 'daily') say(`${dayPossessive(w.game.daily)} Daily Grid · the same board for everyone · one try`, '', 3500);
+    else if (w.game.shared && !resume && !w.game.practice) say(`A shared board${beat} · counts in your stats, not on the leaderboard`, '', 3500); // under practice mode the practice line below says what counts
+    else if (w.game.mode === 'daily') say(`${dayPossessive(w.game.daily)} Daily Grid${beat || ' · the same board for everyone'} · one try`, '', 3500);
+    else if (w.game.relics && !resume && w.game.level === 1) say('Relics run · beat a level to choose a relic · not counted in stats', '', 3500);
     else if (challenge()) { /* the rule line over the board says the twist; nothing under the board */ }
-    else if (practiceLive()) say(`Practice board · Undo on${wordsOption() ? ' · words shown' : ''} · not counted in stats`, '', 3500);
-    else if (w.game.practice && w.game.mode !== 'daily') say('Practice board · not counted in stats', '', 3500); // marked practice earlier, the setting since switched off
+    else if (practiceLive()) say(`Practice board${beat} · Undo on${wordsOption() ? ' · words shown' : ''} · not counted in stats`, '', 3500);
+    else if (w.game.practice && w.game.mode !== 'daily') say(`Practice board${beat} · not counted in stats`, '', 3500); // marked practice earlier, the setting since switched off
     ensureBotData(w.game);
     const pk0 = w.game.state.perk;
     if (pk0 && choiceDrawOn(w.game.state) && pk0.choiceCell != null && canInteract()) openDraw3(pk0.choiceCell); // a Choice Draw left mid-choice: its three letters again, for the same tile
-    if (isLevels() && !w.game.retry) prefetch(w.game.level + 1, w.game.size); // the next board is chosen while this one is played
+    if (isLevels() && !w.game.retry && !w.game.relics) prefetch(w.game.level + 1, w.game.size); // the next board is chosen while this one is played (Relics deals at random)
     // a board saved in its last moment (full, or a level run out of turns) is scored straight away
     const st = w.game.state;
     if (!goalReached() && (isBoardFull(st) || st.turns >= turnLimit(st) || (w.game.retry && finalScore(st) >= w.game.goal) || deadEnd(st))) finish(true); // any mode: a board saved with its last turn spent (or run dry under a challenge's rules) is scored on resume
@@ -443,7 +467,7 @@ export function initWordMode(ctx) {
     if (!resume && !ctx.store.settings.tutorialSeen) {
       ctx.store.settings.tutorialSeen = true;
       ctx.saveStore(ctx.store);
-      ctx.openTutorial(w.game.size, { mode: w.game.mode, goal: w.game.goal, perks: !!w.game.perks, turns: turnLimit(w.game.state), freeMoves: !!(rules() && rules().freeMoves) });
+      ctx.openTutorial(w.game.size, { mode: w.game.mode, goal: w.game.goal, perks: !!w.game.perks, relics: !!w.game.relics, turns: turnLimit(w.game.state), freeMoves: !!(rules() && rules().freeMoves) });
     }
   }
 
@@ -481,7 +505,7 @@ export function initWordMode(ctx) {
     const lim = limit();
     // the turn in play; once play has stopped (goal reached, board full or otherwise about to be scored, board over)
     // the turns used, so the count never advances past the last move played
-    const stopped = w.over || !!w.finishTimer || isBoardFull(st) || (w.game.goal !== null && w.game.mode === 'levels' && finalScore(st) >= w.game.goal);
+    const stopped = w.over || !!w.finishTimer || isBoardFull(st) || goalReached();
     $('#w-turn').textContent = `${stopped ? st.turns : Math.min(st.turns + 1, lim)}/${lim}`;
     $('#w-score').textContent = String(finalScore(st));
     const track = $('#w-turntrack');
@@ -506,11 +530,16 @@ export function initWordMode(ctx) {
     const bagBtn = $('#w-bag-btn');
     bagBtn.hidden = w.over;
     bagBtn.setAttribute('aria-pressed', w.showBag ? 'true' : 'false');
-    // the shop button shows the gold itself
+    // the shop button shows the gold itself; in Relics it shows how many relics are kept and opens their sheet
     const shopBtn = $('#w-hand');
     const run = perks();
-    shopBtn.hidden = !run || w.over;
-    if (run && !shopBtn.hidden) {
+    const rr = relics();
+    shopBtn.hidden = (!run && !rr) || w.over;
+    shopBtn.classList.toggle('relic-btn', !!rr);
+    if (rr && !shopBtn.hidden) {
+      $('#w-hand-goldface').textContent = `✦ ${rr.kept.length}`;
+      shopBtn.setAttribute('aria-label', `Relics: ${rr.kept.length} kept`);
+    } else if (run && !shopBtn.hidden) {
       $('#w-hand-goldface').textContent = `◆ ${run.gold}`;
       shopBtn.setAttribute('aria-label', `Shop: ${run.gold} gold`);
     }
@@ -555,12 +584,14 @@ export function initWordMode(ctx) {
       t.classList.toggle('inert', inert);
       const sq = pk && pk.squares && pk.squares[i];
       const stick = pk && pk.stickers && pk.stickers[i];
-      setBadge(t, sq ? `×${sq}` : stick ? `+${stick}` : '', sq ? `sq${sq}` : 'sticker');
+      const dw = !!pk && pk.doubleWord !== null && pk.doubleWord !== undefined && Number(pk.doubleWord) === i; // the Double Word relic's tile
+      setBadge(t, sq ? `×${sq}` : stick ? `+${stick}` : dw ? 'W×2' : '', sq ? `sq${sq}` : stick ? 'sticker' : 'dw');
+      t.classList.toggle('bline', !!pk && !!pk.bonusLine && (pk.bonusLine.axis === 'row' ? rowOf(i) : colOf(i)) === pk.bonusLine.index); // the Bonus Line relic's line
       t.classList.toggle('perk-ok', !!valid && valid.has(i));
       t.classList.toggle('perk-picked', !!w.perk && w.perk.picked.includes(i));
       t.classList.toggle('hinted', !!hint && hint.cells.includes(i));
       t.classList.toggle('preview-on', !!pv && !!pv.cells && pv.cells.includes(i));
-      const extra = sq ? `, letter ×${sq}` : stick ? `, +${stick} when locked` : '';
+      const extra = sq ? `, letter ×${sq}` : stick ? `, +${stick} when locked` : dw ? ', Double Word tile' : '';
       t.setAttribute('aria-label', `Row ${rowOf(i) + 1} column ${colOf(i) + 1}: ${st.board[i] === WILD ? 'wild' : st.board[i]}${locked ? ', locked' : ''}${extra}`);
     }
     boardEl.classList.toggle('frozen', goalReached() && !w.over);
@@ -574,8 +605,9 @@ export function initWordMode(ctx) {
     const el = $('#w-bag');
     el.hidden = !w.showBag || w.over;
     if (el.hidden) return;
-    const peek = w.game.state.perk && w.game.state.perk.peek ? peekDraws(w.game.state, 1)[0] : null;
-    el.innerHTML = `<div class="bag-title">In the bag: ${bagTotal(bag)} letters${peek ? ` · next draw: ${peek}` : ''}</div>`;
+    const st = w.game.state;
+    const peek = st.perk && st.perk.peek ? peekDraws(st, choiceDrawOn(st) ? 3 : 1) : []; // with Choice Draw on, the three a Draw would offer
+    el.innerHTML = `<div class="bag-title">In the bag: ${bagTotal(bag)} letters${peek.length ? ` · next draw${peek.length > 1 ? ' offers' : ''}: ${peek.join(' ')}` : ''}</div>`;
     for (const ch of LETTERS) {
       const chip = document.createElement('span');
       chip.className = `bag-letter${bag[ch] === 0 ? ' empty' : ''}`;
@@ -644,6 +676,14 @@ export function initWordMode(ctx) {
   function renderRule() {
     const ch = challenge();
     const line = $('#w-rule');
+    if (!ch && relics()) {
+      // Relics: the placed relics a player has to find on the board (a line, a tile) are named over it
+      const notes = levelNotes(w.game.state);
+      line.hidden = !notes.length || w.over;
+      $('#w-rule-name').textContent = 'Relics:';
+      $('#w-rule-text').textContent = notes.join(' · ');
+      return;
+    }
     line.hidden = !ch || w.over;
     if (!ch) return;
     $('#w-rule-name').textContent = `${ch.name}:`;
@@ -692,7 +732,7 @@ export function initWordMode(ctx) {
       $('#w-advance').hidden = true;
       return;
     }
-    const reached = score >= g.goal;
+    const reached = score >= g.goal || !!g.netPass; // Safety Net (a relic) lets a near miss pass
     $('#w-goalbar-text').textContent = `${score} / ${g.goal}`;
     $('#w-goalbar-fill').style.setProperty('--p', String(Math.max(0, Math.min(1, score / g.goal))));
     if (reached && !g.goalCelebrated && !w.over) {
@@ -703,6 +743,7 @@ export function initWordMode(ctx) {
         g.perks.gold += g.perks.gained;
         $('#w-hand-goldface').textContent = `◆ ${g.perks.gold}`;
       }
+      if (relics()) relicsBank(g); // Time Bank: the turns to spare carry on
       persist();
       bar.classList.add('celebrate');
       setTimeout(() => bar.classList.remove('celebrate'), 800);
@@ -808,7 +849,14 @@ export function initWordMode(ctx) {
   /** In a level run, play stops the moment the goal is reached; Next level is the only way on. */
   function goalReached() {
     const g = w.game;
-    return !!g && g.mode === 'levels' && g.goal !== null && finalScore(g.state) >= g.goal;
+    return !!g && g.mode === 'levels' && g.goal !== null && (finalScore(g.state) >= g.goal || !!g.netPass);
+  }
+
+  /** A Relics level is passed: Time Bank keeps the turns to spare (capped) for the next level. */
+  function relicsBank(g) {
+    const rr = g.relics;
+    if (!rr) return;
+    rr.bank = rr.kept.includes('time-bank') ? timeBankAfterPass(g.state) : 0;
   }
 
   function canInteract() {
@@ -1300,7 +1348,7 @@ export function initWordMode(ctx) {
     draw.hidden = !!moveRefusal(st, 'draw');
     draw.disabled = bagTotal(st.bag) === 0;
     const pk = st.perk;
-    $('#tm-draw-sub').textContent = choiceDrawOn(st) ? 'Pick of 3' : pk && pk.peek ? `Draw · ${peekDraws(st, 1)[0] || '?'}` : 'Draw';
+    $('#tm-draw-sub').textContent = choiceDrawOn(st) ? (pk && pk.peek ? `Pick of 3 · ${peekDraws(st, 3).join(' ') || '?'}` : 'Pick of 3') : pk && pk.peek ? `Draw · ${peekDraws(st, 1)[0] || '?'}` : 'Draw';
     menu.querySelector('[data-act="wild"]').hidden = !(locked && !isWild && st.turns + WILD_COST <= limit() && (st.wilds || 0) < MAX_WILDS && !moveRefusal(st, 'wild'));
     const rotate = menu.querySelector('[data-act="rotate"]');
     rotate.hidden = !rotor;
@@ -1604,6 +1652,14 @@ export function initWordMode(ctx) {
   /** A card is played (it left the deck when it was bought): it joins the board's record, the run is saved and the gold shown. */
   function spendCard(id) {
     const run = perks();
+    const rr = relics();
+    if (!run && rr) {
+      // Relics: an active is used for the level
+      if (id && RELIC_BY_ID[id]) rr.used[id] = true;
+      persist();
+      renderHud();
+      return;
+    }
     if (!run) return;
     run.played ||= [];
     if (id && !run.played.includes(id)) run.played.push(id);
@@ -1614,15 +1670,18 @@ export function initWordMode(ctx) {
   /** Why a card in hand cannot be played right now, or '' when it can. */
   function cardBlock(id) {
     const run = perks();
+    const rr = relics();
     const g = w.game;
-    if (!run || !g) return 'No run in play';
+    if ((!run && !rr) || !g) return 'No run in play';
     if (w.over) return 'The board is over';
-    if (w.perk) return `${CARD_BY_ID[w.perk.id] ? CARD_BY_ID[w.perk.id].name : 'A card'} is in play: finish or cancel it first`;
-    if (id === 'gold-rush' && run.goldRush) return 'Already in play';
+    if (w.perk) return `${nameOf(w.perk.id)} is in play: finish or cancel it first`;
+    if (run && id === 'gold-rush' && run.goldRush) return 'Already in play';
     if (goalReached()) return 'The goal is reached';
     if (w.animating) return 'Wait a moment';
     if (g.state.turns >= turnLimit(g.state)) return 'The turns are spent';
-    return playBlock(id, g.state, { historyLength: g.history.length, moves: g.history.filter((h) => !h.record).length });
+    const ctx2 = { historyLength: g.history.length, moves: g.history.filter((h) => !h.record).length };
+    if (rr) return relicBlock(rr, id, g.state, ctx2);
+    return playBlock(id, g.state, ctx2);
   }
 
   const costOf = (c) => cardCost(c, w.game ? w.game.size : 5);
@@ -1634,7 +1693,7 @@ export function initWordMode(ctx) {
   /** Play a card just bought: cards without a target resolve now; the others arm targeting on the board. */
   function playCard(id, opts = {}) {
     const c = CARD_BY_ID[id];
-    const why = c ? cardBlock(id) : 'Unknown card';
+    const why = c || RELIC_BY_ID[id] ? cardBlock(id) : 'Unknown card';
     if (why) {
       refund(opts.paid, id);
       return say(why, 'bad');
@@ -1687,6 +1746,18 @@ export function initWordMode(ctx) {
         g.perks.goldRush = true;
         spendCard(id);
         return say('Gold Rush: this level’s spare turns pay double gold', 'good', 3000);
+      // the relics of their own (js/relics.js)
+      case 'mulligan':
+        return mulligan();
+      case 'second-wind':
+        return secondWind();
+      case 'letter-change':
+        armCard(id, 0);
+        openLetterChange();
+        renderBoard();
+        renderStrip();
+        play('tap');
+        return undefined;
       default:
         break;
     }
@@ -1699,7 +1770,7 @@ export function initWordMode(ctx) {
 
   /** A bought card waits for its target (or, for Rewind, its step): aimed on the board, and remembered on the save so a reload refunds it. */
   function armCard(id, paid) {
-    w.perk = { id, picked: [], paid };
+    w.perk = { id, picked: [], paid, relic: !!relics() }; // a relic's action costs no turn
     w.game.pendingCard = { id, paid };
     persist();
   }
@@ -1718,7 +1789,7 @@ export function initWordMode(ctx) {
     const g = w.game;
     let next;
     try {
-      next = applyPerkAction(g.state, action);
+      next = applyPerkAction(g.state, action, { free: !!relics() });
     } catch (e) {
       refund(paid, id);
       return say(e.message, 'bad');
@@ -1737,9 +1808,10 @@ export function initWordMode(ctx) {
     const g = w.game;
     const id = w.perk ? w.perk.id : opts.card;
     const before = g.state;
+    const free = !!(w.perk && w.perk.relic); // an active relic: no turn
     let next;
     try {
-      next = applyPerkAction(before, action);
+      next = applyPerkAction(before, action, { free });
     } catch (e) {
       say(e.message, 'bad');
       return false;
@@ -1748,7 +1820,7 @@ export function initWordMode(ctx) {
     const random = action.type === 'draw3' || action.type === 'exchange' || action.type === 'freshline';
     // (the card tag keeps practice mode's Undo from taking the card's move back; Rewind takes the move and the
     // purchase back together when the card was just bought for it)
-    const record = next.turns === before.turns; // a no-turn card (a square, a sticker, a lock) changed only what is in play, no move for Fresh Deal
+    const record = next.turns === before.turns && !(free && next.board.join('') !== before.board.join('')); // a no-turn card (a square, a sticker, a lock) changed only what is in play, no move for Fresh Deal; a free relic that moved letters is a move
     g.history.push(Object.assign(w.perk ? cardSnapshot(before, id, w.perk.paid, record) : snapshotForUndo(before), random ? { undoneDraw: true } : {}, id ? { card: id } : {}));
     g.state = next;
     disarmCard();
@@ -1805,8 +1877,9 @@ export function initWordMode(ctx) {
         await animateAction(boardEl, { type: 'draw', r: rowOf(action.cell), c: colOf(action.cell) }, before.board, next.board, setFace);
         return;
       case 'exchange':
-      case 'freshline': {
-        const cells = (next.lastRedraw || []).map((x) => x.cell);
+      case 'freshline':
+      case 'letterchange': {
+        const cells = action.type === 'letterchange' ? next.changed || [] : (next.lastRedraw || []).map((x) => x.cell);
         for (const cell of cells) tileEl(cell).classList.add('spin');
         setTimeout(() => cells.forEach((cell) => setFace(tileEl(cell), next.board[cell])), 170);
         play('draw');
@@ -1928,9 +2001,10 @@ export function initWordMode(ctx) {
       exchange: `Exchange: tap up to three tiles (${pk.picked.length}/3)`,
       'fresh-line': 'Fresh Line: tap a tile in the row or column',
       'long-flick': 'Long Flick: flick a row or column',
+      'letter-change': 'Letter Change: pick the letter to change',
     };
     if (pk.id === 'exchange') return { text: texts.exchange, primary: { label: 'Done', fn: finishExchange, disabled: !pk.picked.length }, secondary: cancel };
-    return { text: texts[pk.id] || CARD_BY_ID[pk.id].name, primary: cancel, secondary: null };
+    return { text: texts[pk.id] || nameOf(pk.id), primary: cancel, secondary: null };
   }
 
   /** Put a card being targeted back in the hand, unspent (a shop price is refunded). */
@@ -2487,12 +2561,34 @@ export function initWordMode(ctx) {
     g.state.perk = { ...(prevPerk || emptyPerk()), log: [] }; // cards played before the first move (extra turns, squares, flags) carry over to the new board
     g.history = [];
     Object.assign(g, { botScore: prep.botScore, botFinal: prep.botFinal, botWords: prep.botWords });
+    showRedeal(g, 'Fresh Deal: a new board for the same goal');
+  }
+
+  /** Mulligan (a relic): before the first move, the letters are dealt afresh at random; the relics laid on the board stay on their cells. */
+  function mulligan() {
+    const g = w.game;
+    const prev = g.state;
+    const seed = randomSeed();
+    const { board, bag } = dealLetters(seed, g.size);
+    g.seed = seed;
+    g.drawSeed = randomSeed(); // a fresh start: the draws are rolled anew as well
+    g.state = createWordState(board, bag, g.drawSeed);
+    if (prev.rules) g.state.rules = prev.rules;
+    g.state.perk = { ...(prev.perk || emptyPerk()), log: [] };
+    g.startBoard = encodeBoard(board);
+    g.history = [];
+    spendCard('mulligan');
+    showRedeal(g, 'Mulligan: a new board');
+  }
+
+  /** A board redealt before the first move: the panels update now; the tiles spin and show their new letters halfway through, like a draw. */
+  function showRedeal(g, note) {
     g.goalCelebrated = false;
     w.wordCount = 0;
     persist();
     play('draw');
-    // the panels update now; the tiles spin and show their new letters halfway through, like a draw
     renderHud();
+    renderRule();
     renderBag();
     renderWords();
     renderLocked();
@@ -2505,7 +2601,76 @@ export function initWordMode(ctx) {
         if (w.game === g) renderBoard();
       }, 420);
     }
-    say('Fresh Deal: a new board for the same goal', 'good', 3000);
+    say(note, 'good', 3000);
+  }
+
+  /**
+   * Second Wind (a relic): the last step comes back, a draw included (the bag's next letter is then rolled afresh,
+   * as Rewind does). A relic used in that step is free to use again.
+   */
+  function secondWind() {
+    const g = w.game;
+    const rr = relics();
+    if (!rr || !g.history.length) return say('Nothing to take back', 'bad');
+    cancelGesture();
+    const prev = g.history.pop();
+    const wasDraw = !!prev.undoneDraw;
+    const card = prev.card;
+    for (const tag of ['undoneDraw', 'card', 'bought', 'paid', 'record']) delete prev[tag]; // the snapshot becomes the state again
+    if (wasDraw) prev.rngState = randomSeed();
+    if (prev.perk && prev.perk.choiceCell != null) prev.perk.choiceCell = null;
+    g.state = prev;
+    if (card && card !== 'second-wind' && rr.used[card]) delete rr.used[card];
+    spendCard('second-wind');
+    w.first = null;
+    w.pending = null;
+    closeMenu();
+    renderAll();
+    play('undo');
+    say(`Second Wind: the last ${wasDraw ? 'draw' : 'move'} is taken back${wasDraw ? ' · the next letter is rolled afresh' : ''}${card && card !== 'second-wind' ? ` · ${nameOf(card)} is yours again` : ''}`, 'good', 3000);
+  }
+
+  /** Letter Change (a relic), first pick: which letter, among those on unlocked tiles. */
+  function openLetterChange() {
+    const st = w.game.state;
+    const from = changeableLetters(st);
+    if (!from.length) {
+      cancelPerk();
+      return say('No unlocked tile', 'bad');
+    }
+    const cellsOf = (l) => st.board.map((ch, i) => i).filter((i) => st.board[i] === l && !st.locked.includes(i));
+    openPreview({
+      id: 'letter-change',
+      title: 'Letter Change: every…',
+      kind: 'chips',
+      index: 0,
+      options: from.map((x) => ({ label: x.letter, small: String(x.count) })),
+      note: () => 'Pick the letter to change (unlocked tiles only)',
+      preview: (k) => ({ cells: cellsOf(from[k].letter) }),
+      lockLabel: 'Next',
+      onLock: (k) => openLetterChangeTo(from[k].letter),
+      onCancel: cancelPerk,
+    });
+    return undefined;
+  }
+
+  /** Letter Change, second pick: what every one of them becomes; Back returns to the first pick. */
+  function openLetterChangeTo(from) {
+    const st = w.game.state;
+    const options = LETTERS.filter((l) => l !== from).map((l) => ({ label: l, small: String(letterValue(l)) }));
+    const cells = st.board.map((ch, i) => i).filter((i) => st.board[i] === from && !st.locked.includes(i));
+    openPreview({
+      id: 'letter-change',
+      title: `Letter Change: every ${from} becomes…`,
+      kind: 'chips',
+      index: 0,
+      options,
+      note: () => `${cells.length} tile${cells.length === 1 ? '' : 's'} change${cells.length === 1 ? 's' : ''}`,
+      preview: (k) => ({ state: applyPerkAction(st, { type: 'letterchange', from, to: options[k].label }, { free: true }), cells }),
+      extra: { label: 'Back', fn: () => openLetterChange() },
+      onLock: (k) => doPerkAction({ type: 'letterchange', from, to: options[k].label }),
+      onCancel: cancelPerk,
+    });
   }
 
   /** Rewind, bought as a card: the player steps back through the level's turns, cards played included, and locks in. */
@@ -2589,18 +2754,21 @@ export function initWordMode(ctx) {
   /** Pass the level now and go straight to the next board (available once the goal is reached). */
   function advanceEarly() {
     const g = w.game;
-    if (!g || w.over || w.animating || g.mode !== 'levels' || g.goal === null || finalScore(g.state) < g.goal) return;
+    if (!g || w.over || w.animating || g.mode !== 'levels' || g.goal === null || !goalReached()) return;
+    if (offerPending()) return say('Choose a relic first', 'bad');
     const level = g.level;
     const score = finalScore(g.state);
     finish(true, true, true);
     startNextLevel(level + 1, `Level ${level} passed with ${score} · now level ${level + 1}`);
   }
 
-  /** Start a level of the run that just finished a board; a perk run carries its gold and shop on. */
+  /** Start a level of the run that just finished a board; a perk run carries its gold and shop on, a Relics run its relics (the one just chosen is named). */
   function startNextLevel(level, note) {
     const g = w.game;
     const run = g && g.perks && !g.perks.retry ? g.perks : null;
-    start(false, { mode: 'levels', level, size: g ? g.size : 5, perks: run, runId: g ? g.runId : undefined, note });
+    const rr = g && g.relics ? g.relics : null;
+    if (rr && rr.offer && rr.offer.picked) note = `${note ? `${note} · ` : ''}${relicName(rr.offer.picked)} joins your relics`;
+    start(false, { mode: 'levels', level, size: g ? g.size : 5, perks: run, relics: rr || undefined, runId: g ? g.runId : undefined, note });
   }
 
   function finish(auto = false, silent = false, advance = false) {
@@ -2609,17 +2777,26 @@ export function initWordMode(ctx) {
     const st = g.state;
     if (!auto && st.turns < turnLimit(st) && !isBoardFull(st)) return; // no ending early
     cancelGesture();
-    if (g.perks && !g.perks.retry && g.mode === 'levels' && !advance && finalScore(st) >= g.goal) {
-      // A perk run passed on its last move, or the goal landed late: the board waits for Next level like a
-      // mid-board pass, so the run (gold, shop) stays saved until the next level starts.
+    const rr = g.relics || null;
+    const net = !!(rr && g.mode === 'levels' && !advance && !g.netPass && finalScore(st) < g.goal && netCatches(rr, g.goal, finalScore(st))); // Safety Net: the miss is close enough
+    if (((g.perks && !g.perks.retry) || rr) && g.mode === 'levels' && !advance && (finalScore(st) >= g.goal || g.netPass || net)) {
+      // A perk run (or a Relics run) passed on its last move, or the goal landed late: the board waits for Next
+      // level like a mid-board pass, so the run (gold, shop, relics) stays saved until the next level starts.
+      if (net) {
+        g.netPass = true;
+        rr.netUsed = true;
+      }
       w.pending = null;
       w.first = null;
       closeMenu();
       dropTargeting();
       if (!g.goalCelebrated) {
         g.goalCelebrated = true;
-        g.perks.gained = goldForPass(st, g.perks);
-        g.perks.gold += g.perks.gained;
+        if (g.perks) {
+          g.perks.gained = goldForPass(st, g.perks);
+          g.perks.gold += g.perks.gained;
+        }
+        if (rr) relicsBank(g);
       }
       persist();
       if (!silent) {
@@ -2630,8 +2807,9 @@ export function initWordMode(ctx) {
     }
     w.over = true;
     const perkGame = !!(g.perks && !g.perks.retry); // a run with perk cards: its own best level and its own leaderboard boards
+    const relicGame = !!rr; // a Relics run (experimental): nothing recorded, nowhere posted, no retry
     const handSnap = perkGame ? { gold: g.perks.levelStart.gold, deck: (g.perks.levelStart.deck || g.perks.deck).slice() } : g.retry && g.retry.perks ? g.retry.perks : null;
-    w.lastBoard = { seed: g.seed, drawSeed: g.drawSeed, size: g.size, startBoard: g.startBoard || null, challenge: g.challenge || null, practice: !!g.practice, retry: g.mode === 'levels' ? { level: g.level, goal: g.goal, botScore: g.botScore, perks: handSnap } : g.retry ? { ...g.retry, botScore: g.botScore } : null };
+    w.lastBoard = { seed: g.seed, drawSeed: g.drawSeed, size: g.size, startBoard: g.startBoard || null, challenge: g.challenge || null, practice: !!g.practice, retry: g.mode === 'levels' && !relicGame ? { level: g.level, goal: g.goal, botScore: g.botScore, perks: handSnap } : g.retry ? { ...g.retry, botScore: g.botScore } : null };
     w.pending = null;
     w.first = null;
     closeMenu();
@@ -2652,10 +2830,10 @@ export function initWordMode(ctx) {
     let chRec = null;
     let chNewBest = false;
     let marathon = null; // the marathon's standing after this run, when one is in progress
-    if (!g.practice && !perkGame && !ch && (previousOnBoard === undefined || total > previousOnBoard)) store.word.boards[boardKey] = total;
-    const passed = g.mode === 'levels' && total >= g.goal;
+    if (!g.practice && !perkGame && !ch && !relicGame && (previousOnBoard === undefined || total > previousOnBoard)) store.word.boards[boardKey] = total;
+    const passed = g.mode === 'levels' && (total >= g.goal || !!g.netPass);
     let isBest = false;
-    if (!g.replay && !g.practice) {
+    if (!g.replay && !g.practice && !relicGame) {
       isBest = !perkGame && !ch && (store.word[bestKey] == null || total > store.word[bestKey]);
       if (isBest) store.word[bestKey] = total;
       store.word.gamesPlayed++;
@@ -2716,7 +2894,7 @@ export function initWordMode(ctx) {
     // the leaderboard hears about every finished board; replays, retries and practice never count, a perk run
     // goes to the perk boards, a daily grid to its day's board as well, and the name question waits for a
     // board whose result is on screen
-    if (ctx.leaderboard && !ch) {
+    if (ctx.leaderboard && !ch && !relicGame) {
       ctx.leaderboard.afterBoard({
         size: g.size,
         score: total,
@@ -2738,7 +2916,11 @@ export function initWordMode(ctx) {
     const levelsRun = g.mode === 'levels';
     let title = 'Final score';
     let line;
-    if (levelsRun) {
+    if (levelsRun && relicGame) {
+      const n = rr.kept.length;
+      title = passed ? `Level ${g.level} passed!` : 'Run over';
+      line = passed ? `Goal ${g.goal} reached` : `Reached level ${g.level} · ${n} relic${n === 1 ? '' : 's'} kept · Relics is not counted in stats`;
+    } else if (levelsRun) {
       const bestReached = Math.max(store.word[perkGame ? `bestReachedPerks${g.size}` : `bestReached${g.size}`] || 0, g.level); // per board size, like Stats and the leaderboard
       title = passed ? `Level ${g.level} passed!` : 'Game over';
       line = passed ? `Goal ${g.goal} reached` : `Reached level ${g.level} · ${perkGame ? 'best with perks' : 'best level'} ${bestReached}`;
@@ -2788,7 +2970,7 @@ export function initWordMode(ctx) {
       again: !showNext && g.mode !== 'daily', // the daily grid is one try
       againText: levelsRun || g.retry ? 'New run' : ch ? (w.nextChallenge ? 'Next challenge' : 'Play again') : 'New board',
       lb: g.mode === 'daily' && !g.replay ? g.daily : null, // the trophy: that day's leaderboard
-      replay: ch ? true : !(showNext || (g.retry && total >= g.goal)), // a lost board can be retried; a beaten retry cannot; a challenge's button goes to the list
+      replay: ch ? true : relicGame ? false : !(showNext || (g.retry && total >= g.goal)), // a lost board can be retried (never in Relics); a beaten retry cannot; a challenge's button goes to the list
       replayText: ch ? 'Challenges' : null,
       badge,
     });
@@ -2820,11 +3002,13 @@ export function initWordMode(ctx) {
     const total = finalScore(st);
     const left = Math.max(0, turnLimit(st) - st.turns);
     const gold = perkRun() ? ` · +${g.perks.gained} gold` : '';
+    const rr = relics();
+    const bank = rr && rr.kept.includes('time-bank') && rr.bank > 0 ? ` · ${rr.bank} turn${rr.bank === 1 ? '' : 's'} banked` : '';
     w.share = sharePayload(g, total);
     showResult({
       state: 'passed',
       title: `Level ${g.level} passed!`,
-      line: `Goal ${g.goal} reached${left > 0 ? ` · ${left} turn${left === 1 ? '' : 's'} to spare` : ''}${gold}`,
+      line: `${g.netPass ? `Safety Net: ${total} of ${g.goal} counts as a pass` : `Goal ${g.goal} reached`}${left > 0 ? ` · ${left} turn${left === 1 ? '' : 's'} to spare` : ''}${gold}${bank}`,
       rows: scoreRows(st),
       total,
       board: st,
@@ -2832,7 +3016,131 @@ export function initWordMode(ctx) {
       again: false,
       replay: false,
     });
+    if (rr) renderOffer(); // two relics to choose from, before Next level
     $('#w-found-wrap').hidden = true; // the word list would push the board under the sheet
+  }
+
+  // ---- Relics: the offer after a pass, and the sheet of relics kept -----------------------------------
+  /** A relic as a card: its kind, name, the level it enters the pool, its text, and a status (or a button) at the right. */
+  function relicCardHtml(r, status, button = '') {
+    return `<span class="mk-fam">${KINDS[r.kind]}</span><span class="mk-name">${r.name}</span><span class="mk-cost relic-from">${r.from > 1 ? `Level ${r.from}+` : ''}</span><p class="mk-text">${relicText(r, w.game ? w.game.size : 5)}</p><div class="mk-act"><span class="mk-why">${status}</span>${button}</div>`;
+  }
+
+  /** The two relics offered for the level just passed (made once, so a reload shows the same two); a tap keeps one and the other is gone. */
+  function renderOffer() {
+    const box = $('#w-offer');
+    const g = w.game;
+    const rr = relics();
+    const sheet = $('#w-result');
+    if (!rr || !g || w.over || sheet.dataset.state !== 'passed') {
+      box.hidden = true;
+      syncNextButton();
+      return;
+    }
+    const before = JSON.stringify(rr.offer);
+    const offer = ensureOffer(rr, g.level);
+    if (JSON.stringify(rr.offer) !== before) persist();
+    box.hidden = !offer.ids.length;
+    box.innerHTML = '';
+    if (!box.hidden) {
+      const h = document.createElement('h3');
+      h.className = 'offer-title';
+      h.textContent = offer.picked ? `${relicName(offer.picked)} joins your relics` : offer.ids.length > 1 ? 'Choose a relic to keep' : 'One relic left to take';
+      box.appendChild(h);
+      const row = document.createElement('div');
+      row.className = 'offer-cards';
+      for (const id of offer.ids) {
+        const r = RELIC_BY_ID[id];
+        const el = document.createElement('button');
+        el.type = 'button';
+        el.className = `mk-card relic-card offer-card${offer.picked === id ? ' chosen' : offer.picked ? ' passed' : ''}`;
+        el.disabled = !!offer.picked;
+        el.innerHTML = relicCardHtml(r, offer.picked === id ? 'Kept' : offer.picked ? 'Not taken' : 'Tap to keep');
+        el.setAttribute('aria-label', `${r.name}: ${relicText(r, g.size)}${offer.picked === id ? ', kept' : offer.picked ? ', not taken' : ''}`);
+        el.addEventListener('click', () => {
+          if (offer.picked || w.game !== g) return;
+          try {
+            pickRelic(rr, id);
+          } catch (e) {
+            return say(e.message, 'bad');
+          }
+          persist();
+          play('lock');
+          renderHud();
+          renderOffer();
+          return undefined;
+        });
+        row.appendChild(el);
+      }
+      box.appendChild(row);
+    }
+    syncNextButton();
+  }
+
+  /** Next level waits for the relic pick. */
+  function syncNextButton() {
+    const b = $('#w-next');
+    const pending = offerPending() && !w.over;
+    b.disabled = pending;
+    b.textContent = pending ? 'Choose a relic first' : 'Next level';
+  }
+
+  function openRelics() {
+    const rr = relics();
+    if (!rr) return;
+    closeMenu();
+    cancelGesture();
+    renderRelics();
+    openSheet($('#w-relics'));
+  }
+
+  /** The relics kept, by kind: the actives with Use (dimmed with the reason when the board or the level refuses), the placed ones with where they landed, the passives as on. */
+  function renderRelics() {
+    const rr = relics();
+    const g = w.game;
+    if (!rr || !g) return;
+    $('#w-relics-count').textContent = `✦ ${rr.kept.length}`;
+    $('#w-relics-sub').textContent = `Level ${g.level} · goal ${g.goal} · actives are free, once per level`;
+    const list = $('#w-relics-cards');
+    list.innerHTML = '';
+    if (!rr.kept.length) {
+      const p = document.createElement('p');
+      p.className = 'mk-empty';
+      p.textContent = 'No relics yet: beat this level and choose one of two.';
+      list.appendChild(p);
+      return;
+    }
+    const kept = rr.kept.map((id) => RELIC_BY_ID[id]).filter(Boolean).sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || rr.kept.indexOf(a.id) - rr.kept.indexOf(b.id));
+    for (const r of kept) {
+      const el = document.createElement('div');
+      let status = '';
+      let button = '';
+      let used = false;
+      if (r.kind === 'active') {
+        const why = cardBlock(r.id);
+        used = why === 'Used this level';
+        status = used ? 'Used this level' : why;
+        button = `<button type="button" class="btn btn-primary btn-small mk-use" ${why ? 'disabled' : ''}>Use</button>`;
+      } else if (r.kind === 'placed') status = placementText(r.id, g.state);
+      else if (r.id === 'safety-net') status = rr.netUsed ? 'Spent' : 'Ready';
+      else if (r.id === 'time-bank') status = rr.banked > 0 ? `+${rr.banked} turn${rr.banked === 1 ? '' : 's'} this level` : 'On';
+      else status = 'On';
+      el.className = `mk-card relic-card${used ? ' used' : ''}`;
+      el.innerHTML = relicCardHtml(r, status, button);
+      const use = el.querySelector('.mk-use');
+      if (use) use.addEventListener('click', () => useRelic(r.id));
+      list.appendChild(el);
+    }
+  }
+
+  /** Use an active relic: the sheet closes and the relic plays like its card, free of turns. */
+  function useRelic(id) {
+    if (w.preview) return ctx.showToast('Lock in the choice on the board first');
+    const block = cardBlock(id);
+    if (block) return ctx.showToast(block);
+    closeSheet($('#w-relics'));
+    playCard(id, { paid: 0 });
+    return undefined;
   }
 
   /** Fill and open the result sheet. data: { state, title, line, rows, total, next, again, againText, replay }. */
@@ -2875,6 +3183,9 @@ export function initWordMode(ctx) {
     totalTile.innerHTML = `<b>${data.total}</b><small>Total</small>`;
     tally.appendChild(totalTile);
     $('#w-next').hidden = !data.next;
+    $('#w-next').disabled = false;
+    $('#w-next').textContent = 'Next level';
+    $('#w-offer').hidden = true; // showPassed fills it for a Relics run
     $('#w-again').hidden = !data.again;
     $('#w-again').textContent = data.againText || 'New board';
     $('#w-replay').hidden = !data.replay;
@@ -3031,12 +3342,20 @@ export function initWordMode(ctx) {
     return dealLetters(g.mode === 'daily' && g.daily ? dailySpec(g.daily).seed : g.seed, g.size).board;
   }
 
-  /** What the Share button sends: the starting grid, the score, the line under the name in the picture, and where the link leads (the day of a daily grid, else the grid as a free game). */
+  /**
+   * What the Share button sends: the starting grid, the score, the line under the name in the picture, and where the
+   * link leads (the day of a daily grid, else the grid as a free game). `beat` is the score the link asks the reader
+   * to beat: the score, when the reader will play the same game (a daily grid, or a plain Single Round board with no
+   * cards and no practice); a challenge's twist, a hand of cards (a perk run, or the retry of its last board), practice's
+   * undo, or a Multi Round level, which stops the moment its goal is reached, would make it a different game, so those
+   * links carry no score and their preview is the site's own.
+   */
   function sharePayload(g, total) {
     const ch = g.mode === 'challenge' ? CHALLENGE_BY_ID[g.challenge] : null;
+    const sameGame = g.mode === 'daily' || (g.mode === 'free' && !g.practice && !g.perks && !g.retry);
     const day = g.mode === 'daily' && g.daily ? new Date(`${g.daily}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-    const line = g.mode === 'daily' ? `Daily Grid · ${day}` : ch ? `${ch.name} challenge` : g.mode === 'levels' ? `Level ${g.level} · ${g.size}×${g.size}` : `Free Play · ${g.size}×${g.size}`;
-    return { score: total, size: g.size, board: startingBoard(g), drawSeed: g.drawSeed, daily: g.mode === 'daily' && !g.replay ? g.daily : null, line };
+    const line = g.mode === 'daily' ? `Daily Grid · ${day}` : ch ? `${ch.name} challenge` : g.mode === 'levels' ? `${g.relics ? 'Relics · ' : ''}Level ${g.level} · ${g.size}×${g.size}` : `Free Play · ${g.size}×${g.size}`;
+    return { score: total, beat: sameGame ? total : null, size: g.size, board: startingBoard(g), drawSeed: g.drawSeed, daily: g.mode === 'daily' && !g.replay ? g.daily : null, line };
   }
 
   /** The look's colours for the share picture, read from the page so the card matches the look in use. */
@@ -3049,14 +3368,14 @@ export function initWordMode(ctx) {
   /**
    * Share: a picture of the starting grid with the score, and beside it the link that opens the same grid (a
    * daily grid by its day, anything else as a free game), where a press opens it; no line of text. The link carries
-   * the score, so its preview asks "Can you beat my N?" (functions/index.js writes that into the page's Open Graph
+   * the score to beat, so its preview asks "Can you beat my N?" (functions/index.js writes that into the page's Open Graph
    * title; the page carries no Open Graph picture, so the link is a line under the picture, not a card). Without a
    * share sheet the picture and the link go to the clipboard, or the link alone.
    */
   async function copyShare() {
     const s = w.share;
     if (!s) return;
-    const url = shareLink(location.href, { daily: s.daily, board: s.board, drawSeed: s.drawSeed, score: s.score });
+    const url = shareLink(location.href, { daily: s.daily, board: s.board, drawSeed: s.drawSeed, score: s.beat });
     let file = null;
     try {
       const blob = await renderShareCard({ board: s.board, size: s.size, score: s.score, line: s.line, host: location.host, colors: shareColors(), font: getComputedStyle(document.body).fontFamily });
@@ -3161,10 +3480,16 @@ export function initWordMode(ctx) {
     if (w.resultDay && ctx.leaderboard) ctx.leaderboard.openDaily(w.resultDay); // over the result card; closing it returns there
   });
   $('#w-next').addEventListener('click', () => {
+    if (offerPending() && !w.over) return say('Choose a relic first', 'bad');
     if (w.game && !w.over) advanceEarly(); // the goal was reached mid-board: score it and move on
     else startNextLevel(w.nextLevel || 1);
+    return undefined;
   });
-  $('#w-hand').addEventListener('click', openShop);
+  $('#w-hand').addEventListener('click', () => (relics() ? openRelics() : openShop()));
+  $('#w-relics-close').addEventListener('click', () => closeSheet($('#w-relics')));
+  $('#w-relics').addEventListener('click', (e) => {
+    if (e.target === $('#w-relics')) closeSheet($('#w-relics'));
+  });
   $('#w-boggle').addEventListener('click', boggle);
   $('#w-shop-close').addEventListener('click', () => {
     closeCardDialog();
@@ -3278,6 +3603,7 @@ export function initWordMode(ctx) {
     closePreview();
     closeCardDialog();
     closeSheet($('#w-shop'));
+    closeSheet($('#w-relics'));
     closeTilePop();
     closeSheet($('#w-result'));
     flushFinish();
@@ -3286,7 +3612,7 @@ export function initWordMode(ctx) {
   $('#w-help').addEventListener('click', () => {
     closeMenu();
     const g = w.game;
-    ctx.openTutorial(g ? g.size : 5, g ? { mode: g.mode, goal: g.goal, perks: !!(g.perks && !g.perks.retry), turns: turnLimit(g.state), freeMoves: !!(g.state.rules && g.state.rules.freeMoves) } : {}); // a retry keeps its shop but earns no gold
+    ctx.openTutorial(g ? g.size : 5, g ? { mode: g.mode, goal: g.goal, perks: !!(g.perks && !g.perks.retry), relics: !!g.relics, turns: turnLimit(g.state), freeMoves: !!(g.state.rules && g.state.rules.freeMoves) } : {}); // a retry keeps its shop but earns no gold
   });
   window.addEventListener('resize', positionMenu);
 

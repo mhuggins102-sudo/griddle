@@ -261,6 +261,7 @@
         </div>
         <div class="sheet-scroll result-scroll">
           <div id="w-tally" class="rs-tiles" aria-label="Score breakdown"></div>
+          <div id="w-offer" class="offer" aria-label="Choose a relic" hidden></div>
         </div>
         <div class="sheet-foot">
           <button id="w-next" class="btn btn-primary btn-wide" hidden>Next level</button>
@@ -311,6 +312,20 @@
       </div>
     </div>
 
+    <!-- Relics sheet: the relics kept this run, the actives with Use -->
+    <div id="w-relics" class="sheet" hidden>
+      <div class="sheet-body shop-body">
+        <div class="sheet-head shop-head">
+          <div><h2>Relics</h2><span id="w-relics-sub" class="breakdown">Actives are free, once per level</span></div>
+          <b id="w-relics-count" class="gold-chip relic-chip">✦ 0</b>
+        </div>
+        <div class="sheet-scroll shop-scroll">
+          <div id="w-relics-cards" class="mk-cards"></div>
+        </div>
+        <div class="sheet-foot"><button id="w-relics-close" class="btn btn-primary btn-wide">Close</button></div>
+      </div>
+    </div>
+
     <!-- Settings sheet -->
     <div id="settings" class="sheet" hidden>
       <div class="sheet-body">
@@ -333,6 +348,7 @@
             <label class="toggle"><span>Practice mode <small>Unlimited undos; no stats/leaderboard</small></span><input type="checkbox" class="switch" role="switch" id="opt-practice"></label>
             <label class="toggle toggle-sub" id="opt-show-words-row" hidden><span>Show available words</span><input type="checkbox" class="switch" role="switch" id="opt-show-words" disabled></label>
             <label class="toggle toggle-sub" id="opt-mamacita-row" hidden><span>Mamacita mode <small>Reuse locked • Plurals ok • Boggle redraws</small></span><input type="checkbox" class="switch" role="switch" id="opt-mamacita" disabled></label>
+            <label class="toggle"><span>Relics <small>Experimental: Advanced Multi Round plays Relics instead of perk cards</small></span><input type="checkbox" class="switch" role="switch" id="opt-relics"></label>
             <label class="toggle" id="opt-numerals-row" hidden><span>Number game: numerals instead of dice pips</span><input type="checkbox" class="switch" role="switch" id="opt-numerals"></label>
           </div>
         </div>
@@ -474,7 +490,7 @@
           </div>
           <div class="seg" id="opt-perks-seg" role="radiogroup" aria-label="Perk cards (Multi Round)">
             <label><input type="radio" name="opt-perks" id="opt-perks-base" value="base" checked><span>Base<small>no perk cards</small></span></label>
-            <label><input type="radio" name="opt-perks" id="opt-perks-advanced" value="advanced"><span>Advanced<small>gold and perk cards</small></span></label>
+            <label><input type="radio" name="opt-perks" id="opt-perks-advanced" value="advanced"><span>Advanced<small id="opt-perks-advanced-sub">gold and perk cards</small></span></label>
           </div>
           <p class="hint freeplay-note" id="freeplay-perknote" hidden>Perk cards are off while practice mode is on</p>
           <p class="hint freeplay-live" id="freeplay-live" hidden></p>
@@ -588,6 +604,14 @@
               <p>The <strong>Marathon</strong>, at the top of the Challenges page, is every challenge in one go. <span id="help-marathon"></span></p>
               <p>There is no undo in a challenge, and challenge boards are not posted to the leaderboard or counted among your personal bests.</p>
               <ul id="help-challenges" class="perk-list"></ul>
+            </div>
+          </details>
+          <details class="chapter">
+            <summary><span class="chapter-num">11</span><span class="chapter-title">Relics (experimental)</span></summary>
+            <div class="chapter-body">
+              <p><strong>Relics</strong> is a trial take on Multi Round with perks. Switch it on in Settings and <strong>Advanced</strong> under Free Play starts a Relics run instead of a perk-card run. Every board is dealt at random, and the goal climbs by a fixed step: 80 at level 1 and 10 more each level on 5×5, 120 and 15 more on 6×6. Beat a level and you are offered <strong>two relics</strong>; keep one, and it is yours for the rest of the run. Miss a goal and the run is over: there is no retry.</p>
+              <p>A relic is <strong>always on</strong> (Peek, Head Start, Heavy Hitters…), <strong>placed each level</strong> on random tiles (Gold Sticker, Power Pair, Bonus Line, Double Word…), or an <strong>active</strong> you use <strong>once per level</strong> from the relics button in the header, at <strong>no turn cost</strong> (Lock, Exchange, Letter Change, Second Wind…). Each relic enters the pool from a certain level, so the stronger ones come later. Relic points show in the result card's perks tile. While Relics is experimental, its runs are not counted in Stats and are not posted to the leaderboard.</p>
+              <ul id="help-relics" class="perk-list"></ul>
             </div>
           </details>
         </div>
