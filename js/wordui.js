@@ -407,7 +407,10 @@ export function initWordMode(ctx) {
     ctx.showScreen('screen-word');
     ensureBoard(w.game.size);
     if (opts.shared && !resume) w.game.shared = true; // a board from a link: known to whoever shared it, so it is not posted to the leaderboard
-    if (Number.isInteger(opts.beat) && !resume) w.game.beat = opts.beat; // the sharer's score, the one the link asked the player to beat (a shared grid or a day's grid)
+    if (Number.isInteger(opts.beat) && (!resume || w.game.beat == null)) { // the sharer's score, the one the link asked the player to beat (a shared grid or a day's grid; a day's grid already under way takes it too)
+      w.game.beat = opts.beat;
+      persist();
+    }
     if (!w.game.startBoard && w.game.state.turns === 0) {
       w.game.startBoard = encodeBoard(w.game.state.board); // the letters as dealt, for the share and a replay
       persist();
@@ -3033,13 +3036,14 @@ export function initWordMode(ctx) {
   /**
    * What the Share button sends: the starting grid, the score, the line under the name in the picture, and where the
    * link leads (the day of a daily grid, else the grid as a free game). `beat` is the score the link asks the reader
-   * to beat: the score, when the reader will play the same game (a daily grid, or a plain Single or Multi Round board
-   * with no cards and no practice); a challenge's twist, a perk run's cards or practice's undo would make it a
-   * different game, so those links carry no score and their preview is the site's own.
+   * to beat: the score, when the reader will play the same game (a daily grid, or a plain Single Round board with no
+   * cards and no practice); a challenge's twist, a hand of cards (a perk run, or the retry of its last board), practice's
+   * undo, or a Multi Round level, which stops the moment its goal is reached, would make it a different game, so those
+   * links carry no score and their preview is the site's own.
    */
   function sharePayload(g, total) {
     const ch = g.mode === 'challenge' ? CHALLENGE_BY_ID[g.challenge] : null;
-    const sameGame = g.mode === 'daily' || ((g.mode === 'free' || g.mode === 'levels') && !g.practice && !(g.perks && !g.perks.retry));
+    const sameGame = g.mode === 'daily' || (g.mode === 'free' && !g.practice && !g.perks && !g.retry);
     const day = g.mode === 'daily' && g.daily ? new Date(`${g.daily}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
     const line = g.mode === 'daily' ? `Daily Grid · ${day}` : ch ? `${ch.name} challenge` : g.mode === 'levels' ? `Level ${g.level} · ${g.size}×${g.size}` : `Free Play · ${g.size}×${g.size}`;
     return { score: total, beat: sameGame ? total : null, size: g.size, board: startingBoard(g), drawSeed: g.drawSeed, daily: g.mode === 'daily' && !g.replay ? g.daily : null, line };

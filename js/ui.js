@@ -510,7 +510,7 @@ function chooseMode(mode, id = null, beat = null) {
   }
   if (!g || !g.state) return startMode(mode, id, beat);
   const wantDay = mode === 'daily' ? id || dailyTarget(ui.store.word) || dailyKey() : null;
-  if (mode === 'daily' && g.mode === 'daily' && g.daily === wantDay) return ui.word.start(true, { mode }); // the daily in progress is only ever continued
+  if (mode === 'daily' && g.mode === 'daily' && g.daily === wantDay) return ui.word.start(true, { mode, beat }); // the daily in progress is only ever continued (a link's score to beat comes along)
   const saved = g.mode === 'challenge' ? `${savedChallengeName(g)} challenge` : MODE_NAMES[g.mode] || 'Game';
   const dailySaved = g.mode === 'daily' && g.daily;
   resumeChoice = { mode, id, beat };

@@ -17,9 +17,10 @@ description, so the question is the title) and a description naming the daily gr
 link the game will open (a real day from the first grid to the day after the server's, letters that are a board; the
 function imports `decodeBoard` and `isDailyKey`/`DAILY_FIRST`, which Pages bundles); any error there serves the plain page.
 The score goes into the link only when the reader plays the same game (`beat` in `sharePayload`: a daily grid, or a plain
-free or Multi Round board with no cards and no practice; a challenge, a perk run or a practice board shares a link with no
-score). A board opened from a scored link keeps `beat` (through `chooseMode`/`startMode`/`resumeChoice` for the daily
-path too) and the strip says "score to beat N". The draw seed is base 36; a board from a link
+Single Round board with no cards, no retry and no practice; a challenge, a perk run or its retry, a practice board or a
+Multi Round level, which stops at its goal, shares a link with no score). A board opened from a scored link keeps `beat`
+(through `chooseMode`/`startMode`/`resumeChoice` for the daily path too; a day's grid already under way takes the score if
+it has none) and the strip says "score to beat N". The draw seed is base 36; a board from a link
 is `g.shared` (stats yes, leaderboard no); Fresh Deal resets `startBoard`; the maskable and Apple icons are the rounded
 tile on cream (`onCream()` in the tool; the user chose it over edge to edge).
 
