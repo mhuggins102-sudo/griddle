@@ -3354,7 +3354,7 @@ export function initWordMode(ctx) {
     const ch = g.mode === 'challenge' ? CHALLENGE_BY_ID[g.challenge] : null;
     const sameGame = g.mode === 'daily' || (g.mode === 'free' && !g.practice && !g.perks && !g.retry);
     const day = g.mode === 'daily' && g.daily ? new Date(`${g.daily}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-    const line = g.mode === 'daily' ? `Daily Grid · ${day}` : ch ? `${ch.name} challenge` : g.mode === 'levels' ? `Level ${g.level} · ${g.size}×${g.size}` : `Free Play · ${g.size}×${g.size}`;
+    const line = g.mode === 'daily' ? `Daily Grid · ${day}` : ch ? `${ch.name} challenge` : g.mode === 'levels' ? `${g.relics ? 'Relics · ' : ''}Level ${g.level} · ${g.size}×${g.size}` : `Free Play · ${g.size}×${g.size}`;
     return { score: total, beat: sameGame ? total : null, size: g.size, board: startingBoard(g), drawSeed: g.drawSeed, daily: g.mode === 'daily' && !g.replay ? g.daily : null, line };
   }
 
