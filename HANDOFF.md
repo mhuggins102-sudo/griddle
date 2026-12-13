@@ -12,7 +12,7 @@ them. UI (js/wordui.js): `relics()`, `relicsEnabled()` (settings.relics under Ad
 `game.netPass`; `goalReached` counts a net pass; `relicsBank` at the pass; `spendCard` marks `used` when there is no gold
 run; `cardBlock` goes through `relicBlock`; `playCard` knows mulligan/second-wind/letter-change; `armCard` tags
 `w.perk.relic` so `doPerkAction` plays free (a free relic that moved letters is still a move for Mulligan: `record`);
-`showPassed` → `renderOffer` (two `.offer-card`s in `#w-offer` above the tally, refitted with the board down to `OFFER_BOARD_PX`, Next disabled until the pick,
+`showPassed` → `renderOffer` (two `.offer-card`s in `#w-offer` above the tally; `fitBoardAbove` then lays the sheet over the full-size board instead of shrinking it, Next disabled until the pick,
 `syncNextButton`); `startNextLevel` passes `relics` and names the pick; `finish` has `relicGame`: no stats, no leaderboard,
 no retry, title "Run over"; the ✦ `#w-hand` opens `#w-relics` (`renderRelics`, `useRelic`). Peek with Choice Draw shows
 the three in the bag panel and the hold menu. Settings toggle `#opt-relics` (js/ui.js, which also skips the home-screen

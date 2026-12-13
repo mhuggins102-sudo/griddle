@@ -58,7 +58,6 @@ const FLICK_SPEED_PER_TILE = 16;
 const FLICK_MIN_SPEED = 4;
 const FLICK_MIN_TRAVEL = 0.3; // tiles: anything shorter is a wobble, never a flick
 const MIN_BOARD_PX = 230; // the board never shrinks below this under the result sheet (about 36px tiles on a 5x5)
-const OFFER_BOARD_PX = 150; // while a relic offer waits for its pick the frozen board gives the sheet more, so both cards show
 const MIN_SHEET_PX = 190; // the sheet keeps at least its head and foot; the middle scrolls
 const PASS_PAUSE_MS = 900; // between the goal being reached and the result card, so the last word is seen landing
 
@@ -3076,7 +3075,7 @@ export function initWordMode(ctx) {
       box.appendChild(row);
     }
     syncNextButton();
-    fitBoardAbove(); // the offer made the sheet taller, so the board makes room for it
+    fitBoardAbove(); // with the offer shown the sheet lies over the board instead of shrinking it
   }
 
   /** Next level waits for the relic pick. */
@@ -3301,13 +3300,18 @@ export function initWordMode(ctx) {
     const top = wrapEl.getBoundingClientRect().top;
     const gap = 10;
     const inset = parseFloat(getComputedStyle(body).marginBottom) || 0; // the card floats above the bottom edge
-    const floor = offerPending() && !w.over ? OFFER_BOARD_PX : MIN_BOARD_PX;
+    if (!$('#w-offer').hidden) { // a relic offer: the sheet lies over the frozen board whole, no scrolling, the board keeps its size
+      boardEl.style.maxWidth = '';
+      wrapEl.style.paddingTop = '';
+      body.style.maxHeight = `${Math.max(MIN_SHEET_PX, window.innerHeight - top - inset)}px`; // only a very short screen scrolls it
+      return;
+    }
     let room = window.innerHeight - body.getBoundingClientRect().height - inset - top - gap;
-    if (room < floor) {
-      body.style.maxHeight = `${Math.max(MIN_SHEET_PX, window.innerHeight - top - floor - gap - inset)}px`;
+    if (room < MIN_BOARD_PX) {
+      body.style.maxHeight = `${Math.max(MIN_SHEET_PX, window.innerHeight - top - MIN_BOARD_PX - gap - inset)}px`;
       room = window.innerHeight - body.getBoundingClientRect().height - inset - top - gap;
     }
-    const width = Math.max(floor, Math.min(wrapEl.clientWidth, Math.floor(room)));
+    const width = Math.max(MIN_BOARD_PX, Math.min(wrapEl.clientWidth, Math.floor(room)));
     boardEl.style.maxWidth = `${width}px`;
     // the board sits in the middle of the room left above the sheet instead of leaving a band under it
     wrapEl.style.paddingTop = room > width ? `${Math.floor((room - width) / 2)}px` : '';

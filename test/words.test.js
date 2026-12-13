@@ -369,6 +369,10 @@ test('Mamacita mode (practice): a word may lock on locked tiles alone, and Boggl
   assert.equal(findWords(d, dict).find((w) => w.word === 'GOD').reason, 'those tiles are already locked as a word');
   const dm = { ...d, rules: { mamacita: true } };
   assert.equal(findWords(dm, dict).find((w) => w.word === 'GOD').lockable, true);
+  // a tile freed by Unlock makes those tiles a fresh word's tiles again: GOD over the freed O counts, DOG itself stays a repeat
+  const du = { ...d, locked: d.locked.filter((c) => c !== 1) };
+  assert.equal(findWords(du, dict).find((w) => w.word === 'GOD').lockable, true, 'the same tiles with one unlocked take a different word');
+  assert.equal(findWords(du, dict).find((w) => w.word === 'DOG').reason, 'DOG is already locked');
   let p = createWordState(boardFrom(['PLAYS', 'XXXXX', 'XXXXX', 'XXXXX', 'XXXXX']), { E: 3 }, 5);
   p = lockWord(p, findWords(p, dict).find((w) => w.word === 'PLAY'));
   assert.match(findWords(p, dict).find((w) => w.word === 'PLAYS').reason, /with an ending/);
