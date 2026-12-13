@@ -3,7 +3,7 @@
 12 Dec (Relics, experimental): js/relics.js is the mode: `RELICS` (36, each `kind` active | placed | passive | run and
 `from`, the level its offer can first come at), `newRelicRun`, `beginRelicLevel` (flags, extra turns from Extra Turn and
 Time Bank's `bank`, the placements on distinct free cells, `used` and `offer` reset), `ensureOffer`/`pickRelic`/
-`offerPending`, `relicBlock` (used this level; Mulligan before the first move, Second Wind with a step back, Letter Change
+`offerPending`, `relicBlock` (used this level; Mulligan before the first move and before any lock, Second Wind with a step back, Letter Change
 with an unlocked letter; else the card's `playBlock`), `netCatches` (Safety Net), `timeBankAfterPass`, `relicGoal`
 (`RELIC_GOALS`: 80 +10 / 120 +15). Engine: `applyPerkAction(state, action, { free })` costs no turn for an active;
 `letterchange` action; `perkExtras` pays `heavy`, `double-word` (spent in `lockWord`) and `bonus-line`; `perkLabel` names
@@ -12,7 +12,7 @@ them. UI (js/wordui.js): `relics()`, `relicsEnabled()` (settings.relics under Ad
 `game.netPass`; `goalReached` counts a net pass; `relicsBank` at the pass; `spendCard` marks `used` when there is no gold
 run; `cardBlock` goes through `relicBlock`; `playCard` knows mulligan/second-wind/letter-change; `armCard` tags
 `w.perk.relic` so `doPerkAction` plays free (a free relic that moved letters is still a move for Mulligan: `record`);
-`showPassed` → `renderOffer` (two `.offer-card`s in `#w-offer` under the tally, Next disabled until the pick,
+`showPassed` → `renderOffer` (two `.offer-card`s in `#w-offer` above the tally, refitted with the board down to `OFFER_BOARD_PX`, Next disabled until the pick,
 `syncNextButton`); `startNextLevel` passes `relics` and names the pick; `finish` has `relicGame`: no stats, no leaderboard,
 no retry, title "Run over"; the ✦ `#w-hand` opens `#w-relics` (`renderRelics`, `useRelic`). Peek with Choice Draw shows
 the three in the bag panel and the hold menu. Settings toggle `#opt-relics` (js/ui.js, which also skips the home-screen
