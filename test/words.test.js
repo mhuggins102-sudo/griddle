@@ -227,7 +227,7 @@ test('a locked word cannot be extended with an ending on the same tiles, but a d
   s = lockWord(s, findWords(s, dict).find((w) => w.word === 'DOOR' && w.cells[0] === 0));
   const same = findWords(s, dict).find((w) => w.word === 'DOORS' && w.cells[0] === 0);
   assert.equal(same.lockable, false, 'DOORS over the locked DOOR is refused');
-  assert.match(same.reason, /with an ending/);
+  assert.match(same.reason, /another form of/);
   const elsewhere = findWords(s, dict).find((w) => w.word === 'DOORS' && w.cells[0] === 10);
   assert.ok(elsewhere.lockable, 'DOORS on other tiles is a fresh play');
   s = lockWord(s, elsewhere);
@@ -373,9 +373,14 @@ test('Mamacita mode (practice): a word may lock on locked tiles alone, and Boggl
   const du = { ...d, locked: d.locked.filter((c) => c !== 1) };
   assert.equal(findWords(du, dict).find((w) => w.word === 'GOD').lockable, true, 'the same tiles with one unlocked take a different word');
   assert.equal(findWords(du, dict).find((w) => w.word === 'DOG').reason, 'DOG is already locked');
+  // a same-length form of the locked word over the freed tile (RUN then RAN) is refused as a form, not as "with an ending"
+  let r = createWordState(boardFrom(['RUNXX', 'XXXXX', 'XXXXX', 'XXXXX', 'XXXXX']), { E: 3 }, 5);
+  r = lockWord(r, findWords(r, dict).find((w) => w.word === 'RUN'));
+  const ru = { ...r, board: r.board.map((ch, i) => (i === 1 ? 'A' : ch)), locked: r.locked.filter((c) => c !== 1) };
+  assert.equal(findWords(ru, dict).find((w) => w.word === 'RAN').reason, 'RAN is just another form of RUN');
   let p = createWordState(boardFrom(['PLAYS', 'XXXXX', 'XXXXX', 'XXXXX', 'XXXXX']), { E: 3 }, 5);
   p = lockWord(p, findWords(p, dict).find((w) => w.word === 'PLAY'));
-  assert.match(findWords(p, dict).find((w) => w.word === 'PLAYS').reason, /with an ending/);
+  assert.match(findWords(p, dict).find((w) => w.word === 'PLAYS').reason, /another form of/);
   assert.equal(findWords({ ...p, rules: { mamacita: true } }, dict).find((w) => w.word === 'PLAYS').lockable, true, 'under the house rules a plural over the same tiles counts');
   // Boggle
   assert.throws(() => applyWordAction(s, { type: 'boggle' }), /Mamacita/);

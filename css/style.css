@@ -1272,6 +1272,13 @@ button.rs-tile:active { background: var(--line); }
   .result-sheet .rs-tile small { font-size: 12px; letter-spacing: 0.04em; }
   .result-sheet .sheet-body { margin: 0; width: auto; }
   .result-sheet .sheet-foot { padding-bottom: 10px; }
+  /* a relic offer beside the board: the card lies across the screen, the two relics side by side, the note on one line, the foot in one row */
+  .result-sheet.offer-wide .offer-cards { flex-direction: row; }
+  .result-sheet.offer-wide .offer-card { flex: 1 1 0; }
+  .result-sheet.offer-wide .breakdown .rs-line, .result-sheet.offer-wide .breakdown .sep { display: inline; }
+  .result-sheet.offer-wide .sheet-foot { flex-direction: row; align-items: stretch; }
+  .result-sheet.offer-wide .sheet-foot > .btn-wide { width: auto; flex: 1 1 0; }
+  .result-sheet.offer-wide .sheet-foot > .rs-row { flex: 1 1 0; }
   /* the tutorial: its board beside the text, so it fits a short screen */
   .tutorial-body { max-width: 720px; max-height: calc(100dvh - 16px); margin-bottom: 8px; border-radius: 18px; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "head head" "board text" "board nav"; gap: 8px 16px; padding: 12px 16px; }
   .tut-head { grid-area: head; }

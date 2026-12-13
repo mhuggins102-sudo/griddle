@@ -93,7 +93,7 @@ test('word rules: length, direction, lines, the centre, chaining, fresh tiles, d
   const afterCat = lockAt(chain, 0, 2);
   assert.match(find(afterCat, 'STRAP').reason, /cross a locked word/);
   assert.equal(find(afterCat, 'TEEN').lockable, true, 'TEEN reuses the T');
-  assert.match(find(afterCat, 'CATS').reason, /with an ending/, 'the ending rule still applies');
+  assert.match(find(afterCat, 'CATS').reason, /another form of/, 'the ending rule still applies');
   // fresh: no locked tile at all
   const fresh = lockAt(with_({ fresh: true }), 0, 2);
   assert.match(find(fresh, 'TEEN').reason, /no locked tile/);

@@ -3272,11 +3272,21 @@ export function initWordMode(ctx) {
     const bottom = window.innerHeight - 8;
     let top = words.bottom + 10;
     if (bottom - top < 300) top = col.top; // the card needs about 300px to show whole; short of that it takes the panel's place
-    Object.assign(body.style, { position: 'fixed', left: `${Math.round(col.left)}px`, width: `${Math.round(col.width)}px`, top: `${Math.round(top)}px`, maxHeight: `${Math.floor(bottom - top)}px` });
+    Object.assign(body.style, { position: 'fixed', left: `${Math.round(col.left)}px`, width: `${Math.round(col.width)}px`, maxWidth: '', top: `${Math.round(top)}px`, maxHeight: `${Math.floor(bottom - top)}px` });
+  }
+
+  /**
+   * With a relic offer up beside the board, the card takes the screen instead of the 300px panel (two relics and
+   * the tally would not show in the panel without scrolling): the cards side by side, the foot in one row.
+   */
+  function spreadAcross(body) {
+    const width = Math.min(window.innerWidth - 16, 820);
+    Object.assign(body.style, { position: 'fixed', left: `${Math.round((window.innerWidth - width) / 2)}px`, width: `${width}px`, maxWidth: 'none', top: '8px', maxHeight: `${window.innerHeight - 16}px` });
   }
 
   function undock(body) {
-    for (const k of ['position', 'left', 'width', 'top']) body.style[k] = '';
+    for (const k of ['position', 'left', 'width', 'maxWidth', 'top']) body.style[k] = '';
+    $('#w-result').classList.remove('offer-wide');
   }
 
   /**
@@ -3291,8 +3301,12 @@ export function initWordMode(ctx) {
       boardEl.style.maxWidth = '';
       body.style.maxHeight = '';
       wrapEl.style.paddingTop = '';
-      if (!sheet.hidden && sideBySide) dockInPanel(body);
-      else undock(body);
+      if (!sheet.hidden && sideBySide) {
+        const wide = !$('#w-offer').hidden;
+        sheet.classList.toggle('offer-wide', wide);
+        if (wide) spreadAcross(body);
+        else dockInPanel(body);
+      } else undock(body);
       return;
     }
     undock(body);
