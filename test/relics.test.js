@@ -89,9 +89,16 @@ test('offers: from the pool of unkept relics in by that level, two distinct, kep
   assert.ok(!offerPending(run), 'an empty offer never waits'); // ensureOffer with nothing in the pool
   ensureOffer(run, 8);
   assert.ok(!offerPending(run));
+  // a saved offer naming a relic the catalogue has since dropped loses that id, and waits only while a known one is left
+  run.offer = { ids: ['peek', 'old-relic-id'], picked: null };
+  assert.deepEqual(ensureOffer(run, 8).ids, ['peek']);
+  assert.ok(offerPending(run));
+  run.offer = { ids: ['old-relic-id'], picked: null };
+  assert.ok(!offerPending(run), 'nothing known to pick never waits');
+  assert.deepEqual(ensureOffer(run, 8).ids, []);
 });
 
-test('Time Bank keeps the turns to spare, capped at 3; Safety Net catches a miss of less than a tenth, once', () => {
+test('Time Bank keeps the turns to spare, capped at 3; Safety Net catches a miss of up to a tenth, once', () => {
   const st = stateWith(['ABCDE', 'FGHIJ', 'KLMNO', 'PQRST', 'UVWXY']);
   st.turns = 19;
   assert.equal(timeBankAfterPass(st), 1);
@@ -242,6 +249,7 @@ test('relicBlock: used this level, the mode\'s own timing rules, and the card\'s
   assert.equal(relicBlock(run, 'mulligan', st, { historyLength: 0 }), '');
   assert.equal(relicBlock(run, 'mulligan', st, { historyLength: 1, moves: 1 }), 'Only before the first move');
   assert.equal(relicBlock(run, 'mulligan', st, { historyLength: 1, moves: 0 }), '', 'a relic that moved no letter is no move');
+  assert.equal(relicBlock(run, 'mulligan', { ...st, locked: [7] }, { historyLength: 1, moves: 0 }), 'Not once a tile is locked', 'as Fresh Deal: a redeal would drop the lock');
   assert.equal(relicBlock(run, 'second-wind', st, { historyLength: 0 }), 'Nothing to take back');
   assert.equal(relicBlock(run, 'second-wind', st, { historyLength: 2 }), '');
   assert.equal(relicBlock(run, 'letter-change', st), '');

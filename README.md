@@ -44,6 +44,7 @@ Any static file server works; the page fetches `data/words.txt` (and the hidden 
 | `tools/report.js` | prints the bank and bot reports |
 | `tools/deal.js` | deals a seed and prints the board |
 | `tools/calibrate-challenges.js` | plays every challenge many times with the challenge bot and writes the targets (one score per challenge) and the score distributions |
+| `tools/relic-sim.js` | Relics: the word bot's scores on random boards (no fitting, no relics) against the Relics goal schedule |
 | `tools/serve.js` | tiny static server for local play |
 | `test/` | node:test suites |
 | `docs/reports/` | checkpoint reports |
@@ -59,6 +60,7 @@ node tools/report.js --phase 1             # bank report
 node tools/report.js --phase 2 --games 20  # bot report (add --lookahead 2 to tools/bot.js runs for the two-ply bot)
 node tools/bot.js --games 10 --lookahead 2
 node tools/wordbot-stats.js --seeds 200      # word-mode bot: score distribution, fill rate, goal per level (add --size 6)
+node tools/relic-sim.js --seeds 40           # Relics: the bot's scores on random boards against the Relics goals, 5x5 and 6x6
 ```
 
 Every puzzle in the bank is `{ id, seed, board, bag, goals, par, solution, confidence }`. `deal(seed)` reproduces the board and bag; `solution` is the solver's draw-free reference line encoded as short strings (`R2L` slide row 3 left, `C0D` slide column 1 down, `W7-8` swap cells 7 and 8, `N12+` nudge cell 12 up, `D4` draw at cell 4; cells are row-major 0 to 24).
