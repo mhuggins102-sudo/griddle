@@ -18,7 +18,7 @@ export const KIND_ORDER = ['active', 'placed', 'passive', 'run'];
 export const RELIC_GOALS = { 5: { start: 80, step: 10 }, 6: { start: 120, step: 15 } };
 /** Time Bank carries at most this many turns into the next level. */
 export const TIME_BANK_CAP = 3;
-/** Safety Net passes a level missed by less than this share of its goal. */
+/** Safety Net passes a level missed by at most this share of its goal. */
 export const SAFETY_NET_SHARE = 0.1;
 /** Bonus Line pays this much for every word laid along its line. */
 export const BONUS_LINE_PTS = 10;
@@ -67,7 +67,7 @@ export const RELICS = [
   { id: 'double-down', name: 'Double Down', kind: 'active', from: 5, text: 'Your next locked word scores its letter values twice.' },
   { id: 'hint', name: 'Hint', kind: 'passive', from: 5, text: 'The highest-scoring word you could lock is lit up on the board.' },
   // from level 8
-  { id: 'safety-net', name: 'Safety Net', kind: 'run', from: 8, text: `Once per run: a level missed by less than ${Math.round(SAFETY_NET_SHARE * 100)}% of its goal still passes.` },
+  { id: 'safety-net', name: 'Safety Net', kind: 'run', from: 8, text: `Once per run: a level missed by up to ${Math.round(SAFETY_NET_SHARE * 100)}% of its goal still passes.` },
 ];
 
 export const RELIC_BY_ID = Object.fromEntries(RELICS.map((r) => [r.id, r]));
@@ -116,15 +116,19 @@ export function offerFor(run, level, rand = Math.random) {
   return out;
 }
 
-/** The offer waiting after a pass, made once (so a reload shows the same two); none when the pool is empty. */
+/**
+ * The offer waiting after a pass, made once (so a reload shows the same two); none when the pool is empty. A saved
+ * offer drops any relic the catalogue no longer has (the mode is experimental, so ids will come and go).
+ */
 export function ensureOffer(run, level, rand = Math.random) {
   if (!run.offer) run.offer = { ids: offerFor(run, level, rand), picked: null };
+  else if (run.offer.ids.some((id) => !RELIC_BY_ID[id])) run.offer.ids = run.offer.ids.filter((id) => RELIC_BY_ID[id]);
   return run.offer;
 }
 
 /** Whether a pass is still waiting for its pick: an offer with relics in it and none chosen. */
 export function offerPending(run) {
-  return !!(run && run.offer && run.offer.ids.length && !run.offer.picked);
+  return !!(run && run.offer && run.offer.ids.some((id) => RELIC_BY_ID[id]) && !run.offer.picked);
 }
 
 /** Keep one of the offered relics (the other is gone); throws when it was not offered. */
@@ -139,7 +143,7 @@ export function timeBankAfterPass(state) {
   return Math.min(TIME_BANK_CAP, Math.max(0, turnLimit(state) - state.turns));
 }
 
-/** Whether Safety Net saves a miss: short of the goal by less than its share. */
+/** Whether Safety Net saves a miss: short of the goal by at most its share. */
 export function netSaves(goal, score) {
   return score < goal && score >= goal - Math.floor(goal * SAFETY_NET_SHARE);
 }
@@ -271,8 +275,9 @@ export function relicBlock(run, id, state, ctx = {}) {
   if (r.kind !== 'active') return 'Always on';
   if (run && run.used && run.used[id]) return 'Used this level';
   switch (id) {
-    case 'mulligan': {
+    case 'mulligan': { // as Fresh Deal: a redeal would drop a lock, so a locked tile rules it out too
       const moves = ctx.moves !== undefined ? ctx.moves : ctx.historyLength;
+      if (state.locked.length) return 'Not once a tile is locked';
       return state.turns === 0 && state.words.length === 0 && !(moves > 0) ? '' : 'Only before the first move';
     }
     case 'second-wind':

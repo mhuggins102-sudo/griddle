@@ -58,6 +58,7 @@ const FLICK_SPEED_PER_TILE = 16;
 const FLICK_MIN_SPEED = 4;
 const FLICK_MIN_TRAVEL = 0.3; // tiles: anything shorter is a wobble, never a flick
 const MIN_BOARD_PX = 230; // the board never shrinks below this under the result sheet (about 36px tiles on a 5x5)
+const OFFER_BOARD_PX = 150; // while a relic offer waits for its pick the frozen board gives the sheet more, so both cards show
 const MIN_SHEET_PX = 190; // the sheet keeps at least its head and foot; the middle scrolls
 const PASS_PAUSE_MS = 900; // between the goal being reached and the result card, so the last word is seen landing
 
@@ -1496,11 +1497,11 @@ export function initWordMode(ctx) {
       say(e.message, 'bad');
       return;
     }
-    // A draw (or a Boggle) is random, so Undo cannot go back past one; a perk run keeps the snapshot for Rewind,
-    // which rerolls the next draw when it takes one back.
+    // A draw (or a Boggle) is random, so Undo cannot go back past one; a perk run keeps the snapshot for Rewind and
+    // a Relics run for Second Wind, which reroll the next draw when they take one back.
     const random = action.type === 'draw' || action.type === 'boggle';
     if (!random) w.game.history.push(snapshotForUndo(before));
-    else if (perks()) w.game.history.push(Object.assign(snapshotForUndo(before), { undoneDraw: true }));
+    else if (perks() || relics()) w.game.history.push(Object.assign(snapshotForUndo(before), { undoneDraw: true }));
     else w.game.history = [];
     w.game.state = next;
     persist();
@@ -3075,6 +3076,7 @@ export function initWordMode(ctx) {
       box.appendChild(row);
     }
     syncNextButton();
+    fitBoardAbove(); // the offer made the sheet taller, so the board makes room for it
   }
 
   /** Next level waits for the relic pick. */
@@ -3120,7 +3122,7 @@ export function initWordMode(ctx) {
         const why = cardBlock(r.id);
         used = why === 'Used this level';
         status = used ? 'Used this level' : why;
-        button = `<button type="button" class="btn btn-primary btn-small mk-use" ${why ? 'disabled' : ''}>Use</button>`;
+        button = `<button type="button" class="btn btn-primary btn-small mk-use" aria-label="Use ${r.name}" ${why ? 'disabled' : ''}>Use</button>`;
       } else if (r.kind === 'placed') status = placementText(r.id, g.state);
       else if (r.id === 'safety-net') status = rr.netUsed ? 'Spent' : 'Ready';
       else if (r.id === 'time-bank') status = rr.banked > 0 ? `+${rr.banked} turn${rr.banked === 1 ? '' : 's'} this level` : 'On';
@@ -3172,7 +3174,7 @@ export function initWordMode(ctx) {
       el.innerHTML = `<b>${r.signed && r.value > 0 ? `+${r.value}` : r.value}</b><small>${r.label}</small>`;
       if (r.pop) {
         el.type = 'button';
-        const hint = r.pop === 'words' ? 'show the words and their points' : r.pop === 'perks' ? 'show the card points' : r.pop === 'turns' ? 'show how the spare turns pay' : 'show the tile bonus ladder';
+        const hint = r.pop === 'words' ? 'show the words and their points' : r.pop === 'perks' ? `show the ${relics() ? 'relic' : 'card'} points` : r.pop === 'turns' ? 'show how the spare turns pay' : 'show the tile bonus ladder';
         el.setAttribute('aria-label', `${r.label}: ${r.value}. Tap to ${hint}`); // the button's name would otherwise hide its figure
         el.addEventListener('click', () => toggleTilePop(r.pop, el, data.board));
       }
@@ -3216,7 +3218,7 @@ export function initWordMode(ctx) {
     }
     if (kind === 'perks') {
       const lines = perkSummary(st);
-      if (!lines.length) return '<div class="tp-empty">No card points on this board</div>';
+      if (!lines.length) return `<div class="tp-empty">No ${relics() ? 'relic' : 'card'} points on this board</div>`;
       return lines.map((x) => `<div class="tp-row"><span>${x.label}</span><b>+${x.pts}</b></div>`).join('');
     }
     const ladder = COVERAGE_LADDER[st.size] || {};
@@ -3299,12 +3301,13 @@ export function initWordMode(ctx) {
     const top = wrapEl.getBoundingClientRect().top;
     const gap = 10;
     const inset = parseFloat(getComputedStyle(body).marginBottom) || 0; // the card floats above the bottom edge
+    const floor = offerPending() && !w.over ? OFFER_BOARD_PX : MIN_BOARD_PX;
     let room = window.innerHeight - body.getBoundingClientRect().height - inset - top - gap;
-    if (room < MIN_BOARD_PX) {
-      body.style.maxHeight = `${Math.max(MIN_SHEET_PX, window.innerHeight - top - MIN_BOARD_PX - gap - inset)}px`;
+    if (room < floor) {
+      body.style.maxHeight = `${Math.max(MIN_SHEET_PX, window.innerHeight - top - floor - gap - inset)}px`;
       room = window.innerHeight - body.getBoundingClientRect().height - inset - top - gap;
     }
-    const width = Math.max(MIN_BOARD_PX, Math.min(wrapEl.clientWidth, Math.floor(room)));
+    const width = Math.max(floor, Math.min(wrapEl.clientWidth, Math.floor(room)));
     boardEl.style.maxWidth = `${width}px`;
     // the board sits in the middle of the room left above the sheet instead of leaving a band under it
     wrapEl.style.paddingTop = room > width ? `${Math.floor((room - width) / 2)}px` : '';

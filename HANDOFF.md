@@ -18,7 +18,7 @@ no retry, title "Run over"; the ✦ `#w-hand` opens `#w-relics` (`renderRelics`,
 the three in the bag panel and the hold menu. Settings toggle `#opt-relics` (js/ui.js, which also skips the home-screen
 prefetch while Relics would start, `relicsOn`), the Free Play Advanced label, help chapter 11 (`#help-relics`), the
 tutorial's relics page. Tests test/relics.test.js; probe `.scratch/relics.cjs` (a pass is forced by editing the save).
-The word bot on 40 random boards (scratch `relicsim.mjs`): 5x5 final mean 198 (banked 134), 6x6 284 (219); so the plain
+The word bot on 40 random boards (`tools/relic-sim.js`): 5x5 final mean 198 (banked 134), 6x6 284 (219); so the plain
 bot clears the Relics goals to about level 10 to 13 before any relic: the schedule is the user's first guess, to tune.
 
 10 Dec (icons, sharing): icons/icon.svg is the tile icon, its G and 2 outlined into paths (fontTools) so no browser

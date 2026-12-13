@@ -119,11 +119,12 @@ async function boot() {
   // the rules list every perk card from the catalogue, so the two never drift apart
   const perkList = () => { $('#help-perk-cards').innerHTML = CARDS.map((c) => `<li><b>${escapeHtml(c.name)}</b> <span class="perk-cost">◆ ${cardCost(c, boardSize())}</span> · <small>${escapeHtml(FAMILIES[c.family])}</small><br>${escapeHtml(cardText(c, boardSize()))}</li>`).join(''); };
   perkList();
-  for (const r of document.querySelectorAll('input[name="opt-size"]')) r.addEventListener('change', perkList);
+  // the relics by kind, with the level each enters the pool (a few texts name the board size, so the list follows it too)
+  const relicList = () => { $('#help-relics').innerHTML = KIND_ORDER.map((k) => `<li class="help-group">${escapeHtml(KINDS[k])}</li>` + RELICS.filter((r) => r.kind === k).map((r) => `<li><b>${escapeHtml(r.name)}</b>${r.from > 1 ? ` <span class="relic-from">from level ${r.from}</span>` : ''}<br>${escapeHtml(relicText(r, boardSize()))}</li>`).join('')).join(''); };
+  relicList();
+  for (const r of document.querySelectorAll('input[name="opt-size"]')) r.addEventListener('change', () => { perkList(); relicList(); });
   $('#help-challenges').innerHTML = GROUPS.map((g) => `<li class="help-group">${g.name}</li>` + CHALLENGES.filter((c) => c.group === g.id).map((c) => `<li><b>${escapeHtml(c.name)}</b> · ${escapeHtml(c.tag)}${c.target != null ? ` <span class="perk-cost">Target: ${c.target}</span>` : ''}<br>${escapeHtml(c.text)}</li>`).join('')).join('');
   $('#help-marathon').textContent = marathonHelp();
-  // the relics by kind, with the level each enters the pool
-  $('#help-relics').innerHTML = KIND_ORDER.map((k) => `<li class="help-group">${escapeHtml(KINDS[k])}</li>` + RELICS.filter((r) => r.kind === k).map((r) => `<li><b>${escapeHtml(r.name)}</b>${r.from > 1 ? ` <span class="perk-cost relic-from">from level ${r.from}</span>` : ''}<br>${escapeHtml(relicText(r, boardSize()))}</li>`).join('')).join('');
   try {
     const res = await fetch('data/puzzles.json', { cache: 'no-cache' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);

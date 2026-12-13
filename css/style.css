@@ -1311,25 +1311,22 @@ button.rs-tile:active { background: var(--line); }
 .hand-btn.relic-btn .hand-gold { color: var(--relic); }
 .gold-chip.relic-chip { color: var(--relic); background: var(--relic-bg); }
 .tile .pbadge.dw { background: #6b4fbb; font-size: max(8px, 13cqw); }
-/* the Bonus Line relic's row or column: a gold bar along the foot of each of its tiles */
-.tile.bline::before { content: ""; position: absolute; left: 22%; right: 22%; bottom: max(2px, 7cqw); height: max(2px, 4cqw); border-radius: 999px; background: #7d5f0a; opacity: 0.6; pointer-events: none; z-index: 1; }
+/* the Bonus Line relic's row or column: a gold bar along the foot of each of its tiles, left of the letter value */
+.tile.bline::before { content: ""; position: absolute; left: 18%; right: 36%; bottom: max(2px, 7cqw); height: max(2px, 4cqw); border-radius: 999px; background: #7d5f0a; opacity: 0.6; pointer-events: none; z-index: 1; }
 /* a relic card: the level it enters the pool where a shop card shows its price */
 .mk-card .mk-cost.relic-from { color: var(--relic); font-size: 12px; font-weight: 700; }
 .perk-list .relic-from { color: var(--relic); font-weight: 700; font-size: 12px; }
 .mk-card .mk-use { min-width: 64px; }
-/* the offer after a pass: two relic cards, tap one to keep it */
-.offer { margin-top: 12px; }
-.offer-title { margin: 0 0 8px; font-size: 15px; }
+/* the offer after a pass: two relic cards above the tally, tap one to keep it (a column in every layout: the
+   docked panel is 300px wide, where two cards side by side would be slivers) */
+.offer { margin: 0 0 14px; }
+.offer .offer-title { margin: 0 0 8px; font-size: 15px; }
 .offer-cards { display: flex; flex-direction: column; gap: 8px; }
 .offer-card { font: inherit; color: inherit; text-align: left; cursor: pointer; width: 100%; }
 .offer-card:not(:disabled):hover, .offer-card:not(:disabled):focus-visible { border-color: var(--relic); box-shadow: 0 0 0 2px var(--relic-bg); }
 .offer-card.chosen { background: var(--relic-bg); border-color: var(--relic); }
 .offer-card.passed { opacity: 0.5; }
-.offer-card .mk-why { color: var(--relic); font-weight: 700; }
-@media (orientation: landscape) and (min-width: 640px) {
-  .offer-cards { flex-direction: row; }
-  .offer-card { flex: 1 1 0; }
-}
+.mk-card.offer-card .mk-why { color: var(--relic); font-weight: 700; }
 
 .gold-chip { font-size: 18px; font-weight: 800; color: var(--gold); background: var(--gold-bg); border-radius: 999px; padding: 4px 12px; white-space: nowrap; }
 .hud-tools .hand-btn { width: auto; padding: 0 10px; border-radius: 19px; } /* wider than an icon button, the gold centred */
@@ -1437,7 +1434,7 @@ button.rs-tile:active { background: var(--line); }
   --tile: #fff8e1; --tile-edge: #f7a8c9; --tile-ink: #3a1140; --tile-val: #a04fa8; --pip: #3a1140;
   --accent: #ff2d8a; --accent-ink: #ffffff; --select: #00b8d9; --target: #ffb703; --region: #8c6bd6;
   --ok: #0aa37a; --ok-bg: #d9f7ea; --locked: #bff2dc; --locked-edge: #2fcf96; --wild: #e9d6ff; --wild-edge: #b388ff;
-  --no-bg: #fff0f6; --danger: #ff5a36; --gold: #b8860b; --gold-bg: #fff2b8; --sq2: #00b8d9; --sq3: #ff5a36;
+  --no-bg: #fff0f6; --danger: #ff5a36; --gold: #b8860b; --gold-bg: #fff2b8; --sq2: #00b8d9; --sq3: #ff5a36; --relic: #6b4fbb; --relic-bg: #ece6fa;
   --radius: 20px; --tile-radius: 14px;
   --tile-shadow: 0 4px 0 var(--tile-edge); --tile-shadow-locked: 0 4px 0 var(--locked-edge);
   --shadow: 0 2px 0 rgba(58, 17, 64, 0.1), 0 8px 20px rgba(255, 45, 138, 0.14);
@@ -1452,7 +1449,7 @@ button.rs-tile:active { background: var(--line); }
   --tile: #2a1a5e; --tile-edge: #7b3fe4; --tile-ink: #ffffff; --tile-val: #ffd166; --pip: #ffffff;
   --accent: #39ff88; --accent-ink: #0a0a1a; --select: #00e5ff; --target: #ffd166; --region: #ff6ad5;
   --ok: #39ff88; --ok-bg: #163d2b; --locked: #1f6a4a; --locked-edge: #39ff88; --wild: #4a1d8a; --wild-edge: #ff6ad5;
-  --no-bg: #1a1040; --danger: #ff4d6d; --gold: #ffd166; --gold-bg: #3b2f14; --sq2: #00e5ff; --sq3: #ff6ad5;
+  --no-bg: #1a1040; --danger: #ff4d6d; --gold: #ffd166; --gold-bg: #3b2f14; --sq2: #00e5ff; --sq3: #ff6ad5; --relic: #b9a3ff; --relic-bg: #2f2846;
   --tile-shadow: 0 4px 0 #4a2a9a, 0 0 10px rgba(123, 63, 228, 0.45); --tile-shadow-locked: 0 4px 0 #0f6a3a, 0 0 14px rgba(57, 255, 136, 0.55);
   --shadow: 0 0 0 1px rgba(123, 63, 228, 0.35), 0 8px 24px rgba(0, 0, 0, 0.5);
 }
@@ -1469,7 +1466,7 @@ button.rs-tile:active { background: var(--line); }
   --tile: #ffffff; --tile-edge: #8ccbff; --tile-ink: #14305a; --tile-val: #ff7a59; --pip: #14305a;
   --accent: #ff7a59; --accent-ink: #ffffff; --select: #2b8cff; --target: #ff7a59; --region: #8c6bd6;
   --ok: #1fa66a; --ok-bg: #dcf5e8; --locked: #fff0a8; --locked-edge: #f5b800; --wild: #e9d6ff; --wild-edge: #b388ff;
-  --no-bg: #f3f9ff; --danger: #e63946; --gold: #b8860b; --gold-bg: #fff2b8; --sq2: #2b8cff; --sq3: #ff7a59;
+  --no-bg: #f3f9ff; --danger: #e63946; --gold: #b8860b; --gold-bg: #fff2b8; --sq2: #2b8cff; --sq3: #ff7a59; --relic: #6b4fbb; --relic-bg: #ece6fa;
   --radius: 22px; --tile-radius: 14px;
   --tile-shadow: 0 4px 0 var(--tile-edge); --tile-shadow-locked: 0 4px 0 var(--locked-edge);
   --shadow: 0 2px 0 rgba(20, 48, 90, 0.08), 0 8px 20px rgba(43, 140, 255, 0.14);
@@ -1591,7 +1588,7 @@ button.rs-tile:active { background: var(--line); }
   --tile: #cfd7df; --tile-edge: #6f7d8c; --tile-ink: #0b1420; --tile-val: #3b4a5c; --pip: #0b1420;
   --accent: #19d3ff; --accent-ink: #04121a; --select: #19d3ff; --target: #ffb020; --region: #7c5cff;
   --ok: #3ae6a6; --ok-bg: #0e2b25; --locked: #9fe3d6; --locked-edge: #19d3ff; --wild: #d7cff7; --wild-edge: #9b85ff;
-  --no-bg: #161d27; --danger: #ff5d5d; --gold: #ffc233; --gold-bg: #3a2d0c; --sq2: #19d3ff; --sq3: #ff5d5d;
+  --no-bg: #161d27; --danger: #ff5d5d; --gold: #ffc233; --gold-bg: #3a2d0c; --sq2: #19d3ff; --sq3: #ff5d5d; --relic: #b9a3ff; --relic-bg: #2f2846;
   --radius: 10px; --tile-radius: 6px;
   --tile-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 2px 0 #55636f, 0 0 0 1px rgba(25, 211, 255, 0.08);
   --tile-shadow-locked: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 2px 0 #0f8aa8, 0 0 10px rgba(25, 211, 255, 0.35);
@@ -1662,7 +1659,7 @@ button.rs-tile:active { background: var(--line); }
   --tile: #f8f2e3; --tile-edge: #8b7d64; --tile-ink: #1b1713; --tile-val: #a2301f; --pip: #1b1713;
   --accent: #b5261b; --accent-ink: #fff8ee; --select: #b5261b; --target: #c9a227; --region: #4c5f8a;
   --ok: #2f6b3c; --ok-bg: #e3ead6; --locked: #e4e9d2; --locked-edge: #2f6b3c; --wild: #ebe0ef; --wild-edge: #7a5a8e;
-  --no-bg: #ebe3d2; --danger: #b5261b; --gold: #9c7a1c; --gold-bg: #f1e6c4; --sq2: #4c5f8a; --sq3: #b5261b;
+  --no-bg: #ebe3d2; --danger: #b5261b; --gold: #9c7a1c; --gold-bg: #f1e6c4; --sq2: #4c5f8a; --sq3: #b5261b; --relic: #6b4fbb; --relic-bg: #ece6fa;
   --radius: 6px; --tile-radius: 4px;
   --tile-shadow: 0 1px 0 #cfc3a9, 0 2px 0 #b7a98b, 0 3px 4px rgba(27, 23, 19, 0.12);
   --tile-shadow-locked: 0 1px 0 #b9c7a8, 0 2px 0 #8fa47c, 0 3px 4px rgba(27, 23, 19, 0.12);
