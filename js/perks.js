@@ -85,12 +85,12 @@ export function perkLabel(card) {
   return CARD_BY_ID[card] ? CARD_BY_ID[card].name : card;
 }
 
-/** The scoring lines that belong to Relics (js/relics.js) rather than to a card. */
-const RELIC_LABELS = { heavy: 'Heavy Hitters', 'double-word': 'Double Word', 'bonus-line': 'Bonus Line', 'premium-squares': 'Premium Squares' };
+/** The scoring lines that belong to Relics (js/relics.js) or a daily twist (js/daily.js) rather than to a card. */
+const RELIC_LABELS = { heavy: 'Heavy Hitters', 'double-word': 'Double Word', 'triple-word': 'Triple Word', 'bonus-line': 'Bonus Line', 'premium-squares': 'Premium Squares' };
 
 /** The empty per-board perk record (state.perk). */
 export function emptyPerk() {
-  return { squares: {}, squareCard: {}, stickers: {}, double: false, stretch: false, crossroads: false, diagonal: false, openField: false, shortStack: false, longHaul: false, headStart: false, extraTurns: 0, choiceDraw: false, peek: false, hint: false, diagonalSwap: false, log: [] };
+  return { squares: {}, squareCard: {}, stickers: {}, double: false, stretch: false, crossroads: false, diagonal: false, openField: false, shortStack: false, longHaul: false, headStart: false, extraTurns: 0, choiceDraw: false, peek: false, hint: false, diagonalSwap: false, doubleWord: null, tripleWord: null, bonusLine: null, log: [] };
 }
 
 /** A new run's perk record: no gold, every card still on sale (the deck is what has not been bought); prices follow the board size. */

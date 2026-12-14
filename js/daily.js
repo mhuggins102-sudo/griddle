@@ -1,9 +1,13 @@
-// The daily grid: one board a day, the same for everyone, 5x5 or 6x6 as the day decides. The day is the
-// player's local calendar date (like most daily puzzles), written YYYY-MM-DD; everything about the board is
-// hashed from that key, so no server is needed to agree on it. Pure helpers, used by the game, the home
-// screen and the leaderboard.
+// The daily grid: one board a day, the same for everyone, 5x5 or 6x6 as the month's plan decides, most days
+// with a twist (one of the perk effects on for the whole board). The day is the player's local calendar date
+// (like most daily puzzles), written YYYY-MM-DD; the month's plan and everything about the board are hashed
+// from those keys, so no server is needed to agree on them. Pure helpers, used by the game, the home screen
+// and the leaderboard.
 
-import { hashString } from './rng.js';
+import { hashString, mulberry32, shuffle } from './rng.js';
+import { emptyPerk } from './perks.js';
+import { PREMIUM_SQUARES } from './relics.js';
+import { WILD } from './words.js';
 
 /** The key of a calendar day, local time: YYYY-MM-DD. */
 export function dailyKey(date = new Date()) {
@@ -19,10 +23,151 @@ export function shiftDay(key, days) {
   return dailyKey(new Date(y, m - 1, d + days, 12)); // noon, so a daylight-saving jump cannot move the date
 }
 
-/** A day's grid: its size (an even chance of 5 or 6), the seed its letters are dealt from and the seed its draws follow. */
+/**
+ * The twists a daily grid can carry, one at most: a perk effect on for the whole board. Each is explained when
+ * the grid first opens (text, by board size) and summed up over the board while it is played (tag). The
+ * placed ones (squares, stickers, the W×2 tile, the line) land where the day's hash puts them.
+ */
+export const TWISTS = [
+  { id: 'diagonal', name: 'Diagonal Dividend', tag: () => '+5 for every word along a diagonal', text: () => 'Every word locked along a diagonal scores +5 on top of its letters.' },
+  { id: 'open-field', name: 'Open Field', tag: () => '+5 for every word that uses no locked tile', text: () => 'Every word that uses no locked tile scores +5. Spreading out pays; so does the tile ladder, and the two pull against each other.' },
+  { id: 'crossroads', name: 'Crossroads', tag: () => '+3 for every word that reuses a locked tile', text: () => 'Every word that reuses a locked tile scores +3: weave a crossword and every crossing pays.' },
+  { id: 'short-stack', name: 'Short Stack', tag: () => '+5 for every 3-letter word', text: () => 'Every 3-letter word scores +5: many quick words against a few long ones.' },
+  { id: 'long-haul', name: 'Long Haul', tag: (n) => `+8 for every ${n}-letter word`, text: (n) => `A word that spans a whole line (${n} letters) scores +8 on top of its length bonus.` },
+  { id: 'power-pair', name: 'Power Pair', tag: (n) => (n === 6 ? 'Two ×2 and two ×3 squares, each paying once' : 'A ×2 and a ×3 square, each paying once'), text: (n) => `${n === 6 ? 'Four' : 'Two'} tiles carry letter squares: ${n === 6 ? 'two Double and two Triple Letter squares' : 'a Double and a Triple Letter square'}. Each pays once, when a word locks its cell.` },
+  { id: 'premium-squares', name: 'Premium Squares', tag: () => '×3 corners and ×2 squares, each paying once', text: (n) => `Letter squares are laid before play: ×3 in the corners, ×2 ${n === 6 ? 'along the sides and in the middle' : 'in the middle of each side and at the centre'}. Each pays once, when a word locks its cell.` },
+  { id: 'sticker', name: 'Gold Sticker', tag: (n) => `+5 for every word through ${n === 6 ? 'a marked tile' : 'the marked tile'}`, text: (n) => `${n === 6 ? 'Two tiles carry a Gold Sticker' : 'One tile carries a Gold Sticker'}: every word through ${n === 6 ? 'one of them' : 'it'} scores +5, every time.` },
+  { id: 'bonus-line', name: 'Bonus Line', tag: (n, p) => `+10 for every word along ${p && p.bonusLine ? `${p.bonusLine.axis === 'row' ? 'row' : 'column'} ${p.bonusLine.index + 1}` : 'the marked line'}`, text: () => 'One row or column is marked: +10 for every word laid along it.' },
+  { id: 'double-word', name: 'Double Word', tag: (n) => (n === 6 ? 'the first word through W×2 scores its letters twice, through W×3 three times' : 'W×2: the first word through it scores its letters twice'), text: (n) => (n === 6 ? 'One tile is marked W×2 and another W×3: the first word through each scores its letters twice, or three times.' : 'One tile is marked W×2: the first word through it scores its letters twice.') },
+  { id: 'heavy', name: 'Heavy Hitters', tag: () => 'Letters worth 4 or more score double', text: () => 'Letters worth 4 or more (F H V W Y K J X Q Z) score double in every word.' },
+];
+export const TWIST_BY_ID = Object.fromEntries(TWISTS.map((t) => [t.id, t]));
+
+/** The twists that lay something on the board (the rest are flags on for the whole board). */
+const PLACED = new Set(['power-pair', 'premium-squares', 'sticker', 'bonus-line', 'double-word']);
+
+const plans = new Map();
+
+/**
+ * A month's plan, 'YYYY-MM' → { day key → { size, twist } }: half the days 5×5 and half 6×6 (an odd day falls
+ * either way), and of each size's days four in fifteen plain and the rest twisted, each twist once (a
+ * fifteen-day half fits all eleven; a shorter one takes a shuffled subset). Hashed from the month, so every
+ * device agrees; the days before the first daily have no plan.
+ */
+export function monthPlan(month) {
+  if (plans.has(month)) return plans.get(month);
+  const [y, m] = String(month).split('-').map(Number);
+  const days = new Date(y, m, 0, 12).getDate();
+  const keys = [];
+  for (let d = 1; d <= days; d++) {
+    const key = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    if (key >= DAILY_FIRST) keys.push(key);
+  }
+  const rng = mulberry32(hashString(`gridlock-daily-month:${month}`));
+  let sixes = Math.floor(keys.length / 2);
+  if (keys.length % 2 && rng() < 0.5) sixes++;
+  const sizes = shuffle(keys.map((_, i) => (i < sixes ? 6 : 5)), rng);
+  const plan = {};
+  for (const size of [5, 6]) {
+    const mine = keys.filter((_, i) => sizes[i] === size);
+    const base = Math.round((mine.length * 4) / 15);
+    const twists = shuffle(TWISTS.map((t) => t.id), rng).slice(0, Math.max(0, mine.length - base));
+    shuffle(mine, rng).forEach((key, i) => {
+      plan[key] = { size, twist: i < twists.length ? twists[i] : null };
+    });
+  }
+  plans.set(month, plan);
+  return plan;
+}
+
+/**
+ * A day's grid: its size and twist (from the month's plan; a day before the first daily gets an even chance of
+ * either size and no twist), the seed its letters are dealt from and the seed its draws follow.
+ */
 export function dailySpec(key) {
-  const size = (hashString(`gridlock-daily-size:${key}`) >>> 8) & 1 ? 6 : 5;
-  return { key, size, seed: hashString(`gridlock-daily-board:${key}`), drawSeed: hashString(`gridlock-daily-draws:${key}`) };
+  const planned = monthPlan(String(key).slice(0, 7))[key];
+  const size = planned ? planned.size : (hashString(`gridlock-daily-size:${key}`) >>> 8) & 1 ? 6 : 5;
+  return { key, size, twist: planned ? planned.twist : null, seed: hashString(`gridlock-daily-board:${key}`), drawSeed: hashString(`gridlock-daily-draws:${key}`) };
+}
+
+/** The twist of a day's grid from the catalogue, or null. */
+export function dailyTwist(key) {
+  const spec = dailySpec(key);
+  return spec.twist ? TWIST_BY_ID[spec.twist] || null : null;
+}
+
+/**
+ * The day's twist laid on a fresh board: the flags go on, the placed effects land where the day's hash puts them
+ * (a cell takes one mark at most, never a wild tile). Returns the board, its perk record set.
+ */
+export function applyDailyTwist(state, spec) {
+  const twist = spec && spec.twist ? TWIST_BY_ID[spec.twist] : null;
+  if (!twist) return state;
+  const size = spec.size;
+  const p = { ...emptyPerk(), ...(state.perk || {}), squares: {}, squareCard: {}, stickers: {}, log: [] };
+  switch (twist.id) {
+    case 'diagonal': p.diagonal = true; break;
+    case 'open-field': p.openField = true; p.openFieldPts = 5; break;
+    case 'crossroads': p.crossroads = true; p.crossroadsPts = 3; break;
+    case 'short-stack': p.shortStack = true; p.shortStackPts = 5; break;
+    case 'long-haul': p.longHaul = true; break;
+    case 'heavy': p.heavy = true; break;
+    default: break;
+  }
+  if (PLACED.has(twist.id)) {
+    const rng = mulberry32(hashString(`gridlock-daily-twist:${spec.key}`));
+    const taken = new Set();
+    const pick = () => {
+      const pool = state.board.map((_, i) => i).filter((i) => state.board[i] !== WILD && !taken.has(i));
+      if (!pool.length) return null;
+      const cell = pool[Math.floor(rng() * pool.length)];
+      taken.add(cell);
+      return cell;
+    };
+    const square = (mult, card) => {
+      const c = pick();
+      if (c === null) return;
+      p.squares[c] = mult;
+      p.squareCard[c] = card;
+    };
+    switch (twist.id) {
+      case 'premium-squares':
+        for (const [cell, mult] of Object.entries(PREMIUM_SQUARES[size] || PREMIUM_SQUARES[5])) {
+          p.squares[cell] = mult;
+          p.squareCard[cell] = 'premium-squares';
+        }
+        break;
+      case 'power-pair':
+        for (let k = 0; k < (size === 6 ? 2 : 1); k++) {
+          square(2, 'power-pair');
+          square(3, 'power-pair');
+        }
+        break;
+      case 'sticker':
+        for (let k = 0; k < (size === 6 ? 2 : 1); k++) {
+          const c = pick();
+          if (c !== null) p.stickers[c] = 5;
+        }
+        break;
+      case 'double-word':
+        p.doubleWord = pick();
+        p.tripleWord = size === 6 ? pick() : null;
+        break;
+      case 'bonus-line':
+        p.bonusLine = { axis: rng() < 0.5 ? 'row' : 'col', index: Math.floor(rng() * size) };
+        break;
+      default:
+        break;
+    }
+  }
+  state.perk = p;
+  return state;
+}
+
+/** The twist as the rule line over the board says it: '+10 for every word along row 3', and so on ('' with no twist). */
+export function twistTag(spec, state) {
+  const twist = spec && spec.twist ? TWIST_BY_ID[spec.twist] : null;
+  return twist ? twist.tag(spec.size, state ? state.perk : null) : '';
 }
 
 /**

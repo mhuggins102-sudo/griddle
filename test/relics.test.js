@@ -170,13 +170,14 @@ test('a level begins: the passives go on, the turns are added, the placed relics
   assert.equal(bare.perk.bonusLine, null);
   assert.equal(bare.rules, undefined);
   assert.deepEqual(levelNotes(bare), []);
-  // 6x6 premium layout: four ×3 corners and six ×2
+  // 6x6 premium layout: four ×3 corners and ten ×2 (two to a side, two in the middle)
   const six = stateWith(['ABCDEF', 'GHIJKL', 'MNOPQR', 'STUVWX', 'YZABCD', 'EFGHIJ']);
   const r6 = newRelicRun(6);
   r6.kept = ['premium-squares'];
   beginRelicLevel(r6, six, 1);
-  assert.equal(Object.keys(six.perk.squares).length, 10);
+  assert.equal(Object.keys(six.perk.squares).length, 14);
   assert.equal(Object.values(six.perk.squares).filter((m) => m === 3).length, 4);
+  assert.deepEqual(Object.keys(six.perk.squares).filter((c) => six.perk.squares[c] === 2).map(Number).sort((a, b) => a - b), [2, 3, 12, 14, 17, 18, 21, 23, 32, 33]);
   assert.equal(six.perk.squares[0], 3);
   assert.equal(six.perk.squares[35], 3);
 });
@@ -193,6 +194,12 @@ test('scoring: Heavy Hitters doubles the heavy letters, the Double Word tile dou
   assert.deepEqual(perkExtras(st, cells), [{ card: 'double-word', pts: 22 }]);
   assert.deepEqual(perkExtras(st, [5, 6, 7]), [], 'a word off the tile gets nothing');
   st.perk.doubleWord = null;
+  st.perk.tripleWord = 3; // the daily twist's W×3 tile: the letters twice more
+  assert.deepEqual(perkExtras(st, cells), [{ card: 'triple-word', pts: 44 }]);
+  assert.equal(lock(st, 0, 3).perk.tripleWord, null, 'spent by the word through it');
+  st.perk.tripleWord = 9;
+  assert.equal(lock(st, 0, 3).perk.tripleWord, 9, 'a word that misses it leaves it waiting');
+  st.perk.tripleWord = null;
   st.perk.bonusLine = { axis: 'row', index: 0 };
   assert.deepEqual(perkExtras(st, cells), [{ card: 'bonus-line', pts: 10 }]);
   assert.deepEqual(perkExtras(st, [0, 5, 10]), [], 'a word down a column crossing the row is not along it');

@@ -75,10 +75,13 @@ export const RELIC_BY_ID = Object.fromEntries(RELICS.map((r) => [r.id, r]));
 /** The passive flags a relic sets on state.perk every level. */
 const PASSIVE_FLAGS = { peek: 'peek', hint: 'hint', 'diagonal-swap': 'diagonalSwap', 'head-start': 'headStart', 'short-stack': 'shortStack', 'long-haul': 'longHaul', diagonal: 'diagonal', crossroads: 'crossroads', 'open-field': 'openField', heavy: 'heavy', 'choice-draw': 'choiceDraw' };
 
-/** Premium Squares by board size: ×3 in the corners, ×2 on the sides and in the middle (two on 6×6, which has no centre tile). */
+/**
+ * Premium Squares by board size: ×3 in the corners, ×2 on the sides and in the middle. The 6×6 has no centre tile,
+ * so two squares sit at the middle of each side and two in the middle: ten ×2, keeping it as rich as the 5×5.
+ */
 export const PREMIUM_SQUARES = {
   5: { 0: 3, 4: 3, 20: 3, 24: 3, 2: 2, 10: 2, 14: 2, 22: 2, 12: 2 },
-  6: { 0: 3, 5: 3, 30: 3, 35: 3, 2: 2, 12: 2, 23: 2, 33: 2, 14: 2, 21: 2 },
+  6: { 0: 3, 5: 3, 30: 3, 35: 3, 2: 2, 3: 2, 32: 2, 33: 2, 12: 2, 18: 2, 17: 2, 23: 2, 14: 2, 21: 2 },
 };
 
 export function relicName(id) {
