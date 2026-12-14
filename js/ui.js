@@ -248,7 +248,11 @@ function showHome() {
   $('#btn-daily').disabled = false; // with today's and yesterday's done the button opens the archive
   let dailySub;
   if (inPlay) dailySub = `${g.daily === today ? '' : `${dayPossessive(g.daily)} grid · `}${describeSaved(g)}`;
-  else if (dayPlayed(recs, today)) dailySub = `Today's Score: ${recs[today].score} points • ${target ? "Play yesterday's grid" : 'Archive'}`;
+  else if (dayPlayed(recs, today)) {
+    const spec = target ? dailySpec(target) : null; // yesterday's grid still open: its twist (or the base game) and size
+    const tw = spec && spec.twist ? dailyTwist(spec.key) : null;
+    dailySub = `Today's Score: ${recs[today].score} points • ${spec ? `Yesterday: ${tw ? tw.name : 'Base Game'} • ${spec.size}×${spec.size}` : 'Archive'}`;
+  }
   else {
     const spec = dailySpec(target || today); // the grid the button opens: its twist (or the base game) and its size
     const tw = spec.twist ? dailyTwist(spec.key) : null;

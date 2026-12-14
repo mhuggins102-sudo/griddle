@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadStore, defaultStore, migrateDailies, DAILY_EPOCH, STORAGE_KEY } from '../js/game.js';
+import { dailySpec } from '../js/daily.js';
 
 const storageOf = (obj) => ({ getItem: (k) => (k === STORAGE_KEY ? JSON.stringify(obj) : null), setItem() {} });
 
@@ -31,10 +32,18 @@ test('a fresh store is on the current daily epoch; an old save\'s daily days ope
   const t = loadStore(storageOf(done));
   assert.deepEqual(t.word.dailies, { '2026-12-01': { size: 6, score: 80 } });
   assert.deepEqual(t.dailyGame, { mode: 'daily' });
-  // a save with no word stats at all is simply fresh
-  assert.equal(loadStore(storageOf({ gamesPlayed: 2 })).word.dailyEpoch, DAILY_EPOCH);
+  // a save with no word stats at all is migrated without losing anything
+  const n = loadStore(storageOf({ gamesPlayed: 2 }));
+  assert.equal(n.gamesPlayed, 2);
+  assert.equal(n.word.dailyEpoch, DAILY_EPOCH);
+  assert.deepEqual(n.word.dailies, {});
   // the helper on its own, with the parts missing
   const bare = migrateDailies({ word: {}, leaderboard: {}, lbCache: null });
   assert.deepEqual(bare.word.dailies, {});
   assert.equal(bare.word.dailyEpoch, DAILY_EPOCH);
+  // the per-board bests of the old daily grids go (their seeds are the new grids' seeds); other boards' bests stay
+  const d20 = dailySpec('2026-11-20');
+  const d21 = dailySpec('2026-11-21');
+  const withBoards = migrateDailies({ word: { boards: { [`${d20.seed}:${d20.drawSeed}`]: 80, [`${d21.seed}:${d21.drawSeed}`]: 70, '12345:6789': 50 } }, leaderboard: {}, lbCache: {} }, '2026-11-20');
+  assert.deepEqual(withBoards.word.boards, { [`${d21.seed}:${d21.drawSeed}`]: 70, '12345:6789': 50 }, 'the days up to today are dropped, a later day and a free board stay');
 });

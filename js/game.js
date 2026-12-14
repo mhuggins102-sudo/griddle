@@ -2,6 +2,7 @@
 
 import { createState, applyAction, encodeAction, allGoalsHold, scoreBreakdown, gameScore, BID_MIN, BID_MAX, ROUNDS_PER_GAME } from './engine.js';
 import { mulberry32, randomSeed, shuffle } from './rng.js';
+import { dailySpec, dailyKey, shiftDay, DAILY_FIRST } from './daily.js';
 
 export const STORAGE_KEY = 'gridbid.v1'; // kept through the rename so saved progress survives
 
@@ -53,12 +54,16 @@ export function loadStore(storage = globalThis.localStorage) {
 
 /**
  * The daily grids were redrawn (the twists): every day opens again on this device, the grid in progress goes,
- * the daily scores still to post and the cached daily boards go with it (the server's rows are cleared too).
- * The games stay in the history and the stats.
+ * the daily scores still to post, the cached daily boards and the per-board bests of the old daily grids go with it
+ * (the server's rows are cleared too). The games stay in the history and the stats.
  */
-export function migrateDailies(store) {
+export function migrateDailies(store, today = dailyKey()) {
   store.word.dailies = {};
   delete store.word.daily;
+  if (store.word.boards) for (let key = DAILY_FIRST, n = 0; key <= today && n < 400; key = shiftDay(key, 1), n++) { // the per-board bests of the old grids: the seeds stay, the boards do not
+    const spec = dailySpec(key);
+    delete store.word.boards[`${spec.seed}:${spec.drawSeed}`];
+  }
   store.dailyGame = null;
   if (store.leaderboard && Array.isArray(store.leaderboard.pending)) store.leaderboard.pending = store.leaderboard.pending.filter((p) => !p || p.kind !== 'daily');
   for (const k of Object.keys(store.lbCache || {})) if (k.startsWith('daily:')) delete store.lbCache[k];

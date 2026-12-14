@@ -268,9 +268,12 @@ export function initTutorial() {
     text.style.height = `${max}px`;
   }
 
-  /** Open the tutorial for a board size; opts: { mode: 'levels'|'free', goal, perks } from the game in play (perks adds the perk cards page). */
+  let onClose = null; // told when the tutorial closes (the twist dialog of a first daily waits for it)
+
+  /** Open the tutorial for a board size; opts: { mode: 'levels'|'free', goal, perks, onClose } from the game in play (perks adds the perk cards page). */
   function open(n, opts = {}) {
     unlockAudio();
+    onClose = typeof opts.onClose === 'function' ? opts.onClose : null;
     size = TURNS_BY_SIZE[n] ? n : 5;
     ensureBoard(size);
     pages = buildPages(size, opts);
@@ -283,6 +286,9 @@ export function initTutorial() {
   function close() {
     runId++;
     closeSheet(sheet);
+    const cb = onClose;
+    onClose = null;
+    if (cb) cb();
   }
 
   $('#tut-close').addEventListener('click', close);
