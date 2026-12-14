@@ -250,8 +250,9 @@ function showHome() {
   if (inPlay) dailySub = `${g.daily === today ? '' : `${dayPossessive(g.daily)} grid · `}${describeSaved(g)}`;
   else if (dayPlayed(recs, today)) dailySub = `Today's Score: ${recs[today].score} points • ${target ? "Play yesterday's grid" : 'Archive'}`;
   else {
-    const tw = dailyTwist(target || today); // the grid the button opens: its twist, if it has one
-    dailySub = tw ? `${tw.name} twist • Same for everyone • One try` : 'Same for everyone • One try';
+    const spec = dailySpec(target || today); // the grid the button opens: its twist (or the base game) and its size
+    const tw = spec.twist ? dailyTwist(spec.key) : null;
+    dailySub = `${tw ? tw.name : 'Base Game'} • ${spec.size}×${spec.size}`;
   }
   $('#daily-sub').textContent = dailySub;
   showScreen('screen-home'); // the figures live on the Stats screen
