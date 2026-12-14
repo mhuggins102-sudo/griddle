@@ -10,7 +10,7 @@ import { parseShareLink } from './share.js';
 import { randomSeed } from './rng.js';
 import { initTutorial } from './tutorial.js';
 import { initLeaderboard, bestReachedBySize, seedReached } from './leaderboard.js';
-import { dailyKey, shiftDay, dailyRecords, dailyTarget, dayPlayed, dayPossessive, archiveMonths, calendarWeeks, dayState } from './daily.js';
+import { dailyKey, shiftDay, dailyRecords, dailyTarget, dayPlayed, dayPossessive, archiveMonths, calendarWeeks, dayState, dailySpec, dailyTwist } from './daily.js';
 import { gameSlot } from './game.js';
 import { CHALLENGES, CHALLENGE_BY_ID, GROUPS, challengeRecords, challengePassed, passCount, marathonState, marathonBeaten, marathonPlay, startMarathon, endMarathon, settleMarathon, MARATHON, TIER_NAMES } from './challenges.js';
 import { openSheet, closeSheet } from './sheet.js';
@@ -249,7 +249,10 @@ function showHome() {
   let dailySub;
   if (inPlay) dailySub = `${g.daily === today ? '' : `${dayPossessive(g.daily)} grid · `}${describeSaved(g)}`;
   else if (dayPlayed(recs, today)) dailySub = `Today's Score: ${recs[today].score} points • ${target ? "Play yesterday's grid" : 'Archive'}`;
-  else dailySub = 'Same for everyone • One try';
+  else {
+    const tw = dailyTwist(target || today); // the grid the button opens: its twist, if it has one
+    dailySub = tw ? `${tw.name} twist • Same for everyone • One try` : 'Same for everyone • One try';
+  }
   $('#daily-sub').textContent = dailySub;
   showScreen('screen-home'); // the figures live on the Stats screen
   if (!fg && ui.word && !relicsOn()) ui.word.prefetch(1, boardSize()); // a new run's first board is chosen while the player is here (a Relics run deals at random)
@@ -294,11 +297,15 @@ function renderDailyArchive() {
     const r = recs[key];
     const sub = state === 'played' ? String(r.score) : state === 'open' ? 'play' : state === 'live' ? 'go on' : '';
     const tappable = state === 'open' || state === 'live' || state === 'played';
-    const label = `${dayPossessive(key, today)} grid: ${state === 'played' ? `${r.score} points` : state === 'open' ? 'open to play' : state === 'live' ? 'in progress' : state === 'future' ? 'not yet' : 'before the first grid'}`;
-    const cls = `cal-day ${state}${key === today ? ' today' : ''}`;
+    const spec = state === 'future' || state === 'before' ? null : dailySpec(key); // the size and twist of a day that can be (or was) played
+    const tw = spec && spec.twist ? dailyTwist(key) : null;
+    const what = spec ? ` (${spec.size}×${spec.size}${tw ? `, ${tw.name}` : ''})` : '';
+    const label = `${dayPossessive(key, today)} grid${what}: ${state === 'played' ? `${r.score} points` : state === 'open' ? 'open to play' : state === 'live' ? 'in progress' : state === 'future' ? 'not yet' : 'before the first grid'}`;
+    const cls = `cal-day ${state}${key === today ? ' today' : ''}${tw ? ' twisted' : ''}`;
+    const title = tw ? ` title="${spec.size}×${spec.size} · ${tw.name}"` : spec ? ` title="${spec.size}×${spec.size}"` : '';
     return tappable
-      ? `<button type="button" class="${cls}" data-day="${key}" data-state="${state}" aria-label="${label}"><b>${day}</b><small>${sub}</small></button>`
-      : `<span class="${cls}" aria-label="${label}"><b>${day}</b><small>${sub}</small></span>`;
+      ? `<button type="button" class="${cls}" data-day="${key}" data-state="${state}" aria-label="${label}"${title}><b>${day}</b><small>${sub}</small></button>`
+      : `<span class="${cls}" aria-label="${label}"${title}><b>${day}</b><small>${sub}</small></span>`;
   }).join('');
   ui.leaderboard.prefetchDays(Array.from(grid.querySelectorAll('button.cal-day[data-state="played"]'), (b) => b.dataset.day)); // their boards open at once from the calendar
   for (const b of grid.querySelectorAll('button.cal-day')) {

@@ -507,6 +507,7 @@ export function perkExtras(state, cells) {
   if (p.diagonal && isDiagonal(cells, sizeOf(state))) out.push({ card: 'diagonal', pts: 5 });
   if (p.heavy && heavy) out.push({ card: 'heavy', pts: heavy });
   if (p.doubleWord !== null && p.doubleWord !== undefined && cells.includes(Number(p.doubleWord))) out.push({ card: 'double-word', pts: letters });
+  if (p.tripleWord !== null && p.tripleWord !== undefined && cells.includes(Number(p.tripleWord))) out.push({ card: 'triple-word', pts: letters * 2 }); // the daily Double Word twist's W×3 tile on 6×6
   if (p.bonusLine && cells.every((c) => (p.bonusLine.axis === 'row' ? gridOfState(state).rowOf(c) : gridOfState(state).colOf(c)) === p.bonusLine.index)) out.push({ card: 'bonus-line', pts: p.bonusLinePts || 10 });
   return out.filter((x) => x.pts > 0);
 }
@@ -591,6 +592,7 @@ export function lockWord(state, candidate) {
     if (p.double) p.double = false; // the next lock, whatever its length
     if (p.stretch && len >= 4) p.stretch = false; // waits for a word long enough
     if (p.doubleWord !== null && p.doubleWord !== undefined && candidate.cells.includes(Number(p.doubleWord))) p.doubleWord = null; // the Double Word tile pays for one word
+    if (p.tripleWord !== null && p.tripleWord !== undefined && candidate.cells.includes(Number(p.tripleWord))) p.tripleWord = null; // so does the Triple Word tile
     for (const x of extras) p.log.push({ card: x.card, pts: x.pts, word: candidate.word });
     next.perk = p;
     next.perkPoints = (state.perkPoints || 0) + extrasTotal(extras);

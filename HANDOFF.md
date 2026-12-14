@@ -1,5 +1,25 @@
 # Handoff notes (session of 15 Nov 2026, updated 18 Nov)
 
+14 Dec (Daily Grid twists): js/daily.js plans each month (`monthPlan(month)`, memoized, hashed from `gridlock-daily-month:`):
+half the days each size (an odd one either way), per size `round(n*4/15)` plain days and the rest one twist each from `TWISTS`
+(11: id, name, `tag(size, perk)` for the rule line, `text(size)` for the dialog), shuffled, so a 15-day half has every twist once
+and 4 plain; the days before `DAILY_FIRST` have no plan (old hash size, no twist). `dailySpec(key)` now returns `twist` from the
+plan (seeds unchanged); `dailyTwist(key)`; `applyDailyTwist(state, spec)` sets `state.perk` (flags with `openFieldPts` 5,
+`crossroadsPts` 3, `shortStackPts` 5; placements from `gridlock-daily-twist:` on distinct non-wild cells: Power Pair one or two
+×2+×3 pairs, Premium Squares `PREMIUM_SQUARES[size]` (6x6 now ×3 corners plus ten ×2: 2,3,32,33,12,18,17,23,14,21), Gold
+Sticker one or two +5, Double Word `doubleWord` and on 6x6 `tripleWord`, Bonus Line a row or column); `twistTag`. Engine:
+`emptyPerk` has `doubleWord`/`tripleWord`/`bonusLine` null; `perkExtras` pays `triple-word` (letters ×2 more), spent in
+`lockWord`; `perkLabel` 'Triple Word'. UI: js/wordui.js `dailyTwist()`, `extrasLabel()` ('twist' on the tally and result for a
+challenge or a daily twist); startGame applies the twist and saves `game.twist`/`game.twistSeen`; `#w-twist` dialog
+(`openTwistDialog` once per grid, Play or Escape marks it seen; `twistWhere` names the line); `renderRule` daily branch;
+the W×3 badge; the share line adds the twist's name. js/ui.js: `#daily-sub` names the day's twist; the archive's days carry
+`.twisted` (a dot), the size and twist in the aria-label and title. js/leaderboard.js: the day's head names it. Migration:
+`DAILY_EPOCH` 2 in js/game.js, `migrateDailies` at `loadStore` for a save below it (dailies and the single `daily` field
+cleared, `dailyGame` null, pending daily posts and `daily:` cache keys dropped; history, stats and identity kept). The server
+rows are the user's to clear (`delete from public.daily_leaderboard;`) once the build is on production. Tests
+test/daily-twists.test.js, test/store.test.js; probe `.scratch/daily-twist.cjs` (a fixed clock on 14 and 21 Dec 2026).
+Deferred: the Stats sheet does not separate plain daily days from twisted ones.
+
 12 Dec (Relics, experimental): js/relics.js is the mode: `RELICS` (36, each `kind` active | placed | passive | run and
 `from`, the level its offer can first come at), `newRelicRun`, `beginRelicLevel` (flags, extra turns from Extra Turn and
 Time Bank's `bank`, the placements on distinct free cells, `used` and `offer` reset), `ensureOffer`/`pickRelic`/
@@ -159,7 +179,7 @@ run, a daily grid's post sits in the player's outbox and is retried later (the p
   shop when perk cards are on. Mode names: Multi Round (levels), Single Round (one board), Daily Grid.
 - Practice mode applies to both rounds: it offers Undo (as far back as the last draw or the last perk card)
   and, with the sub-switch, the word list; the list never shows under a result sheet. No undo otherwise.
-- Daily Grid: one board a day for everyone, 5x5 or 6x6 as the day decides (`js/daily.js`), one try; once
+- Daily Grid: one board a day for everyone, 5x5 or 6x6 as the month's plan decides, most days with a twist (`js/daily.js`), one try; once
   today's is played the button offers yesterday's if it was missed, then waits for tomorrow; a daily given
   up for another game counts as played; the result card's trophy opens that day's leaderboard alone.
 - Home: Daily Grid, the size switch, Multi Round, Single Round; no Continue button (the mode with a game

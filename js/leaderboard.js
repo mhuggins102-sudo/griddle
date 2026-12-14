@@ -6,7 +6,7 @@
 
 import { SUPABASE_URL, SUPABASE_KEY } from './leaderboard-config.js';
 import { openSheet, closeSheet } from './sheet.js';
-import { dailyKey, shiftDay, dailySpec, isDailyKey, dailyRecords, dayPossessive, DAILY_FIRST } from './daily.js';
+import { dailyKey, shiftDay, dailySpec, isDailyKey, dailyRecords, dayPossessive, DAILY_FIRST, TWIST_BY_ID } from './daily.js';
 
 export const NAME_MAX = 16;
 export const TOP_N = 10;
@@ -559,7 +559,7 @@ export function initLeaderboard(ctx) {
     }
     if (view.kind === 'daily') {
       const spec = dailySpec(dayKey);
-      const parts = [`${dayLabel(dayKey)} grid · ${spec.size}×${spec.size}`];
+      const parts = [`${dayLabel(dayKey)} grid · ${spec.size}×${spec.size}${spec.twist && TWIST_BY_ID[spec.twist] ? ` · ${TWIST_BY_ID[spec.twist].name}` : ''}`];
       if (!rows || !rows.length) parts.push('no scores yet');
       else if (id.status !== 'named') parts.push('join to post your own');
       status.textContent = parts.join(' · ');

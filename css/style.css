@@ -206,6 +206,9 @@ svg { display: block; }
 .cal-day.played small { color: var(--ok); font-weight: 800; }
 .cal-day.live { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); cursor: pointer; }
 .cal-day.today b { text-decoration: underline; text-underline-offset: 3px; }
+.cal-day { position: relative; }
+.cal-day.twisted::after { content: ''; position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.cal-day.played.twisted::after { background: var(--ok); }
 .freeplay-live { text-align: center; font-size: 13px; }
 .freeplay-note { text-align: center; font-size: 12.5px; margin: -4px 0 0; }
 .freeplay-foot { display: grid; grid-template-columns: 1fr; gap: 10px; }
@@ -1430,6 +1433,8 @@ button.rs-tile:active { background: var(--line); }
 .card-dialog-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 4px; }
 .card-dialog-foot .mk-why { font-size: 12.5px; color: var(--muted); }
 .card-dialog-foot .btn { margin-left: auto; }
+.twist-dialog h3 { padding-right: 0; }
+.twist-dialog .card-dialog-foot .mk-why { flex: 1; }
 
 /* ===========================================================================
    Playful looks chosen in the settings: Candy, Neon and Sky. Each sets every colour token the dark

@@ -5,6 +5,9 @@ import { mulberry32, randomSeed, shuffle } from './rng.js';
 
 export const STORAGE_KEY = 'gridbid.v1'; // kept through the rename so saved progress survives
 
+/** The daily grids' generation: raised when every day's grid is redrawn, so the days played under the old grids open again (the scores stay in the history). */
+export const DAILY_EPOCH = 2;
+
 /**
  * A word game in progress is saved in a slot of its own kind, so a Single or Multi Round, a challenge and a
  * daily grid can all be in progress at once without one giving up another: wordGame (Single and Multi Round),
@@ -25,7 +28,7 @@ export function defaultStore() {
     beatPar: [],
     settings: { numerals: false, practice: false, showWords: false, sound: true }, // practice: Undo on, nothing counted; showWords: its word list
     currentGame: null,
-    word: { gamesPlayed: 0, best: null, history: [] },
+    word: { gamesPlayed: 0, best: null, history: [], dailyEpoch: DAILY_EPOCH },
     wordGame: null, // a Single or Multi Round in progress
     challengeGame: null, // a challenge in progress
     dailyGame: null, // a daily grid in progress
@@ -41,10 +44,26 @@ export function loadStore(storage = globalThis.localStorage) {
     const parsed = JSON.parse(raw);
     const store = { ...defaultStore(), ...parsed, settings: { ...defaultStore().settings, ...(parsed.settings || {}) }, word: { ...defaultStore().word, ...(parsed.word || {}) } };
     if (parsed.settings && parsed.settings.practice === undefined && parsed.settings.showWords) store.settings.practice = true; // the word list used to be practice mode itself
+    if (((parsed.word && parsed.word.dailyEpoch) || 1) < DAILY_EPOCH) migrateDailies(store);
     return store;
   } catch {
     return defaultStore();
   }
+}
+
+/**
+ * The daily grids were redrawn (the twists): every day opens again on this device, the grid in progress goes,
+ * the daily scores still to post and the cached daily boards go with it (the server's rows are cleared too).
+ * The games stay in the history and the stats.
+ */
+export function migrateDailies(store) {
+  store.word.dailies = {};
+  delete store.word.daily;
+  store.dailyGame = null;
+  if (store.leaderboard && Array.isArray(store.leaderboard.pending)) store.leaderboard.pending = store.leaderboard.pending.filter((p) => !p || p.kind !== 'daily');
+  for (const k of Object.keys(store.lbCache || {})) if (k.startsWith('daily:')) delete store.lbCache[k];
+  store.word.dailyEpoch = DAILY_EPOCH;
+  return store;
 }
 
 export function saveStore(store, storage = globalThis.localStorage) {

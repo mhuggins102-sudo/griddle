@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { loadStore, defaultStore, migrateDailies, DAILY_EPOCH, STORAGE_KEY } from '../js/game.js';
+
+const storageOf = (obj) => ({ getItem: (k) => (k === STORAGE_KEY ? JSON.stringify(obj) : null), setItem() {} });
+
+test('a fresh store is on the current daily epoch; an old save\'s daily days open again, its daily in progress, pending daily posts and cached daily boards go, the rest stays', () => {
+  assert.equal(defaultStore().word.dailyEpoch, DAILY_EPOCH);
+  const old = {
+    word: { gamesPlayed: 9, best: 120, history: [{ daily: '2026-11-20', score: 90 }], dailies: { '2026-11-20': { size: 5, score: 90, at: 'x' }, '2026-11-21': { size: 6, score: null, abandoned: true } }, daily: { day: '2026-11-20', size: 5, score: 90 }, bestLevel: 4 },
+    dailyGame: { mode: 'daily', daily: '2026-11-22', state: {} },
+    wordGame: { mode: 'levels', level: 3 },
+    leaderboard: { playerId: 'p1', name: 'Ann', status: 'named', pending: [{ kind: 'daily', day: '2026-11-20', size: 5, value: 90 }, { kind: 'score', size: 5, perks: false, value: 140 }], removals: [], rename: null },
+    lbCache: { 'daily:2026-11-20': { rows: [1] }, 'score:5:plain': { rows: [2] } },
+  };
+  const s = loadStore(storageOf(old));
+  assert.deepEqual(s.word.dailies, {});
+  assert.equal(s.word.daily, undefined);
+  assert.equal(s.dailyGame, null);
+  assert.equal(s.word.dailyEpoch, DAILY_EPOCH);
+  assert.deepEqual(s.leaderboard.pending, [{ kind: 'score', size: 5, perks: false, value: 140 }]);
+  assert.deepEqual(Object.keys(s.lbCache), ['score:5:plain']);
+  // untouched: the history, the stats, the other games, the identity
+  assert.equal(s.word.history.length, 1);
+  assert.equal(s.word.gamesPlayed, 9);
+  assert.equal(s.word.bestLevel, 4);
+  assert.deepEqual(s.wordGame, { mode: 'levels', level: 3 });
+  assert.equal(s.leaderboard.name, 'Ann');
+  // a save already on the epoch keeps its days
+  const done = { word: { dailyEpoch: DAILY_EPOCH, dailies: { '2026-12-01': { size: 6, score: 80 } } }, dailyGame: { mode: 'daily' } };
+  const t = loadStore(storageOf(done));
+  assert.deepEqual(t.word.dailies, { '2026-12-01': { size: 6, score: 80 } });
+  assert.deepEqual(t.dailyGame, { mode: 'daily' });
+  // a save with no word stats at all is simply fresh
+  assert.equal(loadStore(storageOf({ gamesPlayed: 2 })).word.dailyEpoch, DAILY_EPOCH);
+  // the helper on its own, with the parts missing
+  const bare = migrateDailies({ word: {}, leaderboard: {}, lbCache: null });
+  assert.deepEqual(bare.word.dailies, {});
+  assert.equal(bare.word.dailyEpoch, DAILY_EPOCH);
+});

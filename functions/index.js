@@ -7,7 +7,7 @@
 // deploy, with nothing to install.
 
 import { decodeBoard } from '../js/share.js';
-import { isDailyKey, DAILY_FIRST } from '../js/daily.js';
+import { isDailyKey, DAILY_FIRST, dailyTwist } from '../js/daily.js';
 
 /** The day of a daily grid as the preview says it (10 Dec 2026), or the key as it came. */
 function dayText(key) {
@@ -35,7 +35,7 @@ export function previewMeta(search, now = new Date()) {
   if (daily !== null ? !(isDailyKey(daily) && daily >= DAILY_FIRST && daily <= lastDay(now)) : !decodeBoard(p.get('grid'))) return null;
   return {
     title: `Can you beat my ${Number(score)}?`,
-    description: daily !== null ? `GridLock's Daily Grid for ${dayText(daily)}: the same board for everyone, one try.` : 'The same GridLock grid for you: play it and beat the score.',
+    description: daily !== null ? `GridLock's Daily Grid for ${dayText(daily)}${dailyTwist(daily) ? ` with the ${dailyTwist(daily).name} twist` : ''}: the same board for everyone, one try.` : 'The same GridLock grid for you: play it and beat the score.',
   };
 }
 
