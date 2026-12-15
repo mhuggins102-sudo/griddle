@@ -716,14 +716,20 @@ svg { display: block; }
 .locked-line .lw { flex: 0 0 auto; background: var(--ok-bg); color: var(--ink); border-radius: 999px; padding: 1px 8px; font-weight: 700; letter-spacing: 0.03em; appearance: none; border: 0; font: inherit; font-weight: 700; line-height: inherit; cursor: pointer; box-shadow: none; }
 .locked-line .lw:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* a locked word's card: its tiles, its points, its definition */
-.tilepop .wp-tiles { display: flex; gap: 5px; justify-content: center; padding: 4px 0 8px; }
-.tilepop .wp-tile { position: relative; width: 38px; height: 38px; border-radius: 8px; border: 1px solid var(--tile-edge); background: var(--tile); color: var(--tile-ink); display: grid; place-items: center; font-weight: 800; font-size: 19px; box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.08); }
-.tilepop .wp-tile small { position: absolute; right: 3px; bottom: 1px; font-size: 9px; font-weight: 700; color: var(--tile-val); line-height: 1; }
-.tilepop .wp-tile.wild { background: var(--wild); border-color: var(--wild-edge); }
+/* The word's tiles as the grid draws them: the board's own markup and rules, so each look's face, lip, corners and finish carry
+   over; sized like the mini board's. The tile is a query container, as on the board, so its badge keeps its proportions. */
+.tilepop .wp-tiles { display: flex; align-items: flex-start; gap: 5px; justify-content: center; padding: 6px 0 10px; }
+.tilepop .wp-tiles .tile { width: 40px; height: 40px; flex: none; cursor: default; container-type: inline-size; border-radius: calc(var(--tile-radius) * 0.75); transition: none; }
+.tilepop .wp-tiles .face.letter .ch { font-size: 20px; }
+.tilepop .wp-tiles .face.letter .val { font-size: 8px; right: 3px; bottom: 1px; }
+.tilepop .wp-tiles .tile.locked::after { width: 5px; height: 5px; left: 3px; top: 3px; }
 .tilepop .wp-def { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 6px; font-weight: 500; }
 .tilepop .wp-def-btn { appearance: none; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 700; padding: 2px 0; cursor: pointer; box-shadow: none; min-height: 0; }
 .tilepop .wp-pos { margin: 4px 0 2px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 700; }
-.tilepop .wp-def ol { margin: 0 0 4px; padding-left: 18px; line-height: 1.35; }
+.tilepop .wp-def ol { list-style: none; margin: 0 0 4px; padding: 0; line-height: 1.35; } /* numbered by the card (.wp-n): a browser's own markers would hang outside the popup's scroll box */
+.tilepop .wp-def li { display: flex; gap: 5px; }
+.tilepop .wp-def li + li { margin-top: 1px; }
+.tilepop .wp-def .wp-n { flex: none; min-width: 1.1em; color: var(--muted); font-variant-numeric: tabular-nums; }
 .tilepop .wp-def-note { display: block; color: var(--muted); }
 .locked-line .lw b { color: var(--ok); font-weight: 800; margin-left: 3px; }
 
@@ -1216,7 +1222,7 @@ button.rs-tile:active { background: var(--line); }
 }
 .tilepop::after { content: ""; position: absolute; left: var(--arrow-x, 50%); bottom: -7px; width: 12px; height: 12px; background: var(--panel); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); transform: translateX(-50%) rotate(45deg); }
 .tilepop.below::after { bottom: auto; top: -7px; border-right: 0; border-bottom: 0; border-left: 1px solid var(--line); border-top: 1px solid var(--line); } /* under its anchor: the arrow points up */
-.tilepop .tp-scroll { max-height: calc(100dvh - 32px); overflow-y: auto; } /* a long list scrolls inside; the popup itself does not clip its arrow */
+.tilepop .tp-scroll { max-height: calc(100dvh - 32px); overflow-y: auto; margin: 0 -12px; padding: 0 12px; } /* a long list scrolls inside, clipped at the popup's own edge (not the rows'); the popup itself does not clip its arrow */
 .tilepop .tp-row { display: flex; justify-content: space-between; gap: 18px; padding: 3px 0; font-weight: 700; letter-spacing: 0.03em; }
 .tilepop .tp-row b { color: var(--ok); font-variant-numeric: tabular-nums; }
 .tilepop .tp-row.plain b, .tilepop .tp-row.total b { color: var(--ink); } /* word points and the total are not bonuses */

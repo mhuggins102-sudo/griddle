@@ -288,7 +288,7 @@ export function initTutorial() {
     closeSheet(sheet);
     const cb = onClose;
     onClose = null;
-    if (cb) cb();
+    if (cb) setTimeout(cb, 0); // after this event is done: the Escape that closed the tutorial must not reach what the callback opens
   }
 
   $('#tut-close').addEventListener('click', close);

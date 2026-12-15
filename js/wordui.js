@@ -480,7 +480,8 @@ export function initWordMode(ctx) {
     if (!resume && !ctx.store.settings.tutorialSeen) {
       ctx.store.settings.tutorialSeen = true;
       ctx.saveStore(ctx.store);
-      ctx.openTutorial(w.game.size, { mode: w.game.mode, goal: w.game.goal, perks: !!w.game.perks, relics: !!w.game.relics, turns: turnLimit(w.game.state), freeMoves: !!(rules() && rules().freeMoves), onClose: twistToShow ? openTwistDialog : null });
+      const game = w.game;
+      ctx.openTutorial(w.game.size, { mode: w.game.mode, goal: w.game.goal, perks: !!w.game.perks, relics: !!w.game.relics, turns: turnLimit(w.game.state), freeMoves: !!(rules() && rules().freeMoves), onClose: twistToShow ? () => { if (w.game === game && dailyTwist() && !w.game.twistSeen && !w.over) openTwistDialog(); } : null }); // unless the twist was read meanwhile (the board left and resumed under the tutorial)
     } else if (twistToShow) openTwistDialog();
   }
 
@@ -3315,13 +3316,23 @@ export function initWordMode(ctx) {
     pop.innerHTML = `<div class="tp-scroll">${html}</div>`; // the rows scroll inside, so the arrow outside the box is not clipped
     pop.hidden = false;
     tilePopAnchor = anchor;
+    pop.classList.toggle('below', place === 'below');
+    placePop();
+  }
+
+  /** Fit the open popup to its anchor and the screen: on opening, and again whenever what it shows grows (a definition written in). */
+  function placePop() {
+    const pop = $('#w-tilepop');
+    const anchor = tilePopAnchor;
+    if (pop.hidden || !anchor) return;
+    pop.style.left = '0px'; // measured from the screen's edge, so an earlier position cannot squeeze it narrower
+    pop.style.top = '0px';
     const a = anchor.getBoundingClientRect();
     const p = pop.getBoundingClientRect();
-    const below = place === 'below';
-    pop.classList.toggle('below', below);
+    const below = pop.classList.contains('below');
     const left = Math.max(8, Math.min(window.innerWidth - p.width - 8, a.left + a.width / 2 - p.width / 2));
     pop.style.left = `${Math.round(left)}px`;
-    pop.style.top = `${Math.round(below ? Math.min(window.innerHeight - p.height - 8, a.bottom + 12) : Math.max(8, a.top - p.height - 12))}px`;
+    pop.style.top = `${Math.round(Math.max(8, below ? Math.min(window.innerHeight - p.height - 8, a.bottom + 12) : a.top - p.height - 12))}px`;
     pop.style.setProperty('--arrow-x', `${Math.round(a.left + a.width / 2 - left)}px`);
   }
 
@@ -3421,13 +3432,24 @@ export function initWordMode(ctx) {
   const DICT_API = 'https://api.dictionaryapi.dev/api/v2/entries/en/'; // the free dictionary API (Wiktionary's entries)
   const escapeText = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-  /** The card: the word's tiles as they sit on the board (a wild shown as the letter it stands for), the points line by line, the definition link. */
+  /**
+   * The card: the word's tiles drawn as the grid draws them (the board's own markup and rules, so the look in play carries
+   * over: locked, a wild as the letter it stands for, its square or sticker badge), the points line by line, the definition link.
+   */
   function wordPopHtml(entry, st) {
     const cells = entry.cells || [];
+    const pk = st.perk || null;
+    const { rowOf, colOf } = gridOfState(st);
     const tiles = cells.map((c, i) => {
       const wild = st.board[c] === WILD;
       const letter = entry.word[i] || '';
-      return `<span class="wp-tile${wild ? ' wild' : ''}" role="img" aria-label="${wild ? `wild tile as ${letter}` : `${letter}, ${letterValue(letter)}`}"><b>${letter}</b><small>${wild ? '★' : letterValue(letter)}</small></span>`;
+      const sq = pk && pk.squares && pk.squares[c];
+      const stick = pk && pk.stickers && pk.stickers[c];
+      const dw = !!pk && pk.doubleWord !== null && pk.doubleWord !== undefined && Number(pk.doubleWord) === c;
+      const tw = !!pk && pk.tripleWord !== null && pk.tripleWord !== undefined && Number(pk.tripleWord) === c;
+      const badge = sq ? `<span class="pbadge sq${sq}" aria-hidden="true">×${sq}</span>` : stick ? `<span class="pbadge sticker" aria-hidden="true">+${stick}</span>` : dw ? '<span class="pbadge dw" aria-hidden="true">W×2</span>' : tw ? '<span class="pbadge dw" aria-hidden="true">W×3</span>' : '';
+      const bline = !!pk && !!pk.bonusLine && (pk.bonusLine.axis === 'row' ? rowOf(c) : colOf(c)) === pk.bonusLine.index;
+      return `<span class="tile locked${wild ? ' wild' : ''}${bline ? ' bline' : ''}" role="img" aria-label="${wild ? `wild tile as ${letter}` : `${letter}, ${letterValue(letter)}`}"><span class="face letter${wild ? ' wild' : ''}"><span class="ch">${letter}</span><span class="val">${wild ? '★' : letterValue(letter)}</span></span>${badge}</span>`;
     }).join('');
     const extras = entry.extras || [];
     const bonus = LENGTH_BONUS[cells.length] || 0;
@@ -3438,8 +3460,7 @@ export function initWordMode(ctx) {
     if (bonus) html += row(`${cells.length}-letter bonus`, `+${bonus}`);
     for (const x of extras) html += row(perkLabel(x.card), `+${x.pts}`, 'perk');
     html += row('Total', entry.score, 'total');
-    const known = definitions.get(entry.word);
-    html += `<div class="wp-def" data-word="${escapeText(entry.word)}">${known ? definitionHtml(entry.word, known) : '<button type="button" class="wp-def-btn">Show definition</button>'}</div>`;
+    html += `<div class="wp-def" data-word="${escapeText(entry.word)}"><button type="button" class="wp-def-btn">Show definition</button></div>`; // folded on every open; a word looked up before comes back at once
     return html;
   }
 
@@ -3457,6 +3478,7 @@ export function initWordMode(ctx) {
   async function showDefinition(box) {
     const word = box.dataset.word;
     box.innerHTML = '<span class="wp-def-note">Looking it up…</span>';
+    placePop();
     let found = definitions.get(word);
     if (!found) {
       try {
@@ -3475,18 +3497,19 @@ export function initWordMode(ctx) {
     }
     if (!box.isConnected) return; // the card closed meanwhile
     box.innerHTML = definitionHtml(word, found);
+    placePop(); // taller now, maybe wider: kept on the screen
   }
 
   /** The senses as the card shows them: up to three parts of speech, two definitions each; or why there are none. */
   function definitionHtml(word, found) {
     if (found === 'error') return '<span class="wp-def-note">The dictionary could not be reached</span><button type="button" class="wp-def-btn">Try again</button>';
-    if (found === 'none' || !found || !found.meanings) return `<span class="wp-def-note">No definition found for ${escapeText(word)}</span>`;
+    if (found === 'none' || !found || !found.meanings) return `<span class="wp-def-note">${escapeText(word)} is on the game's word list, but the dictionary we look up has no entry for it</span>`;
     const parts = [];
     for (const m of found.meanings.slice(0, 3)) {
-      const defs = (m.definitions || []).filter((d) => d && d.definition).slice(0, 2).map((d) => `<li>${escapeText(d.definition)}</li>`).join('');
-      if (defs) parts.push(`<p class="wp-pos">${escapeText(m.partOfSpeech || '')}</p><ol>${defs}</ol>`);
+      const defs = (m.definitions || []).filter((d) => d && d.definition).slice(0, 2).map((d, n) => `<li><span class="wp-n" aria-hidden="true">${n + 1}.</span><span>${escapeText(d.definition)}</span></li>`).join('');
+      if (defs) parts.push(`<p class="wp-pos">${escapeText(m.partOfSpeech || '')}</p><ol role="list">${defs}</ol>`); // numbered by the card: a browser's own markers hang outside the list, where the popup would clip them
     }
-    return parts.join('') || `<span class="wp-def-note">No definition found for ${escapeText(word)}</span>`;
+    return parts.join('') || `<span class="wp-def-note">${escapeText(word)} is on the game's word list, but the dictionary we look up has no entry for it</span>`;
   }
 
   /** The score breakdown so far, in the result card's popup, under the score or the level bar that was tapped; a second tap closes it. */

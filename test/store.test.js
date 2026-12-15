@@ -5,22 +5,22 @@ import { dailySpec } from '../js/daily.js';
 
 const storageOf = (obj) => ({ getItem: (k) => (k === STORAGE_KEY ? JSON.stringify(obj) : null), setItem() {} });
 
-test('a fresh store is on the current daily epoch; an old save\'s daily days open again, its daily in progress, pending daily posts and cached daily boards go, the rest stays', () => {
+test('a fresh store is on the current daily epoch; an old save\'s daily days open again, its daily in progress, pending daily and perk-run score posts and the cached daily and perk score boards go, the rest stays', () => {
   assert.equal(defaultStore().word.dailyEpoch, DAILY_EPOCH);
   const old = {
     word: { gamesPlayed: 9, best: 120, history: [{ daily: '2026-11-20', score: 90 }], dailies: { '2026-11-20': { size: 5, score: 90, at: 'x' }, '2026-11-21': { size: 6, score: null, abandoned: true } }, daily: { day: '2026-11-20', size: 5, score: 90 }, bestLevel: 4 },
     dailyGame: { mode: 'daily', daily: '2026-11-22', state: {} },
     wordGame: { mode: 'levels', level: 3 },
-    leaderboard: { playerId: 'p1', name: 'Ann', status: 'named', pending: [{ kind: 'daily', day: '2026-11-20', size: 5, value: 90 }, { kind: 'score', size: 5, perks: false, value: 140 }], removals: [], rename: null },
-    lbCache: { 'daily:2026-11-20': { rows: [1] }, 'score:5:plain': { rows: [2] } },
+    leaderboard: { playerId: 'p1', name: 'Ann', status: 'named', pending: [{ kind: 'daily', day: '2026-11-20', size: 5, value: 90 }, { kind: 'score', size: 5, perks: false, value: 140 }, { kind: 'score', size: 6, perks: true, value: 170 }, { kind: 'level', size: 5, perks: true, value: 9 }], removals: [], rename: null },
+    lbCache: { 'daily:2026-11-20': { rows: [1] }, 'score:5:plain': { rows: [2] }, 'score:6:perks': { rows: [3] }, 'level:5:perks': { rows: [4] } },
   };
   const s = loadStore(storageOf(old));
   assert.deepEqual(s.word.dailies, {});
   assert.equal(s.word.daily, undefined);
   assert.equal(s.dailyGame, null);
   assert.equal(s.word.dailyEpoch, DAILY_EPOCH);
-  assert.deepEqual(s.leaderboard.pending, [{ kind: 'score', size: 5, perks: false, value: 140 }]);
-  assert.deepEqual(Object.keys(s.lbCache), ['score:5:plain']);
+  assert.deepEqual(s.leaderboard.pending, [{ kind: 'score', size: 5, perks: false, value: 140 }, { kind: 'level', size: 5, perks: true, value: 9 }]); // a perk run's score would read as a twisted daily's on the Twist board now
+  assert.deepEqual(Object.keys(s.lbCache), ['score:5:plain', 'level:5:perks']);
   // untouched: the history, the stats, the other games, the identity
   assert.equal(s.word.history.length, 1);
   assert.equal(s.word.gamesPlayed, 9);

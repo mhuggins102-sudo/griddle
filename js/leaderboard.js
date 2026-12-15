@@ -194,7 +194,9 @@ export function initLeaderboard(ctx) {
   const nameSheet = $('#lb-name');
   const configured = !!(SUPABASE_URL && SUPABASE_KEY);
   const base = String(SUPABASE_URL).replace(/\/+$/, '');
-  const view = { size: 5, kind: 'daily', perks: false, day: 'today', fixedDay: null, loadToken: 0 }; // fixedDay: one day's grid alone, from the result card
+  const view = { size: 5, kind: 'daily', perks: false, twist: false, day: 'today', fixedDay: null, loadToken: 0 }; // fixedDay: one day's grid alone, from the result card
+  /** The second mode of the kind on show: the level boards' Advanced (view.perks, from the perk cards setting), the score boards' Twist (view.twist, Base first). */
+  const second = () => (view.kind === 'score' ? view.twist : view.perks);
   const inflight = new Map(); // one request per board (and player) at a time: a second asker shares it
   let generation = 0; // bumped when every board's rows become suspect (a rename, a removal): older requests are neither shared nor remembered
   let flushing = null;
@@ -473,7 +475,7 @@ export function initLeaderboard(ctx) {
     const size = ctx.boardSize && ctx.boardSize() === 6 ? 6 : 5;
     const perks = !!(ctx.perksOn && ctx.perksOn());
     const today = dailyKey();
-    return [boardKey({ kind: 'daily', day: today }), boardKey({ kind: 'daily', day: shiftDay(today, -1) }), boardKey({ kind: 'score', size, perks }), boardKey({ kind: 'level', size, perks })];
+    return [boardKey({ kind: 'daily', day: today }), boardKey({ kind: 'daily', day: shiftDay(today, -1) }), boardKey({ kind: 'score', size, perks: false }), boardKey({ kind: 'level', size, perks })]; // the score board opens on Base
   }
 
   /** Every board the sheet's switches reach: the default ones first, then the other sizes and perk settings. */
@@ -514,7 +516,7 @@ export function initLeaderboard(ctx) {
   }
 
   /** The second mode: Twist on the score boards (daily grids with a twist), Advanced on the level boards (runs with perk cards); Base is the other. */
-  const modeName = () => (view.perks ? (view.kind === 'score' ? 'Twist' : 'Advanced') : 'Base');
+  const modeName = () => (second() ? (view.kind === 'score' ? 'Twist' : 'Advanced') : 'Base');
 
   /** The switches that apply: size and mode for the boards (the second mode named for the kind), the day for the daily grid. */
   function syncControls() {
@@ -523,6 +525,7 @@ export function initLeaderboard(ctx) {
     $('#leaderboard .lb-perks-seg').hidden = daily;
     $('#leaderboard .lb-day-seg').hidden = !daily;
     $('#lb-perks-on').nextElementSibling.textContent = view.kind === 'score' ? 'Twist' : 'Advanced';
+    $(`#lb-perks-${second() ? 'on' : 'off'}`).checked = true; // each kind keeps its own second mode
     $('#leaderboard .lb-perks-seg').setAttribute('aria-label', view.kind === 'score' ? 'Mode: Base (free play and twistless daily grids), Twist (daily grids with a twist)' : 'Mode: Base without perk cards, Advanced with them');
   }
 
@@ -539,7 +542,7 @@ export function initLeaderboard(ctx) {
     const id = identity();
     const player = id.status === 'named' ? id.playerId : null;
     const dayKey = viewDay();
-    const key = boardKey({ kind: view.kind, size: view.size, perks: view.perks, day: dayKey });
+    const key = boardKey({ kind: view.kind, size: view.size, perks: second(), day: dayKey });
     const had = cached(key, player);
     if (had) show(had.rows, id, dayKey);
     else {
@@ -595,9 +598,9 @@ export function initLeaderboard(ctx) {
     view.kind = 'daily'; // from the home screen the sheet opens on today's daily grid
     view.day = 'today';
     if (ctx.boardSize) view.size = ctx.boardSize() === 6 ? 6 : 5; // the board chosen on the home screen
-    if (ctx.perksOn) view.perks = !!ctx.perksOn(); // and the perk cards setting as it stands
+    if (ctx.perksOn) view.perks = !!ctx.perksOn(); // and the perk cards setting as it stands (the level boards' Advanced)
+    view.twist = false; // the score boards open on Base, where a player's own free play and daily scores go
     $(`#lb-size-${view.size}`).checked = true;
-    $(`#lb-perks-${view.perks ? 'on' : 'off'}`).checked = true;
     $(`#lb-day-${view.day}`).checked = true;
     $(`#lb-kind-${view.kind}`).checked = true;
     $('#lb-title').textContent = 'Leaderboard';
@@ -642,7 +645,9 @@ export function initLeaderboard(ctx) {
   }
   for (const r of document.querySelectorAll('input[name="lb-perks"]')) {
     r.addEventListener('change', () => {
-      view.perks = document.querySelector('input[name="lb-perks"]:checked').value === 'on';
+      const on = document.querySelector('input[name="lb-perks"]:checked').value === 'on';
+      if (view.kind === 'score') view.twist = on;
+      else view.perks = on;
       load();
     });
   }
