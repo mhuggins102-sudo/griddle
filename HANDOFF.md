@@ -1,6 +1,6 @@
 # Handoff notes (session of 15 Nov 2026, updated 18 Nov)
 
-15 Dec (after the twists): the review's fixes (commit 58d... "Daily twists: review fixes"): the twist dialog line sits after the
+15 Dec (after the twists): the review's fixes (commit 58505ab "Daily twists: review fixes"): the twist dialog line sits after the
 start-of-board message chain and, on a device's first game, waits for the tutorial (`onClose` in js/tutorial.js `open`);
 a replay of a daily carries `twist`/`twistDay` into `start` (w.lastBoard records `daily` and `twist`), re-lays the twist with
 `applyDailyTwist` on the same cells, sets `game.ofDay` (the result card's trophy opens that day's board; the share line and
