@@ -57,7 +57,7 @@ const plans = new Map();
 export function monthPlan(month) {
   if (plans.has(month)) return plans.get(month);
   const [y, m] = String(month).split('-').map(Number);
-  const days = new Date(y, m, 0, 12).getDate();
+  const days = Number.isInteger(y) && m >= 1 && m <= 12 ? new Date(y, m, 0, 12).getDate() : 0; // no such month, no days
   const keys = [];
   for (let d = 1; d <= days; d++) {
     const key = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
@@ -117,8 +117,8 @@ export function applyDailyTwist(state, spec) {
   if (PLACED.has(twist.id)) {
     const rng = mulberry32(hashString(`gridlock-daily-twist:${spec.key}`));
     const taken = new Set();
-    const pick = () => {
-      const pool = state.board.map((_, i) => i).filter((i) => state.board[i] !== WILD && !taken.has(i));
+    const pick = (ok = () => true) => {
+      const pool = state.board.map((_, i) => i).filter((i) => state.board[i] !== WILD && !taken.has(i) && ok(i));
       if (!pool.length) return null;
       const cell = pool[Math.floor(rng() * pool.length)];
       taken.add(cell);
@@ -149,10 +149,13 @@ export function applyDailyTwist(state, spec) {
           if (c !== null) p.stickers[c] = 5;
         }
         break;
-      case 'double-word':
+      case 'double-word': {
         p.doubleWord = pick();
-        p.tripleWord = size === 6 ? pick() : null;
+        const dw = p.doubleWord;
+        const offLines = (c) => dw === null || !sameLine(c, dw, size); // no word can run through both tiles: the W×3 lands off the W×2's row, column and diagonals
+        p.tripleWord = size === 6 ? pick(offLines) : null;
         break;
+      }
       case 'bonus-line':
         p.bonusLine = { axis: rng() < 0.5 ? 'row' : 'col', index: Math.floor(rng() * size) };
         break;
@@ -162,6 +165,15 @@ export function applyDailyTwist(state, spec) {
   }
   state.perk = p;
   return state;
+}
+
+/** Whether two cells share a row, a column or a diagonal (the lines a word can lie along). */
+function sameLine(a, b, size) {
+  const ra = Math.floor(a / size);
+  const ca = a % size;
+  const rb = Math.floor(b / size);
+  const cb = b % size;
+  return ra === rb || ca === cb || ra - ca === rb - cb || ra + ca === rb + cb;
 }
 
 /** The twist as the rule line over the board says it: '+10 for every word along row 3', and so on ('' with no twist). */
@@ -196,9 +208,11 @@ export function dailyTarget(word, today = dailyKey()) {
   return null;
 }
 
-/** True for a well-formed key. */
+/** True for a well-formed key that names a real day (not 2026-13-05 or 2027-02-30). */
 export function isDailyKey(key) {
-  return /^\d{4}-\d{2}-\d{2}$/.test(String(key));
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(key))) return false;
+  const [y, m, d] = String(key).split('-').map(Number);
+  return dailyKey(new Date(y, m - 1, d, 12)) === key;
 }
 
 /** The first day there was a Daily Grid: the archive reaches back to it and no further. */

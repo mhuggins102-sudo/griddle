@@ -51,8 +51,11 @@ test('the month plan: half the days each size, four in fifteen of each size plai
   // deterministic, and not the same every month
   assert.deepEqual(monthPlan('2026-12'), dec);
   assert.notDeepEqual(Object.values(monthPlan('2027-01')).map((d) => `${d.size}${d.twist}`), Object.values(dec).map((d) => `${d.size}${d.twist}`));
-  // a month before the first daily has no plan
+  // a month before the first daily has no plan; nor does a month that does not exist
   assert.deepEqual(monthPlan('2026-10'), {});
+  assert.deepEqual(monthPlan('2026-13'), {});
+  assert.deepEqual(monthPlan('2026-00'), {});
+  assert.equal(dailySpec('2026-13-05').twist, null);
 });
 
 test('dailySpec follows the plan: size and twist from the month, letters and draws still from the day; a day before the first daily has no twist', () => {
@@ -66,7 +69,9 @@ test('dailySpec follows the plan: size and twist from the month, letters and dra
   assert.equal(old.twist, null);
   assert.ok([5, 6].includes(old.size));
   const tw = dailyTwist('2026-12-14');
-  assert.ok(tw === null || tw === TWIST_BY_ID[a.twist]);
+  assert.equal(tw, a.twist ? TWIST_BY_ID[a.twist] : null);
+  assert.equal(dailyTwist('2026-12-14').id, 'long-haul', 'Dec 14 2026 is a Long Haul day in the plan');
+  assert.equal(dailyTwist('2026-10-01'), null);
   // across a whole month, every day with a twist names one from the catalogue
   let key = '2026-12-01';
   for (let i = 0; i < 31; i++) {
@@ -117,6 +122,11 @@ test('the twists land on the board: flags with their daily figures, and the plac
     const dw = boardWith('2026-12-02', size, 'double-word').state.perk;
     assert.ok(Number.isInteger(dw.doubleWord) && dw.doubleWord >= 0 && dw.doubleWord < size * size);
     if (size === 6) assert.ok(Number.isInteger(dw.tripleWord) && dw.tripleWord !== dw.doubleWord, 'a W×3 tile too, elsewhere');
+    if (size === 6) for (let i = 1; i <= 40; i++) { // never on the W×2's row, column or diagonals: no word runs through both
+      const q = boardWith(`2027-01-${String(i % 28 + 1).padStart(2, '0')}`, 6, 'double-word').state.perk;
+      const [ra, ca, rb, cb] = [Math.floor(q.doubleWord / 6), q.doubleWord % 6, Math.floor(q.tripleWord / 6), q.tripleWord % 6];
+      assert.ok(ra !== rb && ca !== cb && ra - ca !== rb - cb && ra + ca !== rb + cb, `${q.doubleWord} and ${q.tripleWord} share a line`);
+    }
     else assert.equal(dw.tripleWord, null);
     const bl = boardWith('2026-12-02', size, 'bonus-line').state.perk;
     assert.ok(['row', 'col'].includes(bl.axis = bl.bonusLine.axis) && bl.bonusLine.index >= 0 && bl.bonusLine.index < size);

@@ -9,6 +9,9 @@ test('dailyKey is the local calendar date, zero-padded', () => {
   assert.equal(isDailyKey('2026-11-15'), true);
   assert.equal(isDailyKey('yesterday'), false);
   assert.equal(isDailyKey(null), false);
+  assert.equal(isDailyKey('2026-13-05'), false, 'no thirteenth month');
+  assert.equal(isDailyKey('2027-02-30'), false, 'no 30 Feb');
+  assert.equal(isDailyKey('2028-02-29'), true, 'a leap day');
 });
 
 test('shiftDay crosses month and year ends', () => {

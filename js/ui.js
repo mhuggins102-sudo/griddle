@@ -248,7 +248,11 @@ function showHome() {
   $('#btn-daily').disabled = false; // with today's and yesterday's done the button opens the archive
   let dailySub;
   if (inPlay) dailySub = `${g.daily === today ? '' : `${dayPossessive(g.daily)} grid · `}${describeSaved(g)}`;
-  else if (dayPlayed(recs, today)) dailySub = `Today's Score: ${recs[today].score} points • ${target ? "Play yesterday's grid" : 'Archive'}`;
+  else if (dayPlayed(recs, today)) {
+    const spec = target ? dailySpec(target) : null; // yesterday's grid still open: its twist (or the base game) and size
+    const tw = spec && spec.twist ? dailyTwist(spec.key) : null;
+    dailySub = `Today's Score: ${recs[today].score} points • ${spec ? `Yesterday: ${tw ? tw.name : 'Base Game'} • ${spec.size}×${spec.size}` : 'Archive'}`;
+  }
   else {
     const spec = dailySpec(target || today); // the grid the button opens: its twist (or the base game) and its size
     const tw = spec.twist ? dailyTwist(spec.key) : null;
@@ -997,7 +1001,7 @@ const stats = { size: 'all', kind: 'all', cardsSort: 'use', recentOpen: false };
 /** The history entries the filter keeps. */
 function statsEntries(filter = stats) {
   const hist = (ui.store.word && ui.store.word.history) || [];
-  const kindOk = (g) => (filter.kind === 'daily' ? g.mode === 'daily' : filter.kind === 'advanced' ? !!g.perks : filter.kind === 'base' ? !g.perks : true); // base is every board without cards, the daily grids among them
+  const kindOk = (g) => (filter.kind === 'daily' ? g.mode === 'daily' : filter.kind === 'advanced' ? !!g.perks : filter.kind === 'base' ? !g.perks && !g.twist : true); // base is every board without cards, the twistless daily grids among them (a twisted day counts under Daily alone)
   return hist.filter((g) => (filter.size === 'all' || (g.size === 6 ? 6 : 5) === filter.size) && kindOk(g));
 }
 
