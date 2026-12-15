@@ -1,5 +1,23 @@
 # Handoff notes (session of 15 Nov 2026, updated 18 Nov)
 
+15 Dec (after the twists): the review's fixes (commit 58d... "Daily twists: review fixes"): the twist dialog line sits after the
+start-of-board message chain and, on a device's first game, waits for the tutorial (`onClose` in js/tutorial.js `open`);
+a replay of a daily carries `twist`/`twistDay` into `start` (w.lastBoard records `daily` and `twist`), re-lays the twist with
+`applyDailyTwist` on the same cells, sets `game.ofDay` (the result card's trophy opens that day's board; the share line and
+link name the day), and `dailyTwist()` no longer needs the daily mode; `hideTwistDialog` on leaving or starting a board, Tab
+held on Play, `closeTwistDialog` marks seen only on a daily; the W×3 tile lands off the W×2's lines (`sameLine`);
+`isDailyKey` round-trips through `dailyKey` (no 2026-13-05); `monthPlan` plans nothing for a month outside 1-12;
+`migrateDailies` also drops `word.boards` entries of the old daily grids. Leaderboard and stats rules (the user's): the
+score boards' `perks` flag now means Twist (daily grids with a twist; `bestTwist5/6`, `bestTwistScore`, `afterBoard`'s
+`twist`), Base takes plain boards and twistless dailies, a perk run posts its level only; the switch's second label follows
+the kind (`modeName`/`syncControls`); a twisted daily sets no personal best (its result line is "best with a twist") and
+the Stats Base kind leaves it out (`entry.twist`; Daily keeps every day). The server's old Advanced scores are the user's
+to clear: `delete from public.leaderboard where kind = 'score' and perks;`. The words line's chips are buttons: a tap
+opens the word's card in `#w-tilepop` (`wordPopHtml`: the tiles with a wild as its letter, Letters / n-letter bonus /
+extras by `perkLabel` / Total, then Show definition → `showDefinition` fetches api.dictionaryapi.dev once a page,
+`definitionHtml` writes up to three parts of speech with two senses each, or "No definition found" / "could not be
+reached" with Try again). Probes `.scratch/daily-twist.cjs` (two parts) and `.scratch/wordpop.cjs`.
+
 14 Dec (Daily Grid twists): js/daily.js plans each month (`monthPlan(month)`, memoized, hashed from `gridlock-daily-month:`):
 half the days each size (an odd one either way), per size `round(n*4/15)` plain days and the rest one twist each from `TWISTS`
 (11: id, name, `tag(size, perk)` for the rule line, `text(size)` for the dialog), shuffled, so a 15-day half has every twist once

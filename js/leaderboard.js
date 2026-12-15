@@ -116,13 +116,28 @@ export function bestPerkScore(word, size) {
   return best;
 }
 
-/** Everything the local stats know that belongs on a board: the best score and highest level per size, with and without perk cards. */
+/** The best score of a daily grid played with a twist, per size: the stored figure (bestTwist5/6) or what the recent history shows; null when there is none. */
+export function bestTwistScore(word, size) {
+  let best = word?.[`bestTwist${size}`];
+  if (!(best >= 0)) best = null;
+  for (const g of word?.history || []) {
+    if (!g.twist || g.mode !== 'daily' || (g.size === 6 ? 6 : 5) !== size || !(g.score >= 0)) continue;
+    if (best == null || g.score > best) best = g.score;
+  }
+  return best;
+}
+
+/**
+ * Everything the local stats know that belongs on a board: the best score per size (Base: plain boards and twistless
+ * daily grids; Twist: daily grids with a twist) and the highest level per size, with and without perk cards (a perk
+ * run posts its levels, not its scores).
+ */
 export function localBests(word) {
   const out = [];
   if (word?.best != null) out.push({ size: 5, kind: 'score', perks: false, value: word.best });
   if (word?.best6 != null) out.push({ size: 6, kind: 'score', perks: false, value: word.best6 });
   for (const size of [5, 6]) {
-    const best = bestPerkScore(word, size);
+    const best = bestTwistScore(word, size);
     if (best != null) out.push({ size, kind: 'score', perks: true, value: best });
   }
   for (const perks of [false, true]) {
@@ -304,16 +319,17 @@ export function initLeaderboard(ctx) {
   /**
    * A board just finished. score is its final score; levelReached is the level the run stands at after this
    * board (the next level if it was passed, this one if not), or 0 outside a run; perks marks a run with perk
-   * cards, which has boards of its own; daily is the day key of a daily grid, which goes to that day's board
-   * as well; replay marks a replay or retry, which never counts. The first time, the player is asked for a
+   * cards, which has a level board of its own and posts no score; twist marks a daily grid with a twist, whose
+   * score goes to the Twist board (the perks flag of the score boards) instead of Base; daily is the day key of a
+   * daily grid, which goes to that day's board as well; replay marks a replay or retry, which never counts. The first time, the player is asked for a
    * name (prompt false defers that question, for a board scored while leaving the screen); after that
    * results go out.
    */
-  function afterBoard({ size, score, levelReached = 0, perks = false, daily = null, replay = false, prompt = true }) {
+  function afterBoard({ size, score, levelReached = 0, perks = false, twist = false, daily = null, replay = false, prompt = true }) {
     if (replay || !configured) return; // replays never count; without a project there is nothing to post to
     const id = identity();
     if (id.status === 'anonymous') return;
-    let changed = queueResult(id.pending, { size, kind: 'score', perks: !!perks, value: score });
+    let changed = !perks && queueResult(id.pending, { size, kind: 'score', perks: !!twist, value: score }); // Base, or the Twist board for a twisted daily; a perk run's score goes nowhere
     if (levelReached > 0) changed = queueResult(id.pending, { size, kind: 'level', perks: !!perks, value: levelReached }) || changed;
     if (daily) changed = queueResult(id.pending, { kind: 'daily', day: daily, size, value: score }) || changed;
     if (changed) ctx.saveStore(ctx.store);
@@ -494,15 +510,20 @@ export function initLeaderboard(ctx) {
 
   function describe() {
     if (view.kind === 'daily') return `${dayLabel(viewDay())} daily grid`;
-    return `${view.size}×${view.size} · ${view.perks ? 'advanced' : 'base'} · ${view.kind === 'score' ? 'high scores' : 'top level'}`;
+    return `${view.size}×${view.size} · ${modeName().toLowerCase()} · ${view.kind === 'score' ? 'high scores' : 'top level'}`;
   }
 
-  /** The switches that apply: size and perk cards for the boards, the day for the daily grid. */
+  /** The second mode: Twist on the score boards (daily grids with a twist), Advanced on the level boards (runs with perk cards); Base is the other. */
+  const modeName = () => (view.perks ? (view.kind === 'score' ? 'Twist' : 'Advanced') : 'Base');
+
+  /** The switches that apply: size and mode for the boards (the second mode named for the kind), the day for the daily grid. */
   function syncControls() {
     const daily = view.kind === 'daily';
     $('#leaderboard .lb-size-seg').hidden = daily;
     $('#leaderboard .lb-perks-seg').hidden = daily;
     $('#leaderboard .lb-day-seg').hidden = !daily;
+    $('#lb-perks-on').nextElementSibling.textContent = view.kind === 'score' ? 'Twist' : 'Advanced';
+    $('#leaderboard .lb-perks-seg').setAttribute('aria-label', view.kind === 'score' ? 'Mode: Base (free play and twistless daily grids), Twist (daily grids with a twist)' : 'Mode: Base without perk cards, Advanced with them');
   }
 
   /** Show the board the sheet is on: the rows it remembers at once, if any, then the server's when they arrive (no redraw when they are the same). */
@@ -563,7 +584,7 @@ export function initLeaderboard(ctx) {
       if (!rows || !rows.length) parts.push('no scores yet');
       else if (id.status !== 'named') parts.push('join to post your own');
       status.textContent = parts.join(' · ');
-    } else if (!rows || !rows.length) status.textContent = `No ${view.perks ? 'Advanced' : 'Base'} ${view.kind === 'score' ? 'scores' : 'levels'} on the ${view.size}×${view.size} board yet`;
+    } else if (!rows || !rows.length) status.textContent = `No ${modeName()} ${view.kind === 'score' ? 'scores' : 'levels'} on the ${view.size}×${view.size} board yet`;
     else if (id.status !== 'named') status.textContent = 'Join to post your own results';
     else status.textContent = '';
     list.setAttribute('aria-label', `Top ${TOP_N}, ${describe()}`);

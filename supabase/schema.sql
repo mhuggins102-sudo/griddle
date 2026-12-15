@@ -15,9 +15,10 @@
 --
 -- The daily grid has a table of its own, one row per player and day (the day as the player's local date,
 -- YYYY-MM-DD; the grid's size is hashed from the day in the game and stored here for display).
--- A board is a size, a kind and whether perk cards were on: size is 5 or 6, kind is 'score' (best
--- single-board score) or 'level' (highest level reached), perks is false for plain games and true for runs
--- with perk cards, so there are eight boards. player is a random id the game makes up on the device; name
+-- A board is a size, a kind and a mode: size is 5 or 6, kind is 'score' (best single-board score) or 'level'
+-- (highest level reached), perks is false for the base game; on the 'level' boards true marks runs with perk
+-- cards (Advanced), and on the 'score' boards true marks daily grids played with a twist (Twist; a perk run
+-- posts no score). So there are eight boards. player is a random id the game makes up on the device; name
 -- is what the player typed (1 to 16 characters). hidden is for moderation: tick it in the Table Editor and
 -- the row stays but leaves the boards.
 --

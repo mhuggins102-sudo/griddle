@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanName, queueResult, bestReachedBySize, bestPerkScore, localBests, listRows, seedReached, defaultIdentity, NAME_MAX, boardKey, pruneCache, CACHE_MAX } from '../js/leaderboard.js';
+import { cleanName, queueResult, bestReachedBySize, bestPerkScore, localBests, listRows, seedReached, defaultIdentity, NAME_MAX, boardKey, pruneCache, CACHE_MAX, bestTwistScore } from '../js/leaderboard.js';
 import { dailyKey, shiftDay } from '../js/daily.js';
 
 test('cleanName trims, collapses spaces, strips control characters and caps the length', () => {
@@ -52,7 +52,7 @@ test('localBests lists what the stats know, per size', () => {
   ]);
 });
 
-test('runs with perk cards have boards of their own: score and level per size, kept apart from the plain ones', () => {
+test('runs with perk cards have level boards of their own and post no score; a twisted daily grid scores on the Twist board', () => {
   const word = {
     best: 100, bestPerks5: 150, bestReached5: 2, bestReachedPerks6: 4,
     history: [
@@ -67,10 +67,15 @@ test('runs with perk cards have boards of their own: score and level per size, k
   assert.equal(bestPerkScore(word, 6), 60);
   assert.equal(bestPerkScore({ best: 500 }, 5), null); // a plain best is not a perk best
   assert.equal(bestPerkScore({ bestPerks6: 0 }, 6), 0);
+  assert.equal(bestTwistScore(word, 5), null, 'a perk score is not a twist score');
+  word.history.push({ mode: 'daily', size: 6, score: 130, twist: 'heavy', daily: '2026-12-16' }, { mode: 'daily', size: 6, score: 90, daily: '2026-12-13' }); // a twisted day and a plain one
+  word.bestTwist5 = 75;
+  assert.equal(bestTwistScore(word, 6), 130);
+  assert.equal(bestTwistScore(word, 5), 75);
   assert.deepEqual(localBests(word), [
     { size: 5, kind: 'score', perks: false, value: 100 },
-    { size: 5, kind: 'score', perks: true, value: 170 },
-    { size: 6, kind: 'score', perks: true, value: 60 },
+    { size: 5, kind: 'score', perks: true, value: 75 },
+    { size: 6, kind: 'score', perks: true, value: 130 },
     { size: 5, kind: 'level', perks: false, value: 8 },
     { size: 5, kind: 'level', perks: true, value: 3 },
     { size: 6, kind: 'level', perks: true, value: 4 },

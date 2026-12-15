@@ -22,7 +22,7 @@ import {
   DICT_VERSION, dealLetters, createWordState, applyWordAction, validateWordAction, findWords, findWordAt, lockWord, parseDictionary, bagTotal, letterValue,
   describeWordCells, wordShareLine, slideMoves, coverageBonusFor, finalScore, shortfallPenalty, nudgeLetter, lineCellsFree,
   turnLimit, gridOfState, WILD, LETTERS, COVERAGE_TARGET, WILD_COST, SIZES, fullCoverTurnBonus, isBoardFull, FULL_COVER_TURN_BONUS,
-  COVERAGE_LADDER, MAX_WILDS, moveRefusal,
+  COVERAGE_LADDER, MAX_WILDS, moveRefusal, LENGTH_BONUS, extrasTotal,
 } from './words.js';
 import { botPlay, goalFor, targetBotScore, closestToTarget, CANDIDATE_BOARDS } from './wordbot.js';
 import {
@@ -664,7 +664,7 @@ export function initWordMode(ctx) {
     const el = $('#w-locked');
     // newest first: a fresh word appears at the left and the earlier ones slide right
     const list = st.words.length
-      ? `<span class="lw-list">${st.words.slice().reverse().map((x) => `<span class="lw">${x.word}<b>${x.score}</b></span>`).join('')}</span>`
+      ? `<span class="lw-list">${st.words.map((x, i) => `<button type="button" class="lw" data-i="${i}" aria-label="${x.word}, ${x.score} points; tap for its tiles, points and definition">${x.word}<b>${x.score}</b></button>`).reverse().join('')}</span>`
       : '<span class="lw-list"><span>No words locked yet</span></span>';
     el.innerHTML = list;
     const scroller = el.querySelector('.lw-list');
@@ -2892,8 +2892,9 @@ export function initWordMode(ctx) {
     if (!g.practice && !perkGame && !ch && !relicGame && (previousOnBoard === undefined || total > previousOnBoard)) store.word.boards[boardKey] = total;
     const passed = g.mode === 'levels' && (total >= g.goal || !!g.netPass);
     let isBest = false;
+    let twistBest = false; // a twisted daily grid's own best, per size
     if (!g.replay && !g.practice && !relicGame) {
-      isBest = !perkGame && !ch && (store.word[bestKey] == null || total > store.word[bestKey]);
+      isBest = !perkGame && !ch && !g.twist && (store.word[bestKey] == null || total > store.word[bestKey]); // the personal best is the base game's: no cards, no twist
       if (isBest) store.word[bestKey] = total;
       store.word.gamesPlayed++;
       if (ch) {
@@ -2917,7 +2918,12 @@ export function initWordMode(ctx) {
       }
       if (passed && !perkGame) store.word.bestLevel = Math.max(store.word.bestLevel || 0, g.level);
       if (perkGame) {
-        const key = `bestPerks${g.size}`; // the best score with perk cards per size, for the perk leaderboard; not a personal best
+        const key = `bestPerks${g.size}`; // the best score with perk cards per size, for the stats; not a personal best
+        store.word[key] = Math.max(store.word[key] || 0, total);
+      }
+      if (g.twist) {
+        const key = `bestTwist${g.size}`; // the best score on a daily grid with a twist per size, for the Twist leaderboard; not a personal best
+        twistBest = store.word[key] == null || total > store.word[key];
         store.word[key] = Math.max(store.word[key] || 0, total);
       }
       if (g.mode === 'levels' && perkGame) {
@@ -2934,6 +2940,7 @@ export function initWordMode(ctx) {
       };
       if (g.runId) entry.runId = g.runId;
       if (g.daily) entry.daily = g.daily;
+      if (g.twist) entry.twist = g.twist; // a daily grid's twist: the stats keep such days out of Base, the leaderboard puts them on the Twist board
       if (ch) {
         entry.challenge = ch.id;
         entry.passed = chPassed;
@@ -2959,6 +2966,7 @@ export function initWordMode(ctx) {
         score: total,
         levelReached: g.mode === 'levels' ? store.word[perkGame ? `bestReachedPerks${g.size}` : `bestReached${g.size}`] : 0,
         perks: perkGame,
+        twist: !!g.twist, // a twisted daily grid scores on the Twist board, not Base
         daily: g.mode === 'daily' ? g.daily : null, // an archive day joins its day's board like any other
         replay: !!g.replay || !!g.practice || !!g.shared, // a shared board is known in advance to whoever shared it
         prompt: !silent,
@@ -2990,8 +2998,10 @@ export function initWordMode(ctx) {
     } else if (g.replay) {
       line = `${beatBoard ? `Beat previous best (${previousOnBoard})` : `Short of previous best (${previousOnBoard})`} · (Not counted in stats)`;
     } else {
-      const best = store.word[bestKey];
-      line = isBest ? 'New personal best!' : total === best ? 'Ties your personal best' : `Personal best: ${best}`;
+      const twisted = !!g.twist; // a twisted daily grid is measured against its own best, not the personal best
+      const best = twisted ? store.word[`bestTwist${g.size}`] : store.word[bestKey];
+      const what = twisted ? 'best with a twist' : 'personal best';
+      line = (twisted ? twistBest : isBest) ? `New ${what}!` : total === best ? `Ties your ${what}` : `${what[0].toUpperCase()}${what.slice(1)}: ${best}`;
       if (g.mode === 'daily') title = 'Daily Grid';
     }
     if (g.practice) line = `${levelsRun ? (passed ? `Goal ${g.goal} reached` : `Reached level ${g.level}`) + ' · ' : ''}Practice board · not counted in stats`;
@@ -3406,6 +3416,79 @@ export function initWordMode(ctx) {
     return html + row('Total', finalScore(st), 'total');
   }
 
+  // ---- a locked word's card: its tiles, its points, and its definition on request ------------------------
+  const definitions = new Map(); // word → { meanings } or 'none', as looked up this page
+  const DICT_API = 'https://api.dictionaryapi.dev/api/v2/entries/en/'; // the free dictionary API (Wiktionary's entries)
+  const escapeText = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+  /** The card: the word's tiles as they sit on the board (a wild shown as the letter it stands for), the points line by line, the definition link. */
+  function wordPopHtml(entry, st) {
+    const cells = entry.cells || [];
+    const tiles = cells.map((c, i) => {
+      const wild = st.board[c] === WILD;
+      const letter = entry.word[i] || '';
+      return `<span class="wp-tile${wild ? ' wild' : ''}" role="img" aria-label="${wild ? `wild tile as ${letter}` : `${letter}, ${letterValue(letter)}`}"><b>${letter}</b><small>${wild ? '★' : letterValue(letter)}</small></span>`;
+    }).join('');
+    const extras = entry.extras || [];
+    const bonus = LENGTH_BONUS[cells.length] || 0;
+    const letters = entry.score - bonus - extrasTotal(extras); // what the letters themselves paid (a wild pays nothing)
+    const row = (label, value, cls = '') => `<div class="tp-row${cls ? ` ${cls}` : ''}"><span>${label}</span><b>${value}</b></div>`;
+    let html = `<div class="wp-tiles">${tiles}</div>`;
+    html += row('Letters', letters, 'plain');
+    if (bonus) html += row(`${cells.length}-letter bonus`, `+${bonus}`);
+    for (const x of extras) html += row(perkLabel(x.card), `+${x.pts}`, 'perk');
+    html += row('Total', entry.score, 'total');
+    const known = definitions.get(entry.word);
+    html += `<div class="wp-def" data-word="${escapeText(entry.word)}">${known ? definitionHtml(entry.word, known) : '<button type="button" class="wp-def-btn">Show definition</button>'}</div>`;
+    return html;
+  }
+
+  /** A locked word tapped on the words line: its card under the chip; a second tap closes it. */
+  function showWordPop(chip, i) {
+    if (!w.game) return;
+    const entry = w.game.state.words[i];
+    if (!entry) return;
+    const pop = $('#w-tilepop');
+    if (!pop.hidden && tilePopAnchor === chip) return closeTilePop();
+    openPopAt(wordPopHtml(entry, w.game.state), chip, 'below');
+  }
+
+  /** Show definition pressed: the word looked up (once a page), the first senses written into the card. */
+  async function showDefinition(box) {
+    const word = box.dataset.word;
+    box.innerHTML = '<span class="wp-def-note">Looking it up…</span>';
+    let found = definitions.get(word);
+    if (!found) {
+      try {
+        const r = await fetch(`${DICT_API}${encodeURIComponent(word.toLowerCase())}`);
+        if (r.status === 404) found = 'none';
+        else if (!r.ok) found = 'error';
+        else {
+          const data = await r.json();
+          const meanings = Array.isArray(data) ? data.flatMap((d) => (d && Array.isArray(d.meanings) ? d.meanings : [])) : [];
+          found = meanings.length ? { meanings } : 'none';
+        }
+      } catch {
+        found = 'error';
+      }
+      if (found !== 'error') definitions.set(word, found);
+    }
+    if (!box.isConnected) return; // the card closed meanwhile
+    box.innerHTML = definitionHtml(word, found);
+  }
+
+  /** The senses as the card shows them: up to three parts of speech, two definitions each; or why there are none. */
+  function definitionHtml(word, found) {
+    if (found === 'error') return '<span class="wp-def-note">The dictionary could not be reached</span><button type="button" class="wp-def-btn">Try again</button>';
+    if (found === 'none' || !found || !found.meanings) return `<span class="wp-def-note">No definition found for ${escapeText(word)}</span>`;
+    const parts = [];
+    for (const m of found.meanings.slice(0, 3)) {
+      const defs = (m.definitions || []).filter((d) => d && d.definition).slice(0, 2).map((d) => `<li>${escapeText(d.definition)}</li>`).join('');
+      if (defs) parts.push(`<p class="wp-pos">${escapeText(m.partOfSpeech || '')}</p><ol>${defs}</ol>`);
+    }
+    return parts.join('') || `<span class="wp-def-note">No definition found for ${escapeText(word)}</span>`;
+  }
+
   /** The score breakdown so far, in the result card's popup, under the score or the level bar that was tapped; a second tap closes it. */
   function showScorePop(anchor) {
     if (!w.game) return;
@@ -3557,6 +3640,14 @@ export function initWordMode(ctx) {
   });
   $('#w-advance').addEventListener('click', advanceEarly);
   $('#w-score-item').addEventListener('click', () => showScorePop($('#w-score-item')));
+  $('#w-locked').addEventListener('click', (e) => {
+    const chip = e.target.closest('.lw[data-i]');
+    if (chip) showWordPop(chip, Number(chip.dataset.i));
+  });
+  $('#w-tilepop').addEventListener('click', (e) => {
+    const btn = e.target.closest('.wp-def-btn');
+    if (btn) showDefinition(btn.closest('.wp-def'));
+  });
   $('#w-bag-btn').addEventListener('click', () => {
     w.showBag = !w.showBag;
     renderHud();

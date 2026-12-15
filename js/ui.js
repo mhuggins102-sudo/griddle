@@ -1001,7 +1001,7 @@ const stats = { size: 'all', kind: 'all', cardsSort: 'use', recentOpen: false };
 /** The history entries the filter keeps. */
 function statsEntries(filter = stats) {
   const hist = (ui.store.word && ui.store.word.history) || [];
-  const kindOk = (g) => (filter.kind === 'daily' ? g.mode === 'daily' : filter.kind === 'advanced' ? !!g.perks : filter.kind === 'base' ? !g.perks : true); // base is every board without cards, the daily grids among them
+  const kindOk = (g) => (filter.kind === 'daily' ? g.mode === 'daily' : filter.kind === 'advanced' ? !!g.perks : filter.kind === 'base' ? !g.perks && !g.twist : true); // base is every board without cards, the twistless daily grids among them (a twisted day counts under Daily alone)
   return hist.filter((g) => (filter.size === 'all' || (g.size === 6 ? 6 : 5) === filter.size) && kindOk(g));
 }
 
