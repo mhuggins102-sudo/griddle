@@ -18,6 +18,23 @@ extras by `perkLabel` / Total, then Show definition → `showDefinition` fetches
 `definitionHtml` writes up to three parts of speech with two senses each, or "No definition found" / "could not be
 reached" with Try again). Probes `.scratch/daily-twist.cjs` (two parts) and `.scratch/wordpop.cjs`.
 
+15 Dec (the word card's second pass, the user's feedback and the second review): the card's tiles are the grid's own
+markup (`span.tile.locked[.wild][.bline]` > `.face.letter` > `.ch`/`.val`, plus the `.pbadge` of a square, sticker or
+W×2/W×3 tile) under `.tilepop .wp-tiles`, sized like the mini board's (40px, `--tile-radius` × 0.75), so every look's
+tile rules apply unchanged; the definition is folded on every open (`wordPopHtml` always writes the link; the cache in
+`definitions` makes a second press instant); the senses are numbered by the card (`.wp-n` spans, the `ol` without
+markers: Safari drew its markers outside the list, where `.tp-scroll` clipped them); `placePop()` (split out of
+`openPopAt`) refits the popup to its anchor and the screen, measured from the screen's edge, and runs again when the
+definition is written in; `.tp-scroll` reaches the popup's own edge (negative margins) so a tile's glow is not clipped.
+A word the dictionary lacks reads "X is on the game's word list, but the dictionary we look up has no entry for it" (a
+sample of 120 list words: 5 of 60 common-tier and 39 of 60 rare-tier words get a 404). Review fixes: the tutorial's
+`onClose` runs after the event that closed it (`setTimeout`, js/tutorial.js), so the Escape that closes the tutorial
+cannot also close the twist dialog it opens; the callback re-checks the game, `twistSeen` and `w.over`;
+`migrateDailies` also drops pending `{kind:'score', perks:true}` posts (perk-run scores under the old meaning, Twist
+now) and the `score:N:perks` cache keys, and the boards walk's cap is 20000 days (a wild clock only); the leaderboard's
+score boards keep their own second mode (`view.twist`, Base on open) apart from the level boards' `view.perks` (the perk
+cards setting): `second()`, `syncControls` re-checks the radio for the kind, `defaultBoards` prefetches `score:N:plain`.
+
 14 Dec (Daily Grid twists): js/daily.js plans each month (`monthPlan(month)`, memoized, hashed from `gridlock-daily-month:`):
 half the days each size (an odd one either way), per size `round(n*4/15)` plain days and the rest one twist each from `TWISTS`
 (11: id, name, `tag(size, perk)` for the rule line, `text(size)` for the dialog), shuffled, so a 15-day half has every twist once

@@ -55,18 +55,20 @@ export function loadStore(storage = globalThis.localStorage) {
 /**
  * The daily grids were redrawn (the twists): every day opens again on this device, the grid in progress goes,
  * the daily scores still to post, the cached daily boards and the per-board bests of the old daily grids go with it
- * (the server's rows are cleared too). The games stay in the history and the stats.
+ * (the server's rows are cleared too). The games stay in the history and the stats. The score boards' second mode
+ * changed meaning with the twists (perk runs before, twisted dailies now): a perk-run score still to post, and the
+ * cached rows of those boards, go too.
  */
 export function migrateDailies(store, today = dailyKey()) {
   store.word.dailies = {};
   delete store.word.daily;
-  if (store.word.boards) for (let key = DAILY_FIRST, n = 0; key <= today && n < 400; key = shiftDay(key, 1), n++) { // the per-board bests of the old grids: the seeds stay, the boards do not
+  if (store.word.boards) for (let key = DAILY_FIRST, n = 0; key <= today && n < 20000; key = shiftDay(key, 1), n++) { // the per-board bests of the old grids: the seeds stay, the boards do not (the cap only guards a wild clock)
     const spec = dailySpec(key);
     delete store.word.boards[`${spec.seed}:${spec.drawSeed}`];
   }
   store.dailyGame = null;
-  if (store.leaderboard && Array.isArray(store.leaderboard.pending)) store.leaderboard.pending = store.leaderboard.pending.filter((p) => !p || p.kind !== 'daily');
-  for (const k of Object.keys(store.lbCache || {})) if (k.startsWith('daily:')) delete store.lbCache[k];
+  if (store.leaderboard && Array.isArray(store.leaderboard.pending)) store.leaderboard.pending = store.leaderboard.pending.filter((p) => !p || (p.kind !== 'daily' && !(p.kind === 'score' && p.perks)));
+  for (const k of Object.keys(store.lbCache || {})) if (k.startsWith('daily:') || /^score:\d+:perks$/.test(k)) delete store.lbCache[k];
   store.word.dailyEpoch = DAILY_EPOCH;
   return store;
 }
