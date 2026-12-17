@@ -21,7 +21,7 @@ const ONE_POINT = LETTERS.filter((ch) => LETTER_VALUES[ch] === 1);
  * challenge is beaten, or when it is given up.
  */
 export const MARATHON = {
-  tiers: [['gold', 50], ['silver', 75], ['bronze', 100]], // the tier a run that finished within this many plays earns
+  tiers: [['gold', 75], ['silver', 100], ['bronze', 150]], // the tier a run that finished within this many plays earns
 };
 export const TIER_NAMES = { gold: 'Gold', silver: 'Silver', bronze: 'Bronze', completed: 'Completed' };
 export const TIER_RANK = { completed: 0, bronze: 1, silver: 2, gold: 3 };

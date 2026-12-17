@@ -518,6 +518,7 @@ svg { display: block; }
 .stats-filters .seg span { white-space: nowrap; }
 .stats-filters .stats-twist { flex-basis: 100%; width: 100%; } /* the twist, on its own line under the switches */
 .stats-empty { color: var(--muted); font-size: 14px; margin: 8px 0; }
+.stat-summary > .wide { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between; padding: 6px 10px; } /* Cards used, across the row under the tiles */
 .stat-summary button:disabled { cursor: default; }
 .stat-summary button:disabled .hud-value { color: var(--muted); }
 .stat-summary button:disabled .hud-value::after { content: ""; }
@@ -780,6 +781,7 @@ div.ch-row:active { transform: none; }
 .ch-marathon .btn { flex: 0 0 auto; }
 /* the marathon tracker: the attempts along a line past the bronze count, the wins inside them, a mark per tier */
 .mar-track { position: relative; height: 10px; margin: 8px 0 20px; border-radius: 5px; background: var(--line); }
+.mar-track:not(.tight) { margin-bottom: 32px; } /* room for the name over the figure */
 .mar-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; }
 .mar-fill.attempts { background: color-mix(in srgb, var(--accent) 35%, transparent); }
 .mar-fill.wins { background: var(--accent); }
@@ -788,7 +790,7 @@ div.ch-row:active { transform: none; }
 .mar-tick.silver { background: #8e929c; }
 .mar-tick.bronze { background: #a3602a; }
 .mar-tick small { position: absolute; top: 17px; left: 50%; transform: translateX(-50%); font-size: 10px; line-height: 1; white-space: nowrap; font-weight: 700; color: var(--muted); }
-.mar-tick small i { font-style: normal; }
+.mar-tick small i { display: block; font-style: normal; font-weight: 600; margin-bottom: 2px; } /* the tier's name over its figure, so the marks keep narrow */
 .mar-track.tight .mar-tick small i { display: none; } /* the marks crowded: the figures alone */
 .ch-row .medal.won { box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.12); }
 .goalbar-text .medal { width: 15px; height: 15px; vertical-align: -1.5px; } /* centred on the digits, not the line box */
@@ -821,17 +823,18 @@ div.ch-row:active { transform: none; }
 .face.letter { position: absolute; inset: 0; width: auto; height: auto; display: grid; grid-template-columns: 1fr; grid-template-rows: 1fr; place-items: center; }
 .face.letter .ch { font-size: clamp(22px, 8.5vw, 34px); font-weight: 800; color: var(--tile-ink); line-height: 1; }
 .face.letter .val { position: absolute; right: 5px; bottom: 3px; font-size: 11px; font-weight: 800; color: var(--tile-val); }
-/* The board and each tile are query containers, so a board shrunk under the result sheet scales as a whole:
-   the tile's lip and corner radius follow the board's width (full size: 3px and 12px on a 358px board), and the
-   letter, the value and the locked dot follow the tile */
-.board.plain:not(.mini) { container-type: inline-size; }
-.board.plain:not(.mini) .tile { container-type: inline-size; --tile-edge-h: max(1.5px, min(3px, 0.88cqw)); border-radius: min(var(--tile-radius), 3.5cqw); }
-.board.plain:not(.mini) .face.letter .ch { font-size: clamp(9px, 53cqw, 34px); }
-.board.plain:not(.mini) .face.letter .val { font-size: clamp(6px, 18cqw, 11px); right: max(4px, 9cqw); bottom: max(3px, 6cqw); }
-.board.plain:not(.mini)[data-size="6"] .face.letter .ch { font-size: clamp(9px, 53cqw, 27px); }
-.board.plain:not(.mini)[data-size="6"] .face.letter .val { font-size: clamp(6px, 19cqw, 10px); right: max(3px, 8cqw); bottom: max(2px, 5cqw); }
-.board.plain:not(.mini) .tile.locked::after { left: 8cqw; top: 8cqw; width: 11cqw; height: 11cqw; }
-.board.plain:not(.mini)[data-size="6"] .tile.locked::after { left: 8cqw; top: 8cqw; width: 12cqw; height: 12cqw; }
+/* The board and each tile are query containers, so a board shrunk under the result sheet scales as a whole, and
+   the tutorial's mini board draws its tiles exactly as the game does at its own size: the tile's lip and corner
+   radius follow the board's width (full size: 3px and 12px on a 358px board), and the letter, the value and the
+   locked dot follow the tile */
+.board.plain { container-type: inline-size; }
+.board.plain .tile { container-type: inline-size; --tile-edge-h: max(1.5px, min(3px, 0.88cqw)); border-radius: min(var(--tile-radius), 3.5cqw); }
+.board.plain .face.letter .ch { font-size: clamp(9px, 53cqw, 34px); }
+.board.plain .face.letter .val { font-size: clamp(6px, 18cqw, 11px); right: max(4px, 9cqw); bottom: max(3px, 6cqw); }
+.board.plain[data-size="6"] .face.letter .ch { font-size: clamp(9px, 53cqw, 27px); }
+.board.plain[data-size="6"] .face.letter .val { font-size: clamp(6px, 19cqw, 10px); right: max(3px, 8cqw); bottom: max(2px, 5cqw); }
+.board.plain .tile.locked::after { left: 8cqw; top: 8cqw; width: 11cqw; height: 11cqw; }
+.board.plain[data-size="6"] .tile.locked::after { left: 8cqw; top: 8cqw; width: 12cqw; height: 12cqw; }
 .face.letter.wild .ch { color: var(--region); }
 .tile.locked { background: var(--locked); border-color: var(--locked-edge); box-shadow: var(--tile-shadow-locked, inset 0 calc(-1 * var(--tile-edge-h)) 0 rgba(0, 0, 0, 0.12)); }
 .tile.locked::after { content: ""; position: absolute; left: 5px; top: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
@@ -1123,16 +1126,10 @@ div.ch-row:active { transform: none; }
 .tut-head h2 { margin: 0; font-size: 21px; }
 .tut-step { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
 .tut-boardwrap { position: relative; width: min(100%, 250px); margin: 0 auto; }
+/* the tutorial's board: the game's tiles (their letter, value, lip and locked dot drawn by the board's rules above, at this size) in a smaller frame */
 .board.plain.mini { --gap: 4px; padding: 5px; border-radius: 12px; width: 100%; max-width: none; }
-.board.plain.mini .tile { border-radius: 8px; cursor: default; }
-.board.plain.mini .face.letter .ch { font-size: clamp(14px, 4.6vw, 19px); }
-.board.plain.mini .face.letter .val { font-size: 8px; right: 3px; bottom: 1px; }
-.board.plain.mini .tile.locked::after { width: 5px; height: 5px; left: 3px; top: 3px; }
-/* 6x6 mini tiles are about 36 px: smaller letters and values than the main 6x6 board */
+.board.plain.mini .tile { cursor: default; }
 .board.plain.mini[data-size="6"] { --gap: 4px; padding: 5px; }
-.board.plain.mini[data-size="6"] .face.letter .ch { font-size: clamp(11px, 3.6vw, 15px); }
-.board.plain.mini[data-size="6"] .face.letter .val { font-size: 7px; right: 2px; bottom: 1px; }
-.board.plain.mini[data-size="6"] .tile.locked::after { width: 4px; height: 4px; left: 3px; top: 3px; }
 .board .tile.demo-word, .board .tile.locked.demo-word { box-shadow: 0 0 0 3px var(--target), inset 0 -3px 0 rgba(0, 0, 0, 0.08); z-index: 2; }
 .tile.demo-tap { animation: demoTap 420ms ease; }
 @keyframes demoTap {
@@ -1464,9 +1461,12 @@ button.rs-tile:active { background: var(--line); }
 .card-dialog-foot .mk-why { font-size: 12.5px; color: var(--muted); }
 .card-dialog-foot .btn { margin-left: auto; }
 .twist-dialog h3 { padding-right: 0; }
+/* the twist's card rises at the foot of the screen, where the game's other popups sit, over the board it explains */
+#w-twist.perkpick { place-items: end center; padding: 16px 12px max(12px, env(safe-area-inset-bottom)); }
+#w-twist .perkpick-card { animation: sheetUp 220ms ease-out; }
+@keyframes sheetUp { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 /* The twist picker over the Free Play sheet: Random, then each twist with its rule; the choice outlined */
 .twistpick { width: min(100%, 400px); }
-.twistpick .hint { margin: 0; font-size: 13px; }
 .twistpick-list { display: flex; flex-direction: column; gap: 6px; overflow: auto; min-height: 0; padding: 2px; margin: -2px; }
 .tw-row { appearance: none; font: inherit; color: inherit; text-align: left; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); cursor: pointer; box-shadow: none; }
 .tw-row .tw-name { font-weight: 800; }

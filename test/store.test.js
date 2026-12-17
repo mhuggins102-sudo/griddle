@@ -5,7 +5,7 @@ import { dailySpec } from '../js/daily.js';
 
 const storageOf = (obj) => ({ getItem: (k) => (k === STORAGE_KEY ? JSON.stringify(obj) : null), setItem() {} });
 
-test('a fresh store is on the current daily epoch; an old save\'s daily days open again, its daily in progress, pending daily and perk-run score posts and the cached daily and perk score boards go, the rest stays', () => {
+test('a fresh store is on the current daily epoch; an old save\'s daily days open again, its daily in progress, pending daily, perk-run score and level posts and the cached daily, perk score and level boards go, the rest stays', () => {
   assert.equal(defaultStore().word.dailyEpoch, DAILY_EPOCH);
   const old = {
     word: { gamesPlayed: 9, best: 120, history: [{ daily: '2026-11-20', score: 90 }], dailies: { '2026-11-20': { size: 5, score: 90, at: 'x' }, '2026-11-21': { size: 6, score: null, abandoned: true } }, daily: { day: '2026-11-20', size: 5, score: 90 }, bestLevel: 4 },
@@ -19,8 +19,8 @@ test('a fresh store is on the current daily epoch; an old save\'s daily days ope
   assert.equal(s.word.daily, undefined);
   assert.equal(s.dailyGame, null);
   assert.equal(s.word.dailyEpoch, DAILY_EPOCH);
-  assert.deepEqual(s.leaderboard.pending, [{ kind: 'score', size: 5, perks: false, value: 140 }, { kind: 'level', size: 5, perks: true, value: 9 }]); // a perk run's score would read as a twisted daily's on the Twist board now
-  assert.deepEqual(Object.keys(s.lbCache), ['score:5:plain', 'level:5:perks']);
+  assert.deepEqual(s.leaderboard.pending, [{ kind: 'score', size: 5, perks: false, value: 140 }]); // a perk run's score would read as a twisted daily's on the Twist board now; the level boards are gone
+  assert.deepEqual(Object.keys(s.lbCache), ['score:5:plain']);
   // untouched: the history, the stats, the other games, the identity
   assert.equal(s.word.history.length, 1);
   assert.equal(s.word.gamesPlayed, 9);
@@ -57,11 +57,15 @@ test('a save already on the daily epoch but from before the Twist board was kept
   };
   const s = loadStore(storageOf(old));
   assert.deepEqual(s.word.dailies, { '2026-12-14': { size: 5, score: 58, at: 'x' } }, 'the daily migration does not run again');
-  assert.deepEqual(s.leaderboard.pending, [{ kind: 'daily', day: '2026-12-14', size: 5, value: 58 }, { kind: 'level', size: 6, perks: true, value: 7 }], 'a Twist post naming no twist goes; no twist best, nothing to post again');
-  assert.deepEqual(Object.keys(s.lbCache), ['daily:2026-12-14', 'level:6:perks', 'score:5:plain']);
+  assert.deepEqual(s.leaderboard.pending, [{ kind: 'daily', day: '2026-12-14', size: 5, value: 58 }], 'a Twist post naming no twist goes, and so does a level post; no twist best, nothing to post again');
+  assert.deepEqual(Object.keys(s.lbCache), ['daily:2026-12-14', 'score:5:plain'], 'the Twist boards without a twist and the level boards leave the cache');
   // a save that carried an older marker is migrated too, and gets the current one
   const older = loadStore(storageOf({ ...old, lbEpoch: 2 }));
-  assert.equal(older.leaderboard.pending.length, 2);
+  assert.equal(older.leaderboard.pending.length, 1);
+  // a save on epoch 3 (the twists, but the level boards still fed) loses its level post too
+  const three = loadStore(storageOf({ ...old, lbEpoch: 3 }));
+  assert.deepEqual(three.leaderboard.pending.map((p) => p.kind), ['daily']);
+  assert.equal(three.lbEpoch, LB_EPOCH);
   assert.equal(older.lbEpoch, LB_EPOCH);
   // a save on both epochs is left alone
   const done = loadStore(storageOf({ ...old, lbEpoch: LB_EPOCH }));

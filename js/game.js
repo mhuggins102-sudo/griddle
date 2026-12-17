@@ -9,8 +9,8 @@ export const STORAGE_KEY = 'gridbid.v1'; // kept through the rename so saved pro
 
 /** The daily grids' generation: raised when every day's grid is redrawn, so the days played under the old grids open again (the scores stay in the history). */
 export const DAILY_EPOCH = 2;
-/** Bumped when the score boards' meaning changed (2: their second mode is Twist, not perk runs): a save from before has its perk-run posts and cached rows dropped once. */
-export const LB_EPOCH = 3;
+/** Bumped when the boards changed meaning (3: the score boards' second mode is Twist, not perk runs; 4: no level boards): a save from before has its perk-run and level posts and their cached rows dropped once. */
+export const LB_EPOCH = 4;
 
 /**
  * A word game in progress is saved in a slot of its own kind, so a Single or Multi Round, a challenge and a
@@ -79,13 +79,14 @@ export function migrateDailies(store, today = dailyKey()) {
 /**
  * The score boards' second mode changed meaning with the twists (perk runs before, boards played with a twist now,
  * kept per twist): a post to it without a twist id would land nowhere it belongs, and the cached rows of those boards
- * would open under the wrong label. Both go, once; the twist bests the stats keep are posted again, per twist.
+ * would open under the wrong label. Both go, once; the twist bests the stats keep are posted again, per twist. The
+ * level boards went with the runs' public boards (17 Dec 2026): a level post and its cached rows go the same way.
  */
 export function migrateScoreBoards(store) {
   if (store.leaderboard && Array.isArray(store.leaderboard.pending)) {
     // a Twist post without a twist id (a perk run's score under the old meaning, or a twisted daily's from before the
     // board was kept per twist) goes; the twist bests the stats keep are queued again, one per size and twist
-    store.leaderboard.pending = store.leaderboard.pending.filter((p) => !p || !(p.kind === 'score' && p.perks && !p.twist));
+    store.leaderboard.pending = store.leaderboard.pending.filter((p) => !p || !(p.kind === 'level' || (p.kind === 'score' && p.perks && !p.twist)));
     if (store.leaderboard.status === 'named') {
       for (const [k, best] of Object.entries(bestTwistScores(store.word))) {
         const [size, twist] = k.split(':');
@@ -93,7 +94,7 @@ export function migrateScoreBoards(store) {
       }
     }
   }
-  for (const k of Object.keys(store.lbCache || {})) if (/^score:\d+:perks(:|$)/.test(k)) delete store.lbCache[k];
+  for (const k of Object.keys(store.lbCache || {})) if (/^score:\d+:perks(:|$)/.test(k) || k.startsWith('level:')) delete store.lbCache[k];
   store.lbEpoch = LB_EPOCH;
   return store;
 }

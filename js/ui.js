@@ -26,8 +26,6 @@ import {
 const $ = (sel) => document.querySelector(sel);
 /** The number game is hidden for now; flip this to bring it back on the home screen. */
 const SHOW_NUMBER_GAME = false;
-/** Perk cards (Advanced under Free Play) and Relics: hidden for now, the code kept. True brings back the switches, the rulebook chapters and the stats; a run in progress plays on either way. */
-const SHOW_PERK_MODES = false;
 const REPLAY_STEP_MS = 900;
 
 const ui = {
@@ -53,23 +51,15 @@ async function boot() {
   $('#opt-practice').checked = !!ui.store.settings.practice;
   $('#opt-show-words').checked = !!ui.store.settings.showWords;
   $('#opt-mamacita').checked = !!ui.store.settings.mamacita;
-  if (!SHOW_PERK_MODES) {
-    // the hidden modes cannot be chosen: a choice saved earlier is cleared, so the next run is plain (a run in progress keeps its cards or relics)
-    if (ui.store.settings.perks || ui.store.settings.relics) {
-      ui.store.settings.perks = false;
-      ui.store.settings.relics = false;
-      saveStore(ui.store);
-    }
-    $('#opt-relics-row').hidden = true;
-    $('#opt-perks-seg').hidden = true;
-    $('#help-ch-perks').hidden = true;
-    for (const el of document.querySelectorAll('#help .perk-only')) el.hidden = true; // the asides on perk cards in the other chapters
-    $('#help-ch-relics').hidden = true;
+  if ('perks' in ui.store.settings || 'relics' in ui.store.settings) {
+    // from before Gold / Relics: the old Relics toggle becomes the run setting; the Base / Advanced choice is gone (every run earns now)
+    if (ui.store.settings.relics) ui.store.settings.run = 'relics';
+    delete ui.store.settings.perks;
+    delete ui.store.settings.relics;
+    saveStore(ui.store);
   }
-  document.querySelectorAll('#help .chapter:not([hidden]) .chapter-num').forEach((n, i) => { n.textContent = String(i + 1); }); // the chapters on show are numbered in order
-  $('#opt-relics').checked = !!ui.store.settings.relics;
   syncPracticeSub();
-  $(ui.store.settings.perks ? '#opt-perks-advanced' : '#opt-perks-base').checked = true;
+  $(ui.store.settings.run === 'relics' ? '#opt-run-relics' : '#opt-run-gold').checked = true;
   $(ui.store.settings.freeMode === 'levels' ? '#opt-mode-levels' : '#opt-mode-free').checked = true;
   syncPerksSeg();
   if (ui.store.settings.freeTwist && ui.store.settings.freeTwist !== 'random' && !TWIST_BY_ID[ui.store.settings.freeTwist]) ui.store.settings.freeTwist = null; // a twist no longer in the catalogue
@@ -115,12 +105,7 @@ async function boot() {
     ui.store.settings.mamacita = e.target.checked; // practice mode's house rules: words on locked tiles, and Boggle
     saveStore(ui.store);
   });
-  $('#opt-relics').addEventListener('change', (e) => {
-    ui.store.settings.relics = e.target.checked; // the experimental mode: Advanced plays Relics instead of perk cards (new runs only)
-    saveStore(ui.store);
-    syncPerksSeg();
-  });
-  // Free Play: the mode, and Base or Advanced (perk cards) for Multi Round; new runs only, a run in progress keeps its mode
+  // Free Play: the mode, then Base / Twists under Single Round or Gold / Relics under Multi Round; new runs only, a run in progress keeps its kind
   for (const r of document.querySelectorAll('input[name="opt-mode"]')) {
     r.addEventListener('change', () => {
       ui.store.settings.freeMode = document.querySelector('input[name="opt-mode"]:checked').value;
@@ -128,9 +113,9 @@ async function boot() {
       syncPerksSeg();
     });
   }
-  for (const r of document.querySelectorAll('input[name="opt-perks"]')) {
+  for (const r of document.querySelectorAll('input[name="opt-run"]')) {
     r.addEventListener('change', () => {
-      ui.store.settings.perks = document.querySelector('input[name="opt-perks"]:checked').value === 'advanced';
+      ui.store.settings.run = document.querySelector('input[name="opt-run"]:checked').value === 'relics' ? 'relics' : 'gold';
       saveStore(ui.store);
     });
   }
@@ -195,7 +180,7 @@ async function boot() {
   }
   ui.tutorial = initTutorial();
   seedReached(ui.store.word); // the per-size top levels catch up with the history; the next save keeps it
-  ui.leaderboard = initLeaderboard({ store: ui.store, saveStore, showToast, boardSize, perksOn: () => !!ui.store.settings.perks, levelBoards: SHOW_PERK_MODES });
+  ui.leaderboard = initLeaderboard({ store: ui.store, saveStore, showToast, boardSize, perksOn: () => false, levelBoards: false }); // Multi Round runs stay on the device: no level boards
   ui.word = initWordMode({ store: ui.store, saveStore, showScreen, showHome, showChallenges, showToast, openHelp, openTutorial: (size, opts) => ui.tutorial.open(size, opts), leaderboard: ui.leaderboard });
   showHome();
   // a link that names a grid (a shared board, a day's grid): read once, then the address is plain again
@@ -212,21 +197,21 @@ function showScreen(id) {
   window.scrollTo(0, 0);
 }
 
-/** Whether Advanced would start a Relics run (the experimental toggle, with Advanced chosen, outside practice mode): its boards are dealt at random, so none is prepared ahead. */
+/** Whether a new Multi Round would be a Relics run (Relics chosen, outside practice mode): its boards are dealt at random, so none is prepared ahead. */
 function relicsOn() {
   const s = ui.store.settings;
-  return !!(s.relics && s.perks && !s.practice);
+  return s.run === 'relics' && !s.practice;
 }
 
-/** Perk cards belong to Multi Round, outside practice mode: the Base / Advanced switch is dimmed while Single Round is chosen or practice mode is on. */
+/** The third row of the Free Play sheet follows the mode: Base / Twists under Single Round, Gold / Relics under Multi Round (dimmed in practice mode, when a run plays plain; the note says so). */
 function syncPerksSeg() {
   const single = document.querySelector('input[name="opt-mode"]:checked').value === 'free';
   const practice = !!ui.store.settings.practice;
-  const off = single || practice;
-  $('#opt-perks-seg').classList.toggle('disabled', off);
-  for (const r of document.querySelectorAll('input[name="opt-perks"]')) r.disabled = off;
-  $('#opt-perks-advanced-sub').textContent = ui.store.settings.relics ? 'relics (experimental)' : 'gold and perk cards';
-  $('#freeplay-perknote').hidden = !SHOW_PERK_MODES || !(practice && !single); // the note explains the hidden switch
+  $('#opt-twist-seg').hidden = !single;
+  $('#opt-run-seg').hidden = single;
+  $('#opt-run-seg').classList.toggle('disabled', practice);
+  for (const r of document.querySelectorAll('input[name="opt-run"]')) r.disabled = practice;
+  $('#freeplay-perknote').hidden = single || !practice;
 }
 
 /** The Twists switch under Free Play: Base, or Twists with the sub-line naming the twist chosen (or Random) and inviting a change. */
@@ -268,6 +253,7 @@ function closeTwistPicker() {
 
 /** The twist a new Free Play board takes, from the Twists switch: the one chosen, or under Random one other than the last played; none under Base. */
 function freeTwistOpts() {
+  if (document.querySelector('input[name="opt-mode"]:checked').value !== 'free') return {}; // a Multi Round run has no twist: it has gold or relics
   const pick = ui.store.settings.freeTwist;
   if (pick === 'random') return { twist: pickTwist(ui.store.settings.lastFreeTwist || null), twistPick: 'random' };
   return pick && TWIST_BY_ID[pick] ? { twist: pick, twistPick: 'fixed' } : {};
@@ -495,7 +481,7 @@ function renderMarathonTrack(m) {
   let tight = m.plays >= last;
   for (let i = 1; i < ticks.length; i++) {
     const gap = ((MARATHON.tiers[i][1] - MARATHON.tiers[i - 1][1]) / span) * (width || 320); // the page may not be laid out yet: a phone's card then
-    const need = width ? (ticks[i - 1].firstChild.getBoundingClientRect().width + ticks[i].firstChild.getBoundingClientRect().width) / 2 + 4 : 56;
+    const need = width ? (ticks[i - 1].firstChild.getBoundingClientRect().width + ticks[i].firstChild.getBoundingClientRect().width) / 2 + 4 : 40;
     if (need > gap) tight = true;
   }
   track.classList.toggle('tight', tight);
@@ -1087,16 +1073,17 @@ async function copyShare() {
 // ---------------------------------------------------------------------------
 // Stats: the finished boards, filtered by board size, by where they were played and by their twist
 
-// the filter in force: kind is all, daily (the daily grids) or free (free play: Single and Multi Round, the challenges aside); twist is 'all',
-// 'base' (boards without a twist) or a twist id. With the perk modes on show, kind also offers base (no cards) and advanced (perk cards).
-const stats = { size: 'all', kind: 'all', twist: 'all', cardsSort: 'use', recentOpen: false, twistsOpen: false };
+// the filter in force: kind is all, daily (the daily grids), single (Single Round boards) or multi (Multi Round runs; the challenges count under all
+// alone); twist is 'base' (boards without a twist), 'all' (every twisted board) or a twist id; run is gold or relics, the Multi Round kind shown.
+const stats = { size: 'all', kind: 'all', twist: 'base', run: 'gold', cardsSort: 'use', recentOpen: false, twistsOpen: false };
 
-/** The history entries the filter keeps. */
+/** The history entries the filter keeps: by size; by kind (every game, the daily grids, Single Round boards, Multi Round boards); then under Multi Round by what the run earned (Gold: perk runs, and the plain runs of old; Relics), elsewhere by twist. */
 function statsEntries(filter = stats) {
   const hist = (ui.store.word && ui.store.word.history) || [];
-  const kindOk = (g) => (filter.kind === 'daily' ? g.mode === 'daily' : filter.kind === 'free' ? g.mode === 'free' || g.mode === 'levels' : filter.kind === 'advanced' ? !!g.perks : filter.kind === 'base' ? !g.perks && !g.twist : true); // base is every board without cards, the twistless daily grids among them (a twisted day counts under Daily alone)
-  const twistOk = (g) => (filter.twist === 'base' ? !g.twist : filter.twist === 'all' ? true : g.twist === filter.twist);
-  return hist.filter((g) => (filter.size === 'all' || (g.size === 6 ? 6 : 5) === filter.size) && kindOk(g) && twistOk(g));
+  const kindOk = (g) => (filter.kind === 'daily' ? g.mode === 'daily' : filter.kind === 'single' ? g.mode === 'free' : filter.kind === 'multi' ? g.mode === 'levels' : true);
+  const runOk = (g) => (filter.run === 'relics' ? !!g.relics : !g.relics);
+  const twistOk = (g) => (filter.twist === 'base' ? !g.twist : filter.twist === 'all' ? !!g.twist : g.twist === filter.twist);
+  return hist.filter((g) => (filter.size === 'all' || (g.size === 6 ? 6 : 5) === filter.size) && kindOk(g) && (filter.kind === 'multi' ? runOk(g) : twistOk(g)));
 }
 
 /** The twists the history and the stored bests know, in the catalogue's order: each with its best score and its games under the filter's size and kind (the twist filter aside). */
@@ -1123,19 +1110,25 @@ function runsOf(entries) {
   return Array.from(runs.values());
 }
 
-/** The figures for a set of boards; the stored tops (which outlive the history) join in when the filter pins a size and a mode. */
+/** The figures for a set of boards; the stored bests and ladders (which outlive the history) join in where the filter can take them: under every game, or under Multi Round for its own run kind. */
 function statsSummary(entries, filter) {
   const w = ui.store.word || {};
   const levels = entries.filter((g) => g.mode === 'levels');
   let top = Math.max(0, ...levels.map((g) => (g.passed ? g.level + 1 : g.level)));
   const sizes = filter.size === 'all' ? [5, 6] : [filter.size];
-  const modes = filter.kind === 'all' ? ['', 'Perks'] : filter.kind === 'advanced' ? ['Perks'] : filter.kind === 'base' ? [''] : []; // the daily grid has no levels
-  for (const size of sizes) for (const mode of modes) top = Math.max(top, w[`bestReached${mode}${size}`] || 0);
+  const multi = filter.kind === 'multi';
+  const everyBase = filter.kind === 'all' && filter.twist === 'base'; // every plain board, the runs' included
+  const ladders = multi ? (filter.run === 'relics' ? ['Relics'] : ['Perks', '']) : everyBase ? ['Relics', 'Perks', ''] : []; // the daily grid and Single Round have no levels
+  for (const size of sizes) for (const mode of ladders) top = Math.max(top, w[`bestReached${mode}${size}`] || 0);
   let best = Math.max(0, ...entries.map((g) => g.score));
-  if ((filter.kind === 'all' || filter.kind === 'base') && (filter.twist === 'all' || filter.twist === 'base')) for (const size of sizes) best = Math.max(best, w[size === 6 ? 'best6' : 'best'] || 0); // the personal best: a plain board's
-  if (filter.kind === 'all' && filter.twist !== 'base') for (const size of sizes) for (const [k, v] of Object.entries(w.twistBests || {})) if (k.startsWith(`${size}:`) && (filter.twist === 'all' || k === `${size}:${filter.twist}`)) best = Math.max(best, v || 0); // and the twists' own
+  const join = (key) => { for (const size of sizes) best = Math.max(best, w[key === 'best' ? (size === 6 ? 'best6' : 'best') : `${key}${size}`] || 0); }; // a stored best per size (the plain best is best / best6)
+  if (everyBase) join('best'); // the personal best: a plain board's
+  if (everyBase || (multi && filter.run !== 'relics')) join('bestPerks');
+  if (everyBase || (multi && filter.run === 'relics')) join('bestRelics');
+  if (filter.kind === 'all' && filter.twist !== 'base') for (const size of sizes) for (const [k, v] of Object.entries(w.twistBests || {})) if (k.startsWith(`${size}:`) && (filter.twist === 'all' || k === `${size}:${filter.twist}`)) best = Math.max(best, v || 0); // a twist's stored best (daily or free alike)
   const words = entries.reduce((a, g) => a + g.words.length, 0);
   const bestWord = entries.flatMap((g) => g.words).sort((a, b) => b.score - a.score)[0] || null;
+  const twisted = entries.filter((g) => g.twist && g.twistPts != null); // the boards whose twist points were kept (boards finished before they were have none)
   const perkBoards = entries.filter((g) => g.perks);
   const cardUses = perkBoards.reduce((a, g) => a + ((g.cards && g.cards.length) || 0), 0);
   return {
@@ -1144,6 +1137,7 @@ function statsSummary(entries, filter) {
     avg: entries.length ? Math.round(entries.reduce((a, g) => a + g.score, 0) / entries.length) : null,
     top: top || null,
     wordsPerGame: entries.length ? (words / entries.length).toFixed(1) : null,
+    twistPts: twisted.length ? (twisted.reduce((a, g) => a + g.twistPts, 0) / twisted.length).toFixed(1) : null, // the points the twist itself earned, per board
     bestWord,
     perkRuns: runsOf(perkBoards).length,
     cardUses,
@@ -1174,17 +1168,17 @@ function cardRows(entries) {
 const tile = (label, value) => `<div><span class="hud-label">${label}</span><span class="hud-value">${value ?? '–'}</span></div>`;
 const seg = (name, value, options, label) => `<div class="seg seg-small" role="radiogroup" aria-label="${label}">${options.map(([v, t]) => `<label><input type="radio" name="${name}" value="${v}"${String(v) === String(value) ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
 
-/** The summary tiles; with the perk modes on show, the Top level tile and a Cards used tile that opens the popup when the boards shown include perk runs (dimmed otherwise so the sheet keeps its size). */
-function tilesHtml(sum, withCards) {
+/** The summary tiles: with levels in view (Multi Round, or every plain board) the top level reached, else the twist's points per game; under Gold runs, a Cards used tile that opens the popup (dimmed while no board shown played a card). */
+function tilesHtml(sum, { top = false, cards = null } = {}) {
   return `<div class="stat-summary">
     ${tile('Games', sum.games)}
     ${tile('Best', sum.best)}
     ${tile('Average', sum.avg)}
-    ${SHOW_PERK_MODES ? tile('Top level', sum.top) : ''}
+    ${top ? tile('Top level', sum.top) : ''}
     ${tile('Words / game', sum.wordsPerGame)}
+    ${top ? '' : tile('Twist / game', sum.twistPts == null ? null : `+${sum.twistPts}`)}
     <div><span class="hud-label">Best word</span><span class="hud-value small">${sum.bestWord ? `${escapeHtml(sum.bestWord.word)} ${sum.bestWord.score}` : '–'}</span></div>
-    ${SHOW_PERK_MODES ? '' : `<div><span class="hud-label">Best twist</span><span class="hud-value small">${sum.bestTwist ? `${escapeHtml(sum.bestTwist.name)} ${sum.bestTwist.best}` : '–'}</span></div>`}
-    ${SHOW_PERK_MODES ? `<button type="button" id="stats-cards-open" aria-label="Show the cards used" ${withCards ? '' : 'disabled'}><span class="hud-label">Cards used</span><span class="hud-value">${withCards ? sum.cardUses : '–'}</span></button>` : ''}
+    ${cards === null ? '' : `<button type="button" id="stats-cards-open" class="wide" aria-label="Show the cards used" ${cards ? '' : 'disabled'}><span class="hud-label">Cards used</span><span class="hud-value">${cards ? sum.cardUses : '–'}</span></button>`}
   </div>`;
 }
 
@@ -1197,7 +1191,7 @@ function twistsHtml(rows) {
 /** The recent boards, folded away until asked for, so the sheet opens at the same size whatever the filter. */
 function recentHtml(entries) {
   const rows = entries.slice(0, 40)
-    .map((g) => `<li><span>${g.size === 6 ? '6×6 · ' : ''}${g.perks ? '◆ ' : ''}${g.twist && TWIST_BY_ID[g.twist] ? `${escapeHtml(TWIST_BY_ID[g.twist].name)} · ` : ''}${g.mode === 'levels' ? `L${g.level} ${g.passed ? '✓' : '✗'} ` : g.mode === 'daily' ? 'Daily ' : g.mode === 'challenge' ? `${CHALLENGE_BY_ID[g.challenge] ? CHALLENGE_BY_ID[g.challenge].name : 'Challenge'}${g.passed ? ' ✓' : g.trophy ? ` ${g.trophy.charAt(0).toUpperCase()}${g.trophy.slice(1)}` : ' ✗'} ` : ''}${g.score}${g.goal ? ` / ${g.goal}` : ''} · ${g.words.length ? g.words.map((x) => escapeHtml(x.word)).join(', ') : 'no words'}</span><span>${new Date(g.at).toLocaleDateString()}</span></li>`)
+    .map((g) => `<li><span>${g.size === 6 ? '6×6 · ' : ''}${g.perks ? '◆ ' : g.relics ? '✦ ' : ''}${g.twist && TWIST_BY_ID[g.twist] ? `${escapeHtml(TWIST_BY_ID[g.twist].name)} · ` : ''}${g.mode === 'levels' ? `L${g.level} ${g.passed ? '✓' : '✗'} ` : g.mode === 'daily' ? 'Daily ' : g.mode === 'challenge' ? `${CHALLENGE_BY_ID[g.challenge] ? CHALLENGE_BY_ID[g.challenge].name : 'Challenge'}${g.passed ? ' ✓' : g.trophy ? ` ${g.trophy.charAt(0).toUpperCase()}${g.trophy.slice(1)}` : ' ✗'} ` : ''}${g.score}${g.goal ? ` / ${g.goal}` : ''} · ${g.words.length ? g.words.map((x) => escapeHtml(x.word)).join(', ') : 'no words'}</span><span>${new Date(g.at).toLocaleDateString()}</span></li>`)
     .join('');
   return `<details class="stats-recent"${stats.recentOpen ? ' open' : ''}><summary><span>Recent games</span><small>${entries.length ? `${Math.min(entries.length, 40)} of ${entries.length}` : 'none'}</small></summary>${rows ? `<ul class="stat-list">${rows}</ul>` : '<p class="stats-empty">No boards match.</p>'}</details>`;
 }
@@ -1209,35 +1203,45 @@ function renderStats() {
     body.innerHTML = '<p class="hint">No games finished yet.</p>';
     return;
   }
-  // the filters: board size, then where the boards were played (every board, the daily grids, free play; with the perk modes on show, base and advanced instead),
-  // then the twist: every board, the boards without one, or one twist's
-  const kinds = SHOW_PERK_MODES ? [['all', 'All games'], ['daily', 'Daily'], ['base', 'Base'], ['advanced', 'Advanced']] : [['all', 'All games'], ['daily', 'Daily'], ['free', 'Free Play']];
+  // the filters: board size; where the boards were played (every game, the daily grids, Single Round, Multi Round); then, as under Free Play, Base
+  // or Twist (which brings out the list of twists: every twist, or one of them), or under Multi Round what the run earned, Gold or Relics
+  const kinds = [['all', 'All games'], ['daily', 'Daily'], ['single', 'Single'], ['multi', 'Multi']];
   if (!kinds.some(([v]) => v === stats.kind)) stats.kind = 'all';
-  const twistOpt = (v, t) => `<option value="${v}"${String(v) === String(stats.twist) ? ' selected' : ''}>${escapeHtml(t)}</option>`;
-  let html = `<div class="stats-filters">${seg('stats-size', stats.size, [['all', 'All sizes'], [5, '5×5'], [6, '6×6']], 'Board size')}${seg('stats-kind', stats.kind, kinds, 'Kind of game')}<select id="stats-twist" class="select stats-twist" aria-label="Twist: every board, the boards without a twist, or one twist">${twistOpt('all', 'All twists')}${twistOpt('base', 'Base game')}${TWISTS.map((t) => twistOpt(t.id, t.name)).join('')}</select></div>`;
+  if (stats.twist !== 'base' && stats.twist !== 'all' && !TWIST_BY_ID[stats.twist]) stats.twist = 'base';
+  // the filters are built once and stay through every re-render: a control keeps its place and its state, so the twist list does not open again after a choice
+  if (!body.querySelector('.stats-filters')) {
+    const twistOpt = (v, t) => `<option value="${v}"${String(v) === String(stats.twist) ? ' selected' : ''}>${escapeHtml(t)}</option>`;
+    body.innerHTML = `<div class="stats-filters">${seg('stats-size', stats.size, [['all', 'All sizes'], [5, '5×5'], [6, '6×6']], 'Board size')}${seg('stats-kind', stats.kind, kinds, 'Kind of game')}${seg('stats-twisted', stats.twist === 'base' ? 'base' : 'twist', [['base', 'Base'], ['twist', 'Twist']], 'Base game or boards with a twist')}${seg('stats-run', stats.run, [['gold', 'Gold'], ['relics', 'Relics']], 'Gold or Relics runs')}<select id="stats-twist" class="select stats-twist" aria-label="Twist">${twistOpt('all', 'All twists')}${TWISTS.map((t) => twistOpt(t.id, t.name)).join('')}</select></div><div id="stats-results"></div>`;
+    const twistSel = body.querySelector('#stats-twist');
+    for (const r of body.querySelectorAll('input[name="stats-size"]')) r.addEventListener('change', () => { stats.size = r.value === 'all' ? 'all' : Number(r.value); renderStats(); });
+    for (const r of body.querySelectorAll('input[name="stats-kind"]')) r.addEventListener('change', () => { stats.kind = r.value; renderStats(); });
+    for (const r of body.querySelectorAll('input[name="stats-twisted"]')) r.addEventListener('change', () => {
+      stats.twist = r.value === 'base' ? 'base' : TWIST_BY_ID[twistSel.value] ? twistSel.value : 'all'; // Twist shows the twist chosen last (every twist at first)
+      renderStats();
+      if (r.value === 'twist' && typeof twistSel.showPicker === 'function') try { twistSel.showPicker(); } catch (e) { /* the list opens on a tap where the browser allows it; the select is there either way */ }
+    });
+    for (const r of body.querySelectorAll('input[name="stats-run"]')) r.addEventListener('change', () => { stats.run = r.value === 'relics' ? 'relics' : 'gold'; renderStats(); });
+    twistSel.addEventListener('change', () => { stats.twist = TWIST_BY_ID[twistSel.value] ? twistSel.value : 'all'; renderStats(); });
+  }
+  const multi = stats.kind === 'multi';
+  body.querySelector('input[name="stats-twisted"]').closest('.seg').hidden = multi;
+  body.querySelector('input[name="stats-run"]').closest('.seg').hidden = !multi;
+  const twistSel = body.querySelector('#stats-twist');
+  twistSel.hidden = multi || stats.twist === 'base';
+  if (stats.twist !== 'base') twistSel.value = stats.twist;
   const entries = statsEntries();
   const sum = statsSummary(entries.filter((g) => g.mode !== 'challenge'), stats); // challenges keep their own records; they stay in the recent list
-  const twists = twistRows().filter((r) => stats.twist === 'all' || r.id === stats.twist); // the twists on show, for the Best twist tile and the list
-  sum.bestTwist = twists.filter((r) => r.best).sort((a, b) => b.best - a.best)[0] || null;
-  const withCards = SHOW_PERK_MODES && (stats.kind === 'all' || stats.kind === 'advanced') && entries.some((g) => g.perks);
-  html += tilesHtml(sum, withCards);
-  if (stats.twist === 'all') html += twistsHtml(twists); // each twist's own figures, when every twist is on show
+  const gold = multi && stats.run !== 'relics';
+  let html = tilesHtml(sum, { top: multi || (stats.kind === 'all' && stats.twist === 'base'), cards: gold ? entries.some((g) => g.perks) : null });
+  if (!multi && stats.twist === 'all') html += twistsHtml(twistRows()); // each twist's own figures, when every twist is on show
   html += recentHtml(entries);
-  const had = document.activeElement && body.contains(document.activeElement) ? { id: document.activeElement.id, name: document.activeElement.name, value: document.activeElement.value } : null; // the filter control in use, to focus again once rebuilt
-  body.innerHTML = html;
-  if (had) {
-    const again = had.id ? body.querySelector(`#${had.id}`) : had.name ? body.querySelector(`input[name="${had.name}"][value="${had.value}"]`) : null;
-    if (again) again.focus();
-  }
-  for (const r of body.querySelectorAll('input[name="stats-size"]')) r.addEventListener('change', () => { stats.size = r.value === 'all' ? 'all' : Number(r.value); renderStats(); });
-  for (const r of body.querySelectorAll('input[name="stats-kind"]')) r.addEventListener('change', () => { stats.kind = r.value; renderStats(); });
-  const twistSel = body.querySelector('#stats-twist');
-  twistSel.addEventListener('change', () => { stats.twist = twistSel.value === 'base' || TWIST_BY_ID[twistSel.value] ? twistSel.value : 'all'; renderStats(); });
-  const cardsOpen = body.querySelector('#stats-cards-open');
+  const results = body.querySelector('#stats-results');
+  results.innerHTML = html;
+  const cardsOpen = results.querySelector('#stats-cards-open');
   if (cardsOpen) cardsOpen.addEventListener('click', openStatsCards);
-  const recent = body.querySelector('.stats-recent:not(.stats-twists)');
+  const recent = results.querySelector('.stats-recent:not(.stats-twists)');
   recent.addEventListener('toggle', () => { stats.recentOpen = recent.open; });
-  const twistList = body.querySelector('.stats-twists');
+  const twistList = results.querySelector('.stats-twists');
   if (twistList) twistList.addEventListener('toggle', () => { stats.twistsOpen = twistList.open; });
 }
 
@@ -1303,7 +1307,7 @@ function resetData() {
   $('#opt-show-words').checked = false;
   $('#opt-mamacita').checked = false;
   syncPracticeSub();
-  $('#opt-perks-base').checked = true;
+  $('#opt-run-gold').checked = true;
   $('#opt-mode-free').checked = true;
   syncPerksSeg();
   syncTwistSeg(); // Base again
@@ -1398,8 +1402,9 @@ function wireEvents() {
   $('#btn-help-tutorial').addEventListener('click', () => {
     closeHelp();
     const saved = ui.store.wordGame; // the saved game's mode, if any, so page 1 names the right one
-    const perks = !!ui.store.settings.perks || !!(saved && saved.perks && !saved.perks.retry); // the perk page when the setting is on, or the saved run has cards
-    ui.tutorial.open(boardSize(), saved ? { mode: saved.mode, goal: saved.goal, perks, twist: saved.twist || null } : { perks });
+    const perks = saved ? !!(saved.perks && !saved.perks.retry) : ui.store.settings.freeMode === 'levels' && !relicsOn() && !ui.store.settings.practice; // the perk page for a saved run with cards, or when Multi Round (Gold) is what Play would start
+    const relics = saved ? !!saved.relics : ui.store.settings.freeMode === 'levels' && relicsOn();
+    ui.tutorial.open(boardSize(), saved ? { mode: saved.mode, goal: saved.goal, perks, relics, twist: saved.twist || null } : { mode: ui.store.settings.freeMode === 'levels' ? 'levels' : 'free', perks, relics }); // no saved game: the mode Play would start
   });
   // the rules read as chapters: opening one closes the others, and its title snaps to the top of the sheet
   const chapters = document.querySelectorAll('#help .chapter');

@@ -37,7 +37,7 @@ test('an old global top level is never attributed to a size', () => {
   const old = { bestReached: 12, bestLevel: 11, best6: 50, history: [{ mode: 'levels', size: 6, level: 1, passed: false }] };
   assert.equal(seedReached(old), true);
   assert.deepEqual(bestReachedBySize(old), { 5: 0, 6: 1 });
-  assert.deepEqual(localBests(old).filter((b) => b.kind === 'level'), [{ size: 6, kind: 'level', perks: false, value: 1 }]);
+  assert.deepEqual(localBests(old).filter((b) => b.kind === 'level'), [], 'the levels reached never leave the device');
   assert.deepEqual(defaultIdentity(), { playerId: null, name: null, status: 'unasked', pending: [], removals: [], rename: null });
 });
 
@@ -47,8 +47,6 @@ test('localBests lists what the stats know, per size', () => {
   assert.deepEqual(localBests({ best: 140, best6: 210, bestReached5: 3, history: [{ mode: 'levels', size: 6, level: 2, passed: true }] }), [
     { size: 5, kind: 'score', perks: false, value: 140 },
     { size: 6, kind: 'score', perks: false, value: 210 },
-    { size: 5, kind: 'level', perks: false, value: 3 },
-    { size: 6, kind: 'level', perks: false, value: 3 },
   ]);
 });
 
@@ -63,6 +61,10 @@ test('runs with perk cards have level boards of their own and post no score; a t
   };
   assert.deepEqual(bestReachedBySize(word), { 5: 8, 6: 0 });
   assert.deepEqual(bestReachedBySize(word, true), { 5: 3, 6: 4 });
+  word.history.push({ mode: 'levels', size: 5, level: 12, passed: true, relics: true, score: 300 }); // a Relics run climbs neither ladder
+  assert.deepEqual(bestReachedBySize(word), { 5: 8, 6: 0 });
+  assert.deepEqual(bestReachedBySize(word, true), { 5: 3, 6: 4 });
+  word.history.pop();
   assert.equal(bestPerkScore(word, 5), 170);
   assert.equal(bestPerkScore(word, 6), 60);
   assert.equal(bestPerkScore({ best: 500 }, 5), null); // a plain best is not a perk best
@@ -80,9 +82,6 @@ test('runs with perk cards have level boards of their own and post no score; a t
     { size: 5, kind: 'score', perks: true, twist: 'long-haul', value: 75 },
     { size: 5, kind: 'score', perks: true, twist: 'sticker', value: 50 },
     { size: 6, kind: 'score', perks: true, twist: 'heavy', value: 140 },
-    { size: 5, kind: 'level', perks: false, value: 8 },
-    { size: 5, kind: 'level', perks: true, value: 3 },
-    { size: 6, kind: 'level', perks: true, value: 4 },
   ]);
   // seeding brings both ladders up
   assert.equal(seedReached(word), true);
