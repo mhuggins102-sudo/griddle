@@ -514,8 +514,8 @@ svg { display: block; }
 .stat-summary button .hud-value::after { content: " ›"; }
 /* the stats filters */
 .stats-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
-.stats-filters .seg span { white-space: nowrap; }
-.stats-filters .stats-twist { flex-basis: 100%; width: 100%; text-align: left; font: inherit; font-weight: 700; color: inherit; cursor: pointer; } /* the twist shown, on its own line under the switches; a tap opens the picker */
+.stats-filters .seg span { white-space: nowrap; padding: 0 10px; } /* the size switch and Base / Twist share a row on a 360px phone */
+.stats-scope { margin: -4px 0 10px; font-size: 13px; color: var(--muted); } /* the twist on show, when one is chosen (the switch's label stays Twist, so the row never reflows) */
 .stats-empty { color: var(--muted); font-size: 14px; margin: 8px 0; }
 .stat-summary > .wide { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between; padding: 6px 10px; } /* Cards used, across the row under the tiles */
 .stat-summary button:disabled { cursor: default; }
@@ -1091,6 +1091,8 @@ div.ch-row:active { transform: none; }
   .word-hud #w-score-item { grid-column: 3; }
   .word-hud .hud-tools { grid-column: 5; }
   .topcard .rule-line { padding: 5px 12px; }
+  .result-sheet.offer-up .sheet-foot { padding-bottom: max(12px, env(safe-area-inset-bottom)); } /* the inset the floating card's margin carried */
+  .result-sheet.offer-up .sheet-body { width: 100%; margin: 0; border-radius: 18px 18px 0 0; border-bottom: 0; box-shadow: none; } /* a relic offer: on the bottom edge, full width, like Settings or the leaderboard, not the floating result card */
   @media (max-height: 700px) { /* the short-screen rules narrow the figures' padding to 10px: the track and the rule line follow, so the edge stays one */
     .turntrack { margin-left: 10px; margin-right: 10px; }
     .topcard .rule-line { padding-left: 10px; padding-right: 10px; }
@@ -1118,8 +1120,29 @@ div.ch-row:active { transform: none; }
   .result-titles .breakdown { font-size: 12px; }
   .app:has(#screen-word:not([hidden])) { padding-top: 4px; padding-bottom: 6px; }
 }
+/* A run's bar holds a fifth thing, the gold or relics button: on a phone the figures and the tool buttons shrink a little so the
+   Home button stays inside the card at turn 25 of a 6×6 with a two-figure gold count (it clipped by 21px on a 375px phone before). */
+@media (max-width: 420px) {
+  /* `.run-bar` is set by the HUD render for a Gold or Relics run (not keyed on the button itself, which hides at the end: the bar would grow under the result card) */
+  .word-hud.run-bar .hud-value { font-size: 20px; }
+  .word-hud.run-bar .hud-tools { gap: 4px; }
+  .word-hud.run-bar .hud-tools .btn-icon:not(.hand-btn) { width: 36px; min-height: 36px; height: 36px; } /* the gold pill keeps its own width: its count sits inside */
+  .word-hud.run-bar .hud-tools .hand-btn { padding: 0 8px; min-height: 36px; height: 36px; }
+  @media (max-height: 700px) {
+    .word-hud.run-bar .hud-value { font-size: 18px; } /* under the short screen's 19px, as the run's 20px is under the 22px */
+  }
+  /* five tool buttons (Boggle and Undo together on a Mamacita practice board): the tightest bar, or the Home button is clipped on a 375px phone */
+  .word-hud.five-tools .hud-value { font-size: 18px; }
+  .word-hud.five-tools .hud-tools { gap: 3px; }
+  .word-hud.five-tools .hud-tools .btn-icon { width: 34px; min-height: 34px; height: 34px; }
+}
 @media (max-width: 374px) {
-  .word-hud { gap: 8px; padding-left: 8px; padding-right: 8px; }
+  .word-hud { gap: 0; grid-template-columns: auto minmax(8px, 26px) auto 8px 1fr; } /* the 8px gaps of a narrow phone as columns, the spacer 18px more when the row has the room (the one-edge layout above) */
+  .topcard .word-hud { padding-left: 8px; padding-right: 8px; } /* over the card's 10-12px gutter */
+  .word-hud.run-bar .hud-value { font-size: 18px; }
+  .word-hud.run-bar .hud-tools { gap: 3px; }
+  .word-hud.run-bar .hud-tools .btn-icon:not(.hand-btn) { width: 34px; min-height: 34px; height: 34px; }
+  .word-hud.run-bar .hud-tools .hand-btn { min-height: 34px; height: 34px; }
   .word-hud .hud-value { font-size: 19px; }
   .hud-tools { gap: 4px; }
   .hud-tools .btn-icon { width: 36px; min-height: 36px; height: 36px; }
@@ -1206,11 +1229,11 @@ div.ch-row:active { transform: none; }
 .result-sheet { background: transparent; pointer-events: none; } /* the board stays visible and readable above */
 .result-sheet .sheet-body { pointer-events: auto; width: calc(100% - 24px); margin: 0 12px max(12px, env(safe-area-inset-bottom)); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 10px 34px rgba(0, 0, 0, 0.22); }
 .result-sheet .sheet-head { padding: 10px 16px 8px; }
-.result-sheet .sheet-head h2 { font-size: 22px; line-height: 1.1; }
+.result-sheet .sheet-head h2 { font-size: 22px; line-height: 1.1; white-space: nowrap; flex: 0 0 auto; } /* the title never breaks: a long note wraps on the right instead */
 /* the head: one row, the title at the left and its note right-justified; the total is a tile among the components */
 .result-sheet .result-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .result-sheet .result-titles { display: contents; }
-.result-sheet .result-titles .breakdown { font-size: 13px; line-height: 1.25; margin: 0 0 0 auto; text-align: right; }
+.result-sheet .result-titles .breakdown { font-size: 13px; line-height: 1.25; margin: 0 0 0 auto; text-align: right; min-width: 0; flex: 1 1 auto; }
 .result-sheet .breakdown .rs-line { display: block; } /* one part per line: "Level 2 retry" over "Goal 70 reached" */
 .result-sheet .breakdown .sep { display: none; }
 .result-sheet .rs-headtotal { display: none; }
@@ -1341,6 +1364,9 @@ button.rs-tile:active { background: var(--line); }
     .word-hud { gap: 10px; }
     .hud-tools { gap: 4px; }
     .hud-tools .btn-icon { width: 34px; min-height: 34px; height: 34px; }
+    .word-hud.run-bar { gap: 6px; } /* a run's gold pill as well: the Home button ran past the 300px panel at turn 25 with two-figure gold */
+    .word-hud.run-bar .hud-tools { gap: 3px; }
+    .word-hud.run-bar .hud-tools .hand-btn { padding: 0 8px; }
     .result-sheet .rs-row .btn { padding: 0 8px; font-size: 14px; min-width: 0; flex: 1 1 auto; } /* three buttons across a 300px card, each as wide as its label needs */
   }
 }
@@ -1383,6 +1409,8 @@ button.rs-tile:active { background: var(--line); }
 .gold-chip { font-size: 18px; font-weight: 800; color: var(--gold); background: var(--gold-bg); border-radius: 999px; padding: 4px 12px; white-space: nowrap; }
 .hud-tools .hand-btn { width: auto; padding: 0 10px; border-radius: 19px; } /* wider than an icon button, the gold centred */
 .hand-btn .hand-gold { font-size: 14px; font-weight: 800; color: var(--gold); white-space: nowrap; }
+.relic-glyph { font-style: normal; font-size: 1.35em; line-height: 1; vertical-align: -0.1em; } /* ✦ is drawn small for its em box: larger than the count beside it */
+.hand-btn .relic-glyph { font-size: 1.6em; }
 
 .shop-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .shop-head h2 { margin: 0; }
@@ -1786,12 +1814,14 @@ button.rs-tile:active { background: var(--line); }
 :root[data-theme="chrome"] .switch::after { border-radius: 4px; }
 :root[data-theme="chrome"] .sheet-body { border-radius: 10px 10px 0 0; }
 :root[data-theme="chrome"] :is(.result-sheet .sheet-body, .perkpick-card, .tutorial-body) { border-radius: 10px; }
+:root[data-theme="chrome"] .result-sheet.offer-up .sheet-body { border-radius: 10px 10px 0 0; } /* the relic offer on the bottom edge: square below, like the theme's other sheets */
 :root[data-theme="ink"] :is(.ch-row, .ch-marathon, .rs-tile, .tilepop, .text-input, .select, .stats-recent, .mk-card, .shop-group, .board.plain.mini, .toast, .tilemenu, .float, .arrow, .btn-icon, .hud-tools .hand-btn, .tw-row) { border-radius: 4px; }
 :root[data-theme="ink"] :is(.logo-tile, .hud-button, .ch-target, .cal-day, .lb-list li, .stat-list li, .stat-summary > div, .stat-summary > button, .stats-card, .formula, .pv-chip, .share code, .board.plain.mini .tile, .tm-btn, .goal, .mode, .seg span, .seg.seg-small span, .switch) { border-radius: 3px; }
 :root[data-theme="ink"] :is(.chapter-num, .mar-track, .mar-fill, .lw, .chip, .gold-chip, .tile .pbadge, .goalbar-fill, .turntrack span) { border-radius: 2px; }
 :root[data-theme="ink"] .switch::after { border-radius: 2px; }
 :root[data-theme="ink"] .sheet-body { border-radius: 6px 6px 0 0; }
 :root[data-theme="ink"] :is(.result-sheet .sheet-body, .perkpick-card, .tutorial-body) { border-radius: 6px; }
+:root[data-theme="ink"] .result-sheet.offer-up .sheet-body { border-radius: 6px 6px 0 0; }
 @media (prefers-reduced-motion: reduce) {
   :root:is([data-theme="chrome"], [data-theme="ink"]) .logo-tile,
   :root:is([data-theme="chrome"], [data-theme="ink"]) .tile.lock-pop,

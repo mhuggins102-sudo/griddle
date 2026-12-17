@@ -70,7 +70,7 @@ test('runs with perk cards have level boards of their own and post no score; a t
   assert.equal(bestPerkScore({ best: 500 }, 5), null); // a plain best is not a perk best
   assert.equal(bestPerkScore({ bestPerks6: 0 }, 6), 0);
   assert.equal(bestTwistScore(word, 5), null, 'a perk score is not a twist score');
-  word.history.push({ mode: 'daily', size: 6, score: 130, twist: 'heavy', daily: '2026-12-16' }, { mode: 'daily', size: 6, score: 90, daily: '2026-12-13' }, { mode: 'free', size: 6, score: 140, twist: 'heavy' }, { mode: 'levels', size: 5, level: 2, score: 300, twist: 'long-haul' }, { mode: 'daily', size: 6, score: 500, twist: 'heavy', daily: '2026-12-11', reopened: true }); // a twisted day, a plain one, a Free Play board, a level with a twist (an older build's run: never a twist best) and a day played again after a reset (its first score is on the board)
+  word.history.push({ mode: 'daily', size: 6, score: 130, twist: 'heavy', daily: '2026-12-16' }, { mode: 'daily', size: 6, score: 90, daily: '2026-12-13' }, { mode: 'free', size: 6, score: 140, twist: 'heavy' }, { mode: 'levels', size: 5, level: 2, score: 300, twist: 'long-haul' }); // a twisted day, a plain one, a Free Play board and a level with a twist (an older build's run: never a twist best)
   word.history.push({ mode: 'free', size: 5, score: 200, twist: 'sticker', shared: true }); // a board from a link: in the stats, never on a board
   word.twistBests = { '5:long-haul': 75, '5:sticker': 50, '6:heavy': 120, '5:nonesuch': 999 }; // the stored bests: beaten by the history's Heavy Hitters board, above its Long Haul one; a twist the catalogue lacks is not posted
   assert.deepEqual(bestTwistScores(word), { '5:long-haul': 75, '5:sticker': 50, '6:heavy': 140 });

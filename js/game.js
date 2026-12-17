@@ -9,8 +9,8 @@ export const STORAGE_KEY = 'gridbid.v1'; // kept through the rename so saved pro
 
 /** The daily grids' generation: raised when every day's grid is redrawn, so the days played under the old grids open again (the scores stay in the history). */
 export const DAILY_EPOCH = 2;
-/** Bumped when the boards changed meaning (3: the score boards' second mode is Twist, not perk runs; 4: no level boards; 5: the twist bests rebuilt without a run's boards): a save from before has its perk-run and level posts and their cached rows dropped once, and its twist bests posted again. */
-export const LB_EPOCH = 5;
+/** Bumped when the boards changed meaning (3: the score boards' second mode is Twist, not perk runs; 4: no level boards; 5: the twist bests rebuilt without a run's boards; 6: a day opened again by a reset posts again): a save from before has its perk-run and level posts and their cached rows dropped once, and its twist bests (and such days) posted again. */
+export const LB_EPOCH = 6;
 
 /**
  * A word game in progress is saved in a slot of its own kind, so a Single or Multi Round, a challenge and a
@@ -88,7 +88,7 @@ export function migrateScoreBoards(store) {
   if (store.word) {
     const tb = {};
     for (const g of store.word.history || []) {
-      if (!g || !g.twist || g.shared || g.reopened || g.mode === 'levels' || typeof g.score !== 'number') continue; // a board from a link, a reopened day's second try and a run's board never post
+      if (!g || !g.twist || g.shared || g.mode === 'levels' || typeof g.score !== 'number') continue; // a board from a link and a run's board never post
       const k = `${g.size === 6 ? 6 : 5}:${g.twist}`;
       if (tb[k] == null || g.score > tb[k]) tb[k] = g.score;
     }
@@ -104,6 +104,25 @@ export function migrateScoreBoards(store) {
         queueResult(store.leaderboard.pending, { size: Number(size), kind: 'score', perks: true, twist, value: best });
       }
     }
+  }
+  if (store.word && store.word.dailyPosted) {
+    // the build of 18 Dec kept a day opened again by a reset off its boards (`word.dailyPosted`, day → the first score): such a day
+    // counts like any other now (its day's board, and a plain day the personal best and the Base board; a twisted day's twist best
+    // was rebuilt above), the server keeping the greater score, so the days marked are queued once more and the marks go
+    const named = store.leaderboard && Array.isArray(store.leaderboard.pending) && store.leaderboard.status === 'named';
+    const recs = store.word.dailies || {};
+    const raised = new Set();
+    for (const day of Object.keys(store.word.dailyPosted)) {
+      const r = recs[day];
+      if (!r || typeof r.score !== 'number' || r.score < 0) continue; // a day given up, or without a record, has nothing to post
+      const size = r.size === 6 ? 6 : 5;
+      if (named) queueResult(store.leaderboard.pending, { kind: 'daily', day, size, value: r.score });
+      if (dailySpec(day).twist) continue;
+      const bk = size === 6 ? 'best6' : 'best';
+      if (store.word[bk] == null || r.score > store.word[bk]) { store.word[bk] = r.score; raised.add(size); }
+    }
+    if (named) for (const size of raised) queueResult(store.leaderboard.pending, { size, kind: 'score', perks: false, value: store.word[size === 6 ? 'best6' : 'best'] });
+    delete store.word.dailyPosted;
   }
   for (const k of Object.keys(store.lbCache || {})) if (/^score:\d+:perks(:|$)/.test(k) || k.startsWith('level:')) delete store.lbCache[k];
   store.lbEpoch = LB_EPOCH;

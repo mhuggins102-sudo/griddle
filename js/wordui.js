@@ -26,7 +26,7 @@ import {
 } from './words.js';
 import { botPlay, goalFor, targetBotScore, closestToTarget, CANDIDATE_BOARDS } from './wordbot.js';
 import {
-  RELIC_BY_ID, KINDS, KIND_ORDER, newRelicRun, beginRelicLevel, relicGoal, ensureOffer, offerPending as relicOfferPending, pickRelic, relicBlock, relicName, relicText,
+  RELIC_BY_ID, KINDS, KIND_ORDER, newRelicRun, beginRelicLevel, relicGoal, ensureOffer, offerPending as relicOfferPending, pickRelic, unpickRelic, relicBlock, relicName, relicText,
   placementText, levelNotes, netCatches, timeBankAfterPass, changeableLetters,
 } from './relics.js';
 import { play } from './sound.js';
@@ -466,15 +466,12 @@ export function initWordMode(ctx) {
     $('#w-locked').hidden = false;
     $('#w-strip').hidden = false;
     renderAll();
-    const beat = w.game.beat ? ` · score to beat ${w.game.beat}` : ''; // from a link that asked "Can you beat my N?"
-    if (opts.note) say(opts.note, 'good', 2800);
-    else if (opts.retry) say(`Replaying the board that ended your run · goal ${opts.retry.goal} · not counted in stats`, '', 3500);
-    else if (opts.replay) say('Replaying this board · not counted in your stats', '', 3000);
-    else if (w.game.shared && !resume && !w.game.practice) say(`A shared board${beat} · counts in your stats, not on the leaderboard`, '', 3500); // under practice mode the practice line below says what counts
-    else if (w.game.mode === 'daily') say(`${dayPossessive(w.game.daily)} Daily Grid${beat || ' · the same board for everyone'} · one try`, '', 3500);
-    else if (challenge()) { /* the rule line over the board says the twist; nothing under the board */ }
-    else if (practiceLive()) say(`Practice board${beat} · Undo on${wordsOption() ? ' · words shown' : ''} · not counted in stats`, '', 3500);
-    else if (w.game.practice && w.game.mode !== 'daily') say(`Practice board${beat} · not counted in stats`, '', 3500); // marked practice earlier, the setting since switched off
+    // nothing is said under the board as it opens (the lines that stood in for the gesture legend, the mode, a replay,
+    // practice, a level passed, a relic kept, went in Dec 2026: the rule line over the board names a twist and the result
+    // card says what counted); said all the same: a link's score to beat, shown nowhere else (on a day's grid already under
+    // way too), and the one note a caller still passes (a challenge restarted: the run given up counted as a try)
+    if (Number.isInteger(opts.beat) && w.game.beat) say(`Score to beat: ${w.game.beat}`, '', 3500); // from a link that asked "Can you beat my N?"
+    if (opts.note) say(opts.note, 'good', 3000);
     ensureBotData(w.game);
     const pk0 = w.game.state.perk;
     if (pk0 && choiceDrawOn(w.game.state) && pk0.choiceCell != null && canInteract()) openDraw3(pk0.choiceCell); // a Choice Draw left mid-choice: its three letters again, for the same tile
@@ -558,9 +555,12 @@ export function initWordMode(ctx) {
     const run = perks();
     const rr = relics();
     shopBtn.hidden = (!run && !rr) || w.over;
+    const hud = shopBtn.closest('.word-hud');
+    hud.classList.toggle('run-bar', !!(run || rr)); // a run's bar is a little tighter on a phone (and stays so at the end, when the button hides)
+    hud.classList.toggle('five-tools', Array.from(hud.querySelectorAll('.hud-tools > button')).filter((b) => !b.hidden).length >= 5); // Boggle and Undo together (a Mamacita practice board): the bar at its tightest, or the Home button is clipped on a 375px phone
     shopBtn.classList.toggle('relic-btn', !!rr);
     if (rr && !shopBtn.hidden) {
-      $('#w-hand-goldface').textContent = `✦ ${rr.kept.length}`;
+      $('#w-hand-goldface').innerHTML = `<i class="relic-glyph">✦</i> ${rr.kept.length}`; // the star drawn larger than the figure: the glyph is small for its size
       shopBtn.setAttribute('aria-label', `Relics: ${rr.kept.length} kept`);
     } else if (run && !shopBtn.hidden) {
       $('#w-hand-goldface').textContent = `◆ ${run.gold}`;
@@ -2231,7 +2231,7 @@ export function initWordMode(ctx) {
     $('#w-twist-fam').textContent = 'Multi Round';
     $('#w-twist-title').textContent = relics ? 'Relics run' : 'Gold run';
     $('#w-twist-text').textContent = relics
-      ? `Beat a level and you are offered two relics: keep one, and it is yours for the rest of the run. A relic is always on, laid on random tiles each level, or an active you use once per level from the ✦ button in the header, at no turn cost. The goal climbs by a fixed step, ${relicGoal(1, n)} at level 1 and ${relicGoal(2, n) - relicGoal(1, n)} more each level; miss one and the run is over.`
+      ? `Beat a level and you are offered two relics: keep one (the other can still be taken instead until the next level starts), and it is yours for the rest of the run. A relic is always on, laid on random tiles each level, or an active you use once per level from the ✦ button in the header, at no turn cost. The goal climbs by a fixed step, ${relicGoal(1, n)} at level 1 and ${relicGoal(2, n) - relicGoal(1, n)} more each level; miss one and the run is over.`
       : `Every turn you have to spare when a level's goal is reached is one gold (◆). The ◆ button in the header opens the shop at any time: each card can be bought once per run and plays the moment you buy it. Reach the goal (${goalFor(1, n)} at level 1) to pass the level; run out of turns below it and the run ends.`;
     $('#w-twist-where').textContent = relics ? 'Stats keeps your top level and best score with relics.' : 'Stats keeps your top level and best score with gold.';
     openSheet($('#w-twist'));
@@ -2845,16 +2845,15 @@ export function initWordMode(ctx) {
     const level = g.level;
     const score = finalScore(g.state);
     finish(true, true, true);
-    startNextLevel(level + 1, `Level ${level} passed with ${score} · now level ${level + 1}`);
+    startNextLevel(level + 1);
   }
 
-  /** Start a level of the run that just finished a board; a perk run carries its gold and shop on, a Relics run its relics (the one just chosen is named). */
-  function startNextLevel(level, note) {
+  /** Start a level of the run that just finished a board; a perk run carries its gold and shop on, a Relics run its relics (the one just kept included; the offer sheet named it). */
+  function startNextLevel(level) {
     const g = w.game;
     const run = g && g.perks && !g.perks.retry ? g.perks : null;
     const rr = g && g.relics ? g.relics : null;
-    if (rr && rr.offer && rr.offer.picked) note = `${note ? `${note} · ` : ''}${relicName(rr.offer.picked)} joins your relics`;
-    start(false, { mode: 'levels', level, size: g ? g.size : 5, perks: run, relics: rr || undefined, runId: g ? g.runId : undefined, note, twist: g ? g.twist : undefined, twistPick: g ? g.twistPick : undefined }); // the run's twist, if it has one, on every level
+    start(false, { mode: 'levels', level, size: g ? g.size : 5, perks: run, relics: rr || undefined, runId: g ? g.runId : undefined, twist: g ? g.twist : undefined, twistPick: g ? g.twistPick : undefined }); // the run's twist, if it has one, on every level
   }
 
   function finish(auto = false, silent = false, advance = false) {
@@ -2910,7 +2909,6 @@ export function initWordMode(ctx) {
     store.word.boards ||= {};
     const boardKey = `${g.seed}:${g.drawSeed}`;
     const previousOnBoard = store.word.boards[boardKey];
-    const onBoardAlready = g.mode === 'daily' && !!(store.word.dailyPosted && store.word.dailyPosted[g.daily] != null); // a day opened again by a reset: the first score stays on the board, this one counts at home and goes nowhere else
     const beatBoard = previousOnBoard !== undefined && total > previousOnBoard;
     const ch = challenge(); // a challenge keeps its own record (best score, plays) and sets no personal best
     const chPassed = ch ? passes(ch, total) : false;
@@ -2922,7 +2920,7 @@ export function initWordMode(ctx) {
     let isBest = false;
     let twistBest = false; // a twisted board's own best: per size and twist
     if (!g.replay && !g.practice) {
-      isBest = !perkGame && !relicGame && !ch && !g.twist && g.mode !== 'levels' && !onBoardAlready && (store.word[bestKey] == null || total > store.word[bestKey]); // the personal best is the base game's: no cards, no relics, no twist, no run (a run started in practice mode plays plain; Multi Round keeps its boards to itself) and no reopened day (the best is what a join posts)
+      isBest = !perkGame && !relicGame && !ch && !g.twist && g.mode !== 'levels' && (store.word[bestKey] == null || total > store.word[bestKey]); // the personal best is the base game's: no cards, no relics, no twist, and no run (a run started in practice mode plays plain; Multi Round keeps its boards to itself)
       if (isBest) store.word[bestKey] = total;
       store.word.gamesPlayed++;
       if (ch) {
@@ -2956,7 +2954,7 @@ export function initWordMode(ctx) {
       if (g.twist && g.mode !== 'levels') { // a run's board with a twist (an older build could start one) stays out of the twist figures: nothing of a run reaches a board
         const key = `bestTwist${g.size}`; // the best score with any twist, per size, for the stats; not a personal best
         store.word[key] = Math.max(store.word[key] || 0, total);
-        if (!g.shared && !onBoardAlready) { // a board from a link stays off the leaderboard, as does a reopened day's second try, and these bests are what the boards get later
+        if (!g.shared) { // a board from a link stays off the leaderboard, and these bests are what the boards get later
           store.word.twistBests ||= {}; // per size and twist: the Twist leaderboard's rows and the result card's line
           const tk = `${g.size}:${g.twist}`;
           twistBest = store.word.twistBests[tk] == null || total > store.word.twistBests[tk];
@@ -2985,7 +2983,6 @@ export function initWordMode(ctx) {
         entry.twistPts = perkSummary(st).reduce((a, x) => a + x.pts, 0); // what the twist itself scored on this board (the stats average it per game)
       }
       if (g.shared) entry.shared = true; // a board from a link: in the stats, never on the leaderboard
-      if (onBoardAlready) entry.reopened = true; // a day played again after a reset: in the stats, never on a board (its first score is there)
       if (ch) {
         entry.challenge = ch.id;
         entry.passed = chPassed;
@@ -3015,7 +3012,7 @@ export function initWordMode(ctx) {
         score: total,
         twist: g.twist || null, // a board played with a twist scores on the Twist board, under its twist, not Base
         daily: g.mode === 'daily' ? g.daily : null, // an archive day joins its day's board like any other
-        replay: !!g.replay || !!g.practice || !!g.shared || onBoardAlready, // a shared board is known in advance to whoever shared it; a reopened day was scored once already
+        replay: !!g.replay || !!g.practice || !!g.shared, // a shared board is known in advance to whoever shared it; a day opened again by a reset posts like any other (the server keeps the greater score)
         prompt: !silent,
       });
       if (g.mode === 'daily' && !g.replay) ctx.leaderboard.prefetchDays([g.daily]); // the result card's trophy button opens that day's board at once
@@ -3050,8 +3047,7 @@ export function initWordMode(ctx) {
       const twisted = !!(g.twist && TWIST_BY_ID[g.twist]); // a board with a twist is measured against that twist's own best, not the personal best
       const best = twisted ? (store.word.twistBests || {})[`${g.size}:${g.twist}`] : store.word[bestKey];
       const what = twisted ? `${TWIST_BY_ID[g.twist].name} best` : 'personal best';
-      if (onBoardAlready) line = 'Played again · your first score stays on the leaderboard'; // a day opened again by a reset: this try counts at home only
-      else line = (twisted ? twistBest : isBest) ? `New ${what}!` : best == null ? '' : total === best ? `Ties your ${what}` : `${what[0].toUpperCase()}${what.slice(1)}: ${best}`;
+      line = (twisted ? twistBest : isBest) ? `New ${what}!` : best == null ? '' : total === best ? `Ties your ${what}` : `${what[0].toUpperCase()}${what.slice(1)}: ${best}`;
       if (g.mode === 'daily') title = 'Daily Grid';
     }
     if (g.practice) line = `${levelsRun ? (passed ? `Goal ${g.goal} reached` : `Reached level ${g.level}`) + ' · ' : ''}Practice board · not counted in stats`;
@@ -3062,7 +3058,7 @@ export function initWordMode(ctx) {
       line = '';
       if (ch.target != null) badge = chPassed ? { mark: 'pass', won: true, text: 'Passed' } : { mark: 'pass', won: false, text: `${ch.target - total} short` };
       if (marathon && marathon.done === 'complete') {
-        title = 'Marathon complete!';
+        title = 'Marathon done!'; // short enough to stay on one line beside its badge on a 320px phone and in the wide layout's panel
         badge = { mark: marathon.tier, won: true, text: `${TIER_NAMES[marathon.tier]} · ${marathon.plays}\u00a0${marathon.plays === 1 ? 'try' : 'tries'}` }; // the count and its word stay on one line
         line = `${ch.name} passed`;
       } else if (marathon && marathon.counted && chPassed) {
@@ -3153,6 +3149,7 @@ export function initWordMode(ctx) {
     const sheet = $('#w-result');
     if (!rr || !g || w.over || sheet.dataset.state !== 'passed') {
       box.hidden = true;
+      sheet.classList.remove('offer-up');
       syncNextButton();
       return;
     }
@@ -3160,6 +3157,7 @@ export function initWordMode(ctx) {
     const offer = ensureOffer(rr, g.level);
     if (JSON.stringify(rr.offer) !== before) persist();
     box.hidden = !offer.ids.length;
+    sheet.classList.toggle('offer-up', !box.hidden); // with relics to choose the card is a bottom sheet like the others, not a floating card
     box.innerHTML = '';
     if (!box.hidden) {
       const h = document.createElement('h3');
@@ -3173,11 +3171,11 @@ export function initWordMode(ctx) {
         const el = document.createElement('button');
         el.type = 'button';
         el.className = `mk-card relic-card offer-card${offer.picked === id ? ' chosen' : offer.picked ? ' passed' : ''}`;
-        el.disabled = !!offer.picked;
         el.innerHTML = relicCardHtml(r, offer.picked === id ? 'Kept' : offer.picked ? 'Not taken' : 'Tap to keep');
         el.setAttribute('aria-label', `${r.name}: ${relicText(r, g.size)}${offer.picked === id ? ', kept' : offer.picked ? ', not taken' : ''}`);
         el.addEventListener('click', () => {
-          if (offer.picked || w.game !== g) return;
+          if (w.game !== g || offer.picked === id) return;
+          if (offer.picked) unpickRelic(rr); // a change of mind before Next level: the other relic instead
           try {
             pickRelic(rr, id);
           } catch (e) {
@@ -3219,7 +3217,7 @@ export function initWordMode(ctx) {
     const rr = relics();
     const g = w.game;
     if (!rr || !g) return;
-    $('#w-relics-count').textContent = `✦ ${rr.kept.length}`;
+    $('#w-relics-count').innerHTML = `<i class="relic-glyph">✦</i> ${rr.kept.length}`;
     $('#w-relics-sub').textContent = `Level ${g.level} · goal ${g.goal} · actives are free, once per level`;
     const list = $('#w-relics-cards');
     list.innerHTML = '';
@@ -3306,6 +3304,7 @@ export function initWordMode(ctx) {
     $('#w-next').disabled = false;
     $('#w-next').textContent = 'Next level';
     $('#w-offer').hidden = true; // showPassed fills it for a Relics run
+    $('#w-result').classList.remove('offer-up');
     $('#w-again').hidden = !data.again;
     $('#w-again').textContent = data.againText || 'New board';
     $('#w-replay').hidden = !data.replay;
@@ -3906,7 +3905,7 @@ export function initWordMode(ctx) {
     const st = marathonPlay(ctx.store.word, ch, null);
     ctx.store[gameSlot('challenge')] = null;
     ctx.saveStore(ctx.store);
-    start(false, { mode: 'challenge', challenge: ch.id, note: st && st.counted ? 'New board · the run given up counted as a try' : 'New board' });
+    start(false, { mode: 'challenge', challenge: ch.id, note: st && st.counted ? 'The run given up counted as a try' : undefined }); // nothing is said for a plain restart
   }
   $('#w-restart').addEventListener('click', restartChallenge);
   $('#w-quit').addEventListener('click', () => {
