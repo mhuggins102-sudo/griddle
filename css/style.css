@@ -1167,6 +1167,13 @@ div.ch-row:active { transform: none; }
 .lb-controls .seg.lb-kind { flex-basis: 100%; } /* daily / high scores / top level take the first row; size and perk cards (or the day) share the second */
 #resume .sheet-foot { display: grid; grid-template-columns: 1fr; gap: 8px; }
 .lb-controls .seg span { padding: 0 6px; white-space: nowrap; }
+.lb-controls .lb-twist { flex-basis: 100%; width: 100%; } /* the twist, under the switches, on the Twist board */
+/* The day picker over the leaderboard: the archive's calendar, every day up to today open to pick, the day shown outlined */
+.daypick { width: min(100%, 400px); }
+.daypick .hint { margin: 0; font-size: 13px; }
+.daypick .cal-nav { margin: 4px 0 0; }
+.cal.cal-pick .cal-day.day { cursor: pointer; }
+.cal.cal-pick .cal-day.picked { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
 .lb-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .lb-list li { display: grid; grid-template-columns: 30px 1fr auto; align-items: center; gap: 10px; min-height: 36px; padding: 3px 12px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); font-size: 15px; }
 .lb-list li.me { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }

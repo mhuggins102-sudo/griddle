@@ -305,6 +305,18 @@
       </div>
     </div>
 
+    <!-- Day picker: a calendar over the leaderboard sheet, for an earlier day's daily grid -->
+    <div id="lb-daypick" class="perkpick" role="dialog" aria-modal="true" aria-labelledby="lb-daypick-title" hidden>
+      <div class="perkpick-card card-dialog daypick">
+        <button id="lb-daypick-close" class="btn btn-icon card-dialog-close" aria-label="Close">✕</button>
+        <h3 id="lb-daypick-title">Pick a day</h3>
+        <p class="hint">Every day's grid has its own board. A day you played shows your score; a dot marks a day with a twist.</p>
+        <div class="cal-nav"><button id="lb-daypick-prev" class="btn btn-icon" aria-label="Earlier month">◀</button><b id="lb-daypick-month"></b><button id="lb-daypick-next" class="btn btn-icon" aria-label="Later month">▶</button></div>
+        <div class="cal-head" aria-hidden="true"><span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span></div>
+        <div id="lb-daypick-grid" class="cal cal-pick" role="grid" aria-label="Days"></div>
+      </div>
+    </div>
+
     <!-- Twist picker: the twist every Free Play board carries, or Random, over the Free Play sheet -->
     <div id="twistpick" class="perkpick" role="dialog" aria-modal="true" aria-labelledby="twistpick-title" hidden>
       <div class="perkpick-card card-dialog twistpick">
@@ -414,20 +426,22 @@
             <div class="seg seg-small lb-kind" role="radiogroup" aria-label="Board">
               <label><input type="radio" name="lb-kind" id="lb-kind-daily" value="daily" checked><span>Daily</span></label>
               <label><input type="radio" name="lb-kind" id="lb-kind-score" value="score"><span>High scores</span></label>
-              <label><input type="radio" name="lb-kind" id="lb-kind-level" value="level"><span>Top level</span></label>
+              <label id="lb-kind-level-row"><input type="radio" name="lb-kind" id="lb-kind-level" value="level"><span>Top level</span></label>
             </div>
             <div class="seg seg-small lb-size-seg" role="radiogroup" aria-label="Board size">
               <label><input type="radio" name="lb-size" id="lb-size-5" value="5" checked><span>5×5</span></label>
               <label><input type="radio" name="lb-size" id="lb-size-6" value="6"><span>6×6</span></label>
             </div>
-            <div class="seg seg-small lb-perks-seg" role="radiogroup" aria-label="Mode: Base (free play and twistless daily grids), Twist (daily grids with a twist)">
+            <div class="seg seg-small lb-perks-seg" role="radiogroup" aria-label="Mode: Base (free play and twistless daily grids), Twist (boards played with a twist)">
               <label><input type="radio" name="lb-perks" id="lb-perks-off" value="off" checked><span>Base</span></label>
-              <label><input type="radio" name="lb-perks" id="lb-perks-on" value="on"><span>Advanced</span></label>
+              <label><input type="radio" name="lb-perks" id="lb-perks-on" value="on"><span>Twist</span></label>
             </div>
             <div class="seg seg-small lb-day-seg" role="radiogroup" aria-label="Day" hidden>
               <label><input type="radio" name="lb-day" id="lb-day-today" value="today" checked><span>Today</span></label>
               <label><input type="radio" name="lb-day" id="lb-day-yesterday" value="yesterday"><span>Yesterday</span></label>
+              <label id="lb-day-earlier-row"><input type="radio" name="lb-day" id="lb-day-earlier" value="earlier"><span>Earlier</span></label>
             </div>
+            <select id="lb-twist" class="select lb-twist" aria-label="Twist: every twist, or one" hidden></select>
           </div>
           <ol id="lb-list" class="lb-list" aria-live="polite"></ol>
           <p id="lb-status" class="hint lb-status"></p>
@@ -613,7 +627,7 @@
           <details class="chapter">
             <summary><span class="chapter-num">8</span><span class="chapter-title">Leaderboard</span></summary>
             <div class="chapter-body">
-              <p>The trophy button shows the public top tens: the best single-board scores for 5×5 and for 6×6 (<strong>Base</strong>: free play and daily grids without a twist; <strong>Twist</strong>: daily grids with a twist), the highest level reached (Base without perk cards, Advanced with them), and the Daily Grid's own board for today and yesterday. Pick the board size and the mode, then high scores, top level or daily. The first time a board you played for real ends with its result on screen (a Single Round, a Daily Grid, a lost level or the board that ends a run) the game asks for a name; post under it, or stay anonymous and nothing leaves your device. If you stayed anonymous you can join later from the leaderboard sheet. Replays never count. You can change or remove your name from the leaderboard sheet, and Reset device data lets you keep or forget it.</p>
+              <p>The trophy button shows the public top tens: the <strong>Daily Grid</strong>'s own board for today, yesterday or any earlier day (<strong>Earlier</strong> opens a calendar), and the best single-board scores for 5×5 and for 6×6: <strong>Base</strong> (free play and daily grids without a twist) and <strong>Twist</strong> (boards played with a twist: every twist together, each player at their best, or one twist at a time). The first time a board you played for real ends with its result on screen (a Single Round, a Daily Grid, a lost level or the board that ends a run) the game asks for a name; post under it, or stay anonymous and nothing leaves your device. If you stayed anonymous you can join later from the leaderboard sheet. Replays never count. You can change or remove your name from the leaderboard sheet, and Reset device data lets you keep or forget it.</p>
             </div>
           </details>
           <details class="chapter">

@@ -7,7 +7,7 @@
 
 import { SUPABASE_URL, SUPABASE_KEY } from './leaderboard-config.js';
 import { openSheet, closeSheet } from './sheet.js';
-import { dailyKey, shiftDay, dailySpec, isDailyKey, dailyRecords, dayPossessive, DAILY_FIRST, TWIST_BY_ID } from './daily.js';
+import { dailyKey, shiftDay, dailySpec, isDailyKey, dailyRecords, dayPossessive, dayLabel as dayName, dayPlayed, archiveMonths, calendarWeeks, DAILY_FIRST, TWISTS, TWIST_BY_ID } from './daily.js';
 
 export const NAME_MAX = 16;
 export const TOP_N = 10;
@@ -212,14 +212,16 @@ function randomId() {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
-/** The leaderboard sheet, the name sheet and the outbox. ctx: { store, saveStore, showToast, boardSize, perksOn }. */
+/** The leaderboard sheet, the name sheet and the outbox. ctx: { store, saveStore, showToast, boardSize, perksOn, levelBoards }; levelBoards false hides the Top level boards (perk cards hidden). */
 export function initLeaderboard(ctx) {
   const $ = (sel) => document.querySelector(sel);
   const sheet = $('#leaderboard');
   const nameSheet = $('#lb-name');
   const configured = !!(SUPABASE_URL && SUPABASE_KEY);
   const base = String(SUPABASE_URL).replace(/\/+$/, '');
-  const view = { size: 5, kind: 'daily', perks: false, twist: false, day: 'today', fixedDay: null, loadToken: 0 }; // fixedDay: one day's grid alone, from the result card
+  const levelBoards = ctx.levelBoards !== false;
+  const view = { size: 5, kind: 'daily', perks: false, twist: false, twistId: null, day: 'today', pickedDay: null, fixedDay: null, loadToken: 0 }; // twistId: one twist's rows on the Twist board (null: every twist); pickedDay: the day under Earlier; fixedDay: one day's grid alone, from the result card
+  let pickMonth = null; // the month the day picker shows, 'YYYY-MM'
   /** The second mode of the kind on show: the level boards' Advanced (view.perks, from the perk cards setting), the score boards' Twist (view.twist, Base first). */
   const second = () => (view.kind === 'score' ? view.twist : view.perks);
   const inflight = new Map(); // one request per board (and player) at a time: a second asker shares it
@@ -504,13 +506,15 @@ export function initLeaderboard(ctx) {
     const size = ctx.boardSize && ctx.boardSize() === 6 ? 6 : 5;
     const perks = !!(ctx.perksOn && ctx.perksOn());
     const today = dailyKey();
-    return [boardKey({ kind: 'daily', day: today }), boardKey({ kind: 'daily', day: shiftDay(today, -1) }), boardKey({ kind: 'score', size, perks: false }), boardKey({ kind: 'level', size, perks })]; // the score board opens on Base
+    const out = [boardKey({ kind: 'daily', day: today }), boardKey({ kind: 'daily', day: shiftDay(today, -1) }), boardKey({ kind: 'score', size, perks: false })]; // the score board opens on Base
+    if (levelBoards) out.push(boardKey({ kind: 'level', size, perks }));
+    return out;
   }
 
-  /** Every board the sheet's switches reach: the default ones first, then the other sizes and perk settings. */
+  /** Every board the sheet's switches reach: the default ones first, then the other sizes and modes (the Twist board across every twist; one twist's rows are fetched when chosen). */
   function allBoards() {
     const out = defaultBoards();
-    for (const kind of ['score', 'level']) for (const size of [5, 6]) for (const perks of [false, true]) {
+    for (const kind of levelBoards ? ['score', 'level'] : ['score']) for (const size of [5, 6]) for (const perks of [false, true]) {
       const k = boardKey({ kind, size, perks });
       if (!out.includes(k)) out.push(k);
     }
@@ -534,20 +538,23 @@ export function initLeaderboard(ctx) {
     }
   }
 
-  /** The day the daily view shows, as a key. */
-  const viewDay = () => view.fixedDay || (view.day === 'yesterday' ? shiftDay(dailyKey(), -1) : dailyKey());
+  /** The day the daily view shows, as a key: the result card's day, the one picked under Earlier, yesterday or today. */
+  const viewDay = () => view.fixedDay || (view.day === 'earlier' && view.pickedDay ? view.pickedDay : view.day === 'yesterday' ? shiftDay(dailyKey(), -1) : dailyKey());
   /** "Today's", "Yesterday's" or the date, for a day key. */
   const dayLabel = (key) => dayPossessive(key);
+  /** The twist shown on the Twist board, from the catalogue, or null for every twist. */
+  const shownTwist = () => (view.kind === 'score' && view.twist && view.twistId && TWIST_BY_ID[view.twistId]) || null;
 
   function describe() {
     if (view.kind === 'daily') return `${dayLabel(viewDay())} daily grid`;
-    return `${view.size}×${view.size} · ${modeName().toLowerCase()} · ${view.kind === 'score' ? 'high scores' : 'top level'}`;
+    const tw = shownTwist();
+    return `${view.size}×${view.size} · ${tw ? tw.name.toLowerCase() : modeName().toLowerCase()} · ${view.kind === 'score' ? 'high scores' : 'top level'}`;
   }
 
-  /** The second mode: Twist on the score boards (daily grids with a twist), Advanced on the level boards (runs with perk cards); Base is the other. */
+  /** The second mode: Twist on the score boards (boards played with a twist), Advanced on the level boards (runs with perk cards); Base is the other. */
   const modeName = () => (second() ? (view.kind === 'score' ? 'Twist' : 'Advanced') : 'Base');
 
-  /** The switches that apply: size and mode for the boards (the second mode named for the kind), the day for the daily grid. */
+  /** The switches that apply: size and mode for the boards (the second mode named for the kind), the twist on the Twist board, the day for the daily grid (Earlier named for the day picked). */
   function syncControls() {
     const daily = view.kind === 'daily';
     $('#leaderboard .lb-size-seg').hidden = daily;
@@ -555,7 +562,84 @@ export function initLeaderboard(ctx) {
     $('#leaderboard .lb-day-seg').hidden = !daily;
     $('#lb-perks-on').nextElementSibling.textContent = view.kind === 'score' ? 'Twist' : 'Advanced';
     $(`#lb-perks-${second() ? 'on' : 'off'}`).checked = true; // each kind keeps its own second mode
-    $('#leaderboard .lb-perks-seg').setAttribute('aria-label', view.kind === 'score' ? 'Mode: Base (free play and twistless daily grids), Twist (daily grids with a twist)' : 'Mode: Base without perk cards, Advanced with them');
+    $('#leaderboard .lb-perks-seg').setAttribute('aria-label', view.kind === 'score' ? 'Mode: Base (free play and twistless daily grids), Twist (boards played with a twist)' : 'Mode: Base without perk cards, Advanced with them');
+    const twistSel = $('#lb-twist');
+    twistSel.hidden = !(view.kind === 'score' && second());
+    twistSel.value = shownTwist() ? view.twistId : '';
+    $(`#lb-day-${['today', 'yesterday', 'earlier'].includes(view.day) ? view.day : 'today'}`).checked = true;
+    $('#lb-day-earlier').nextElementSibling.textContent = view.pickedDay ? dayName(view.pickedDay) : 'Earlier';
+  }
+
+  // ---- the day picker: a calendar over the sheet, for an earlier day's daily grid ----------------------
+
+  /** Open the calendar on the month of the day shown (or today's); the day shown is outlined. */
+  function openDayPicker() {
+    const dlg = $('#lb-daypick');
+    if (!dlg.hidden) return;
+    const months = archiveMonths();
+    const want = (view.pickedDay || dailyKey()).slice(0, 7);
+    pickMonth = months.includes(want) ? want : months[months.length - 1];
+    renderDayPicker();
+    dlg.hidden = false;
+    const grid = $('#lb-daypick-grid');
+    (grid.querySelector('.cal-day.picked') || grid.querySelector('.cal-day.today') || grid.querySelector('button.cal-day')).focus();
+  }
+
+  /** The month on show: every day from the first grid to today is a button (a day played shows its score, a twisted day its dot); the rest are dimmed. */
+  function renderDayPicker() {
+    const today = dailyKey();
+    const months = archiveMonths(today);
+    const i = months.indexOf(pickMonth);
+    const [y, m] = pickMonth.split('-').map(Number);
+    $('#lb-daypick-month').textContent = new Date(y, m - 1, 1, 12).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+    $('#lb-daypick-prev').disabled = i <= 0;
+    $('#lb-daypick-next').disabled = i < 0 || i >= months.length - 1;
+    const recs = dailyRecords(ctx.store.word);
+    const shown = viewDay();
+    const grid = $('#lb-daypick-grid');
+    grid.innerHTML = calendarWeeks(y, m).flat().map((key) => {
+      if (!key) return '<span class="cal-day off"></span>';
+      const day = Number(key.slice(-2));
+      const out = key > today ? 'future' : key < DAILY_FIRST ? 'before' : null;
+      const spec = out ? null : dailySpec(key);
+      const tw = spec && spec.twist ? TWIST_BY_ID[spec.twist] : null;
+      const played = !out && dayPlayed(recs, key);
+      const what = spec ? ` (${spec.size}×${spec.size}${tw ? `, ${tw.name}` : ''})` : '';
+      const label = `${dayPossessive(key, today)} grid${what}${played ? `: ${recs[key].score} points` : out === 'future' ? ': not yet' : out === 'before' ? ': before the first grid' : ''}`;
+      const cls = `cal-day ${out || 'day'}${played ? ' played' : ''}${key === today ? ' today' : ''}${tw ? ' twisted' : ''}${key === shown ? ' picked' : ''}`;
+      const title = spec ? ` title="${spec.size}×${spec.size}${tw ? ` · ${tw.name}` : ''}"` : '';
+      return out
+        ? `<span class="${cls}" aria-label="${label}"><b>${day}</b><small></small></span>`
+        : `<button type="button" class="${cls}" data-day="${key}" aria-label="${label}" aria-pressed="${key === shown}"${title}><b>${day}</b><small>${played ? recs[key].score : ''}</small></button>`;
+    }).join('');
+    for (const b of grid.querySelectorAll('button.cal-day')) b.addEventListener('click', () => pickDay(b.dataset.day));
+  }
+
+  function stepPickMonth(dir) {
+    const months = archiveMonths();
+    const i = months.indexOf(pickMonth) + dir;
+    if (i < 0 || i >= months.length) return;
+    pickMonth = months[i];
+    renderDayPicker();
+  }
+
+  /** A day chosen: the daily view shows its board under Earlier. */
+  function pickDay(key) {
+    if (!isDailyKey(key)) return;
+    view.pickedDay = key;
+    view.day = 'earlier';
+    closeDayPicker();
+    load();
+  }
+
+  /** The picker closed, with or without a choice: without a day under Earlier, the switch goes back to Today. */
+  function closeDayPicker() {
+    const dlg = $('#lb-daypick');
+    if (dlg.hidden) return;
+    dlg.hidden = true;
+    if (view.day === 'earlier' && !view.pickedDay) view.day = 'today';
+    syncControls();
+    if (!sheet.hidden) document.querySelector('input[name="lb-day"]:checked').focus();
   }
 
   /** Show the board the sheet is on: the rows it remembers at once, if any, then the server's when they arrive (no redraw when they are the same). */
@@ -571,7 +655,7 @@ export function initLeaderboard(ctx) {
     const id = identity();
     const player = id.status === 'named' ? id.playerId : null;
     const dayKey = viewDay();
-    const key = boardKey({ kind: view.kind, size: view.size, perks: second(), day: dayKey });
+    const key = boardKey({ kind: view.kind, size: view.size, perks: second(), day: dayKey, twist: view.kind === 'score' ? view.twistId : null });
     const had = cached(key, player);
     if (had) show(had.rows, id, dayKey);
     else {
@@ -616,7 +700,7 @@ export function initLeaderboard(ctx) {
       if (!rows || !rows.length) parts.push('no scores yet');
       else if (id.status !== 'named') parts.push('join to post your own');
       status.textContent = parts.join(' · ');
-    } else if (!rows || !rows.length) status.textContent = `No ${modeName()} ${view.kind === 'score' ? 'scores' : 'levels'} on the ${view.size}×${view.size} board yet`;
+    } else if (!rows || !rows.length) status.textContent = `No ${shownTwist() ? shownTwist().name : modeName()} ${view.kind === 'score' ? 'scores' : 'levels'} on the ${view.size}×${view.size} board yet`;
     else if (id.status !== 'named') status.textContent = 'Join to post your own results';
     else status.textContent = '';
     list.setAttribute('aria-label', `Top ${TOP_N}, ${describe()}`);
@@ -626,11 +710,12 @@ export function initLeaderboard(ctx) {
     view.fixedDay = null;
     view.kind = 'daily'; // from the home screen the sheet opens on today's daily grid
     view.day = 'today';
+    view.pickedDay = null;
     if (ctx.boardSize) view.size = ctx.boardSize() === 6 ? 6 : 5; // the board chosen on the home screen
     if (ctx.perksOn) view.perks = !!ctx.perksOn(); // and the perk cards setting as it stands (the level boards' Advanced)
-    view.twist = false; // the score boards open on Base, where a player's own free play and daily scores go
+    view.twist = false; // the score boards open on Base, where a player's own plain scores go
+    view.twistId = null; // and the Twist board on every twist
     $(`#lb-size-${view.size}`).checked = true;
-    $(`#lb-day-${view.day}`).checked = true;
     $(`#lb-kind-${view.kind}`).checked = true;
     $('#lb-title').textContent = 'Leaderboard';
     $('#leaderboard .lb-controls').hidden = false;
@@ -654,11 +739,19 @@ export function initLeaderboard(ctx) {
   }
 
   function close() {
+    closeDayPicker();
     closeSheet(sheet);
   }
 
   // ---- wiring ----------------------------------------------------------------------------------------
 
+  if (!levelBoards) $('#lb-kind-level-row').hidden = true; // the Top level boards go with the perk cards
+  const twistSel = $('#lb-twist');
+  twistSel.innerHTML = `<option value="">All twists</option>${TWISTS.map((t) => `<option value="${t.id}">${t.name}</option>`).join('')}`;
+  twistSel.addEventListener('change', () => {
+    view.twistId = TWIST_BY_ID[twistSel.value] ? twistSel.value : null;
+    load();
+  });
   $('#btn-leaderboard').addEventListener('click', open);
   $('#btn-lb-close').addEventListener('click', close);
   $('#btn-lb-done').addEventListener('click', close);
@@ -677,6 +770,7 @@ export function initLeaderboard(ctx) {
       const on = document.querySelector('input[name="lb-perks"]:checked').value === 'on';
       if (view.kind === 'score') view.twist = on;
       else view.perks = on;
+      syncControls(); // the twist select goes with the Twist board
       load();
     });
   }
@@ -689,10 +783,24 @@ export function initLeaderboard(ctx) {
   }
   for (const r of document.querySelectorAll('input[name="lb-day"]')) {
     r.addEventListener('change', () => {
-      view.day = document.querySelector('input[name="lb-day"]:checked').value === 'yesterday' ? 'yesterday' : 'today';
-      load();
+      const day = document.querySelector('input[name="lb-day"]:checked').value;
+      view.day = ['yesterday', 'earlier'].includes(day) ? day : 'today';
+      if (view.day === 'earlier') openDayPicker(); // a day from the calendar; closed without one, the switch goes back to Today
+      else load();
     });
   }
+  $('#lb-day-earlier-row').addEventListener('click', () => {
+    if ($('#lb-day-earlier').checked) setTimeout(openDayPicker, 0); // a day chosen already: the label opens the calendar again, once the label has given its radio the focus
+  });
+  $('#lb-daypick-close').addEventListener('click', closeDayPicker);
+  $('#lb-daypick').addEventListener('click', (e) => {
+    if (e.target === $('#lb-daypick')) closeDayPicker();
+  });
+  $('#lb-daypick-prev').addEventListener('click', () => stepPickMonth(-1));
+  $('#lb-daypick-next').addEventListener('click', () => stepPickMonth(1));
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('#lb-daypick').hidden) closeDayPicker();
+  });
   $('#btn-lb-name-close').addEventListener('click', closeNameSheet);
   nameSheet.addEventListener('click', (e) => {
     if (e.target === nameSheet) closeNameSheet();
