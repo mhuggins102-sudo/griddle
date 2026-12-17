@@ -37,7 +37,12 @@ line, the Free Play stats kind, three boards prefetched, Base / Twist). Rulebook
 the perk asides in chapters 2 and 3 are `.perk-only` spans hidden with the flag, Scoring mentions a twist's points,
 Challenges speak of "a rule of their own" (not a twist). Tutorial (js/tutorial.js): `opts.twist` (from both
 `openTutorial` calls in js/wordui.js and the rulebook's button) names the board's twist on the first page and the last
-page is `twistPage` unless a perk or Relics run is in play.
+page is `twistPage` unless a perk or Relics run is in play. The review's fixes: `closeDayPicker(quiet)` reloads the
+board the day switch names (`view.loadedKey`), today's and yesterday's calendar cells are their own switches; `TWIST_BY_ID`
+has a null prototype ('constructor' is no twist); a board from a link sets no `twistBests` entry, its history entry is
+`shared: true` and `bestTwistScores` skips it; `openFreePlay` and `resetData` call `syncTwistSeg`; `closeFreePlay` closes
+the picker with the sheet; `trapTab(e, dlg)` in js/sheet.js holds the focus in `#twistpick`, `#lb-daypick` and
+`#stats-cards`; the Stats re-render gives the focus back to the filter control that had it.
 
 15 Dec (after the twists): the review's fixes (commit 58505ab "Daily twists: review fixes"): the twist dialog line sits after the
 start-of-board message chain and, on a device's first game, waits for the tutorial (`onClose` in js/tutorial.js `open`);
