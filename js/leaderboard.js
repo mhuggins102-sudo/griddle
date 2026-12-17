@@ -1,6 +1,7 @@
-// GridLock leaderboard: eight boards (5x5 and 6x6, with and without perk cards, best single-board score and
-// highest level reached) plus one per day for the daily grid, each a top 10 kept in Supabase and read and
-// written with plain fetch through the functions in supabase/schema.sql. The player is a random id made on the device plus a chosen name; results wait in
+// GridLock leaderboard: the score boards (5x5 and 6x6; Base for plain boards, Twist for boards played with a
+// twist, kept per twist and read as one board or twist by twist), the level boards (with and without perk cards)
+// and one board per day for the daily grid, each a top 10 kept in Supabase and read and written with plain fetch
+// through the functions in supabase/schema.sql. The player is a random id made on the device plus a chosen name; results wait in
 // an outbox until the player has a name and the network is there. A player who stays anonymous sends
 // nothing. Replays never count.
 
@@ -39,9 +40,9 @@ export function defaultIdentity() {
 }
 
 /**
- * Put a result in the outbox, in place: one entry per board (size, kind, perks), the highest value wins. An
- * entry from before the perk boards has no perks flag and belongs to the plain boards. Returns true if
- * anything changed.
+ * Put a result in the outbox, in place: one entry per board (size, kind, perks, and the twist on the Twist
+ * board), the highest value wins. An entry from before the perk boards has no perks flag and belongs to the
+ * plain boards; a Twist entry names its twist or goes nowhere. Returns true if anything changed.
  */
 export function queueResult(pending, entry) {
   if (!entry || typeof entry.value !== 'number' || !(entry.value >= 0)) return false;
@@ -58,13 +59,17 @@ export function queueResult(pending, entry) {
     return true;
   }
   const perks = !!entry.perks;
-  const i = pending.findIndex((e) => e.size === entry.size && e.kind === entry.kind && !!e.perks === perks);
+  const twist = entry.kind === 'score' && perks ? entry.twist : null; // the Twist board keeps a row per twist
+  if (entry.kind === 'score' && perks && !TWIST_BY_ID[twist]) return false;
+  const fresh = { size: entry.size, kind: entry.kind, perks, value: entry.value };
+  if (twist) fresh.twist = twist;
+  const i = pending.findIndex((e) => e.size === entry.size && e.kind === entry.kind && !!e.perks === perks && (e.twist || null) === twist);
   if (i < 0) {
-    pending.push({ size: entry.size, kind: entry.kind, perks, value: entry.value });
+    pending.push(fresh);
     return true;
   }
   if (entry.value <= pending[i].value) return false;
-  pending[i] = { size: entry.size, kind: entry.kind, perks, value: entry.value };
+  pending[i] = fresh;
   return true;
 }
 
@@ -116,29 +121,49 @@ export function bestPerkScore(word, size) {
   return best;
 }
 
-/** The best score of a daily grid played with a twist, per size: the stored figure (bestTwist5/6) or what the recent history shows; null when there is none. */
+/**
+ * The best score per board size and twist, 'size:twist' → score (a daily grid's twist or one chosen under Free Play):
+ * the stored figures (word.twistBests, kept at each finish) and what the recent history shows, so a best outlives the
+ * history. Only twists the catalogue knows count. The keys come sorted.
+ */
+export function bestTwistScores(word) {
+  const out = {};
+  const take = (size, twist, score) => {
+    if (!TWIST_BY_ID[twist] || typeof score !== 'number' || !(score >= 0)) return;
+    const k = `${size === 6 ? 6 : 5}:${twist}`;
+    if (out[k] == null || score > out[k]) out[k] = score;
+  };
+  for (const [k, v] of Object.entries(word?.twistBests || {})) {
+    const [size, twist] = String(k).split(':');
+    take(Number(size), twist, v);
+  }
+  for (const g of word?.history || []) if (g && g.twist) take(g.size, g.twist, g.score);
+  return Object.fromEntries(Object.keys(out).sort().map((k) => [k, out[k]]));
+}
+
+/** The best score of a board played with any twist, per size: the stored figure (bestTwist5/6) or the best of the twists' own; null when there is none. */
 export function bestTwistScore(word, size) {
   let best = word?.[`bestTwist${size}`];
   if (!(best >= 0)) best = null;
-  for (const g of word?.history || []) {
-    if (!g.twist || g.mode !== 'daily' || (g.size === 6 ? 6 : 5) !== size || !(g.score >= 0)) continue;
-    if (best == null || g.score > best) best = g.score;
+  for (const [k, v] of Object.entries(bestTwistScores(word))) {
+    if (Number(k.split(':')[0]) !== size) continue;
+    if (best == null || v > best) best = v;
   }
   return best;
 }
 
 /**
  * Everything the local stats know that belongs on a board: the best score per size (Base: plain boards and twistless
- * daily grids; Twist: daily grids with a twist) and the highest level per size, with and without perk cards (a perk
- * run posts its levels, not its scores).
+ * daily grids; Twist: a row per twist, daily grids and Free Play boards alike) and the highest level per size, with
+ * and without perk cards (a perk run posts its levels, not its scores).
  */
 export function localBests(word) {
   const out = [];
   if (word?.best != null) out.push({ size: 5, kind: 'score', perks: false, value: word.best });
   if (word?.best6 != null) out.push({ size: 6, kind: 'score', perks: false, value: word.best6 });
-  for (const size of [5, 6]) {
-    const best = bestTwistScore(word, size);
-    if (best != null) out.push({ size, kind: 'score', perks: true, value: best });
+  for (const [k, best] of Object.entries(bestTwistScores(word))) {
+    const [size, twist] = k.split(':');
+    out.push({ size: Number(size), kind: 'score', perks: true, twist, value: best });
   }
   for (const perks of [false, true]) {
     const reached = bestReachedBySize(word, perks);
@@ -154,9 +179,9 @@ export function localBests(word) {
   return out;
 }
 
-/** The key of one board's rows in the cache: the day for a daily grid, else the kind, size and whether perk cards were on. */
-export function boardKey({ kind, size = 5, perks = false, day = null }) {
-  return kind === 'daily' ? `daily:${day}` : `${kind}:${size}:${perks ? 'perks' : 'plain'}`;
+/** The key of one board's rows in the cache: the day for a daily grid, else the kind, size and mode (and on the Twist board, the twist shown, when one is: the board of every twist has none). */
+export function boardKey({ kind, size = 5, perks = false, day = null, twist = null }) {
+  return kind === 'daily' ? `daily:${day}` : `${kind}:${size}:${perks ? 'perks' : 'plain'}${kind === 'score' && perks && twist ? `:${twist}` : ''}`;
 }
 
 /** Keep the newest `max` boards in a cache (an object of key → { rows, at, player }); the rest are dropped. Returns the cache. */
@@ -244,15 +269,17 @@ export function initLeaderboard(ctx) {
   /**
    * Send what is waiting: removals first, then a pending rename, then results oldest first. An entry the
    * server refused (HTTP 400) is dropped; anything else (no network, a server error, a missing key or grant,
-   * a rate limit) keeps it for next time. A daily entry kept that way does not hold up the plain entries
-   * behind it (the daily functions may not be on the server yet); the other dailies wait for the next pass. The identity is read afresh at every step, so a reset or a change
-   * of mind while a request is in flight is honoured. Resolves to the number of requests that went through.
+   * a rate limit) keeps it for next time. A daily or Twist entry kept that way does not hold up the plain entries
+   * behind it (the daily functions, or the twist column, may not be on the server yet); the others of its kind wait
+   * for the next pass. The identity is read afresh at every step, so a reset or a change of mind while a request is
+   * in flight is honoured. Resolves to the number of requests that went through.
    */
   function flush() {
     if (flushing) return flushing;
     flushing = (async () => {
       let sent = 0;
-      let skipDaily = false; // a daily entry the server kept us waiting on this pass: the rest still go
+      const stuck = new Set(); // the shapes of entry the server kept us waiting on this pass ('daily', 'twist'): the plain ones still go
+      const shape = (x) => (x.kind === 'daily' ? 'daily' : x.twist ? 'twist' : 'plain');
       const changed = new Set(); // the boards whose rows the requests sent have changed: fetched afresh at the end
       if (!configured) return sent;
       for (;;) {
@@ -286,17 +313,18 @@ export function initLeaderboard(ctx) {
           ctx.saveStore(ctx.store);
           continue;
         }
-        const e = skipDaily ? id.pending.find((x) => x.kind !== 'daily') : id.pending[0];
+        const e = id.pending.find((x) => !stuck.has(shape(x)));
         if (!e) break;
         try {
           if (e.kind === 'daily') await rpc('submit_daily', { p_player: id.playerId, p_name: id.name, p_day: e.day, p_size: e.size, p_value: e.value });
-          else await rpc('submit_score', { p_player: id.playerId, p_name: id.name, p_size: e.size, p_kind: e.kind, p_perks: !!e.perks, p_value: e.value });
+          else await rpc('submit_score', { p_player: id.playerId, p_name: id.name, p_size: e.size, p_kind: e.kind, p_perks: !!e.perks, p_value: e.value, ...(e.twist ? { p_twist: e.twist } : {}) }); // the twist named only on a Twist entry: a server from before the column still takes the rest
           sent++;
           changed.add(boardKey(e));
+          if (e.twist) changed.add(boardKey({ ...e, twist: null })); // the board of every twist changed too
         } catch (err) {
           if (!rejected(err)) {
-            if (e.kind !== 'daily') break;
-            skipDaily = true; // the daily functions may not be on the server yet: the plain entries behind it still go out
+            if (shape(e) === 'plain') break;
+            stuck.add(shape(e)); // the daily functions or the twist column may not be on the server yet: the plain entries behind it still go out
             continue;
           }
         }
@@ -321,17 +349,18 @@ export function initLeaderboard(ctx) {
   /**
    * A board just finished. score is its final score; levelReached is the level the run stands at after this
    * board (the next level if it was passed, this one if not), or 0 outside a run; perks marks a run with perk
-   * cards, which has a level board of its own and posts no score; twist marks a daily grid with a twist, whose
-   * score goes to the Twist board (the perks flag of the score boards) instead of Base; daily is the day key of a
-   * daily grid, which goes to that day's board as well; replay marks a replay or retry, which never counts. The first time, the player is asked for a
-   * name (prompt false defers that question, for a board scored while leaving the screen); after that
+   * cards, which has a level board of its own and posts no score; twist is the id of the twist the board was
+   * played with (a daily grid's or one chosen under Free Play), whose score goes to the Twist board (the perks flag
+   * of the score boards), under that twist, instead of Base; daily is the day key of a daily grid, which goes to
+   * that day's board as well; replay marks a replay or retry, which never counts. The first time, the player is
+   * asked for a name (prompt false defers that question, for a board scored while leaving the screen); after that
    * results go out.
    */
-  function afterBoard({ size, score, levelReached = 0, perks = false, twist = false, daily = null, replay = false, prompt = true }) {
+  function afterBoard({ size, score, levelReached = 0, perks = false, twist = null, daily = null, replay = false, prompt = true }) {
     if (replay || !configured) return; // replays never count; without a project there is nothing to post to
     const id = identity();
     if (id.status === 'anonymous') return;
-    let changed = !perks && queueResult(id.pending, { size, kind: 'score', perks: !!twist, value: score }); // Base, or the Twist board for a twisted daily; a perk run's score goes nowhere
+    let changed = !perks && queueResult(id.pending, { size, kind: 'score', perks: !!twist, twist: twist || undefined, value: score }); // Base, or the Twist board under the board's twist; a perk run's score goes nowhere
     if (levelReached > 0) changed = queueResult(id.pending, { size, kind: 'level', perks: !!perks, value: levelReached }) || changed;
     if (daily) changed = queueResult(id.pending, { kind: 'daily', day: daily, size, value: score }) || changed;
     if (changed) ctx.saveStore(ctx.store);
@@ -454,9 +483,9 @@ export function initLeaderboard(ctx) {
     const gen = generation;
     const sharing = inflight.get(tag);
     if (!fresh && sharing && sharing.gen === gen) return sharing.p;
-    const [kind, a, b] = key.split(':');
+    const [kind, a, b, c] = key.split(':');
     const started = Date.now();
-    const req = kind === 'daily' ? rpc('get_daily', { p_day: a, p_player: player }) : rpc('get_leaderboard', { p_size: Number(a), p_kind: kind, p_perks: b === 'perks', p_player: player });
+    const req = kind === 'daily' ? rpc('get_daily', { p_day: a, p_player: player }) : rpc('get_leaderboard', { p_size: Number(a), p_kind: kind, p_perks: b === 'perks', p_player: player, ...(c ? { p_twist: c } : {}) }); // one twist's board names it; the board of every twist, and the others, do not (a server from before the column still answers those)
     const p = req
       .then((rows) => {
         if (gen === generation) remember(key, player, rows, started); // rows read before a rename or removal are not kept

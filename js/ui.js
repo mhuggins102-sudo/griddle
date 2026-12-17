@@ -10,7 +10,7 @@ import { parseShareLink } from './share.js';
 import { randomSeed } from './rng.js';
 import { initTutorial } from './tutorial.js';
 import { initLeaderboard, bestReachedBySize, seedReached } from './leaderboard.js';
-import { dailyKey, shiftDay, dailyRecords, dailyTarget, dayPlayed, dayPossessive, archiveMonths, calendarWeeks, dayState, dailySpec, dailyTwist } from './daily.js';
+import { dailyKey, shiftDay, dailyRecords, dailyTarget, dayPlayed, dayPossessive, archiveMonths, calendarWeeks, dayState, dailySpec, dailyTwist, TWISTS, TWIST_BY_ID, pickTwist } from './daily.js';
 import { gameSlot } from './game.js';
 import { CHALLENGES, CHALLENGE_BY_ID, GROUPS, challengeRecords, challengePassed, passCount, marathonState, marathonBeaten, marathonPlay, startMarathon, endMarathon, settleMarathon, MARATHON, TIER_NAMES } from './challenges.js';
 import { openSheet, closeSheet } from './sheet.js';
@@ -26,6 +26,8 @@ import {
 const $ = (sel) => document.querySelector(sel);
 /** The number game is hidden for now; flip this to bring it back on the home screen. */
 const SHOW_NUMBER_GAME = false;
+/** Perk cards (Advanced under Free Play) and Relics: hidden for now, the code kept. True brings back the switches, the rulebook chapters and the stats; a run in progress plays on either way. */
+const SHOW_PERK_MODES = false;
 const REPLAY_STEP_MS = 900;
 
 const ui = {
@@ -51,11 +53,26 @@ async function boot() {
   $('#opt-practice').checked = !!ui.store.settings.practice;
   $('#opt-show-words').checked = !!ui.store.settings.showWords;
   $('#opt-mamacita').checked = !!ui.store.settings.mamacita;
+  if (!SHOW_PERK_MODES) {
+    // the hidden modes cannot be chosen: a choice saved earlier is cleared, so the next run is plain (a run in progress keeps its cards or relics)
+    if (ui.store.settings.perks || ui.store.settings.relics) {
+      ui.store.settings.perks = false;
+      ui.store.settings.relics = false;
+      saveStore(ui.store);
+    }
+    $('#opt-relics-row').hidden = true;
+    $('#opt-perks-seg').hidden = true;
+    $('#help-ch-perks').hidden = true;
+    $('#help-ch-relics').hidden = true;
+  }
+  document.querySelectorAll('#help .chapter:not([hidden]) .chapter-num').forEach((n, i) => { n.textContent = String(i + 1); }); // the chapters on show are numbered in order
   $('#opt-relics').checked = !!ui.store.settings.relics;
   syncPracticeSub();
   $(ui.store.settings.perks ? '#opt-perks-advanced' : '#opt-perks-base').checked = true;
   $(ui.store.settings.freeMode === 'levels' ? '#opt-mode-levels' : '#opt-mode-free').checked = true;
   syncPerksSeg();
+  if (ui.store.settings.freeTwist && ui.store.settings.freeTwist !== 'random' && !TWIST_BY_ID[ui.store.settings.freeTwist]) ui.store.settings.freeTwist = null; // a twist no longer in the catalogue
+  syncTwistSeg();
   $('#opt-sound').checked = ui.store.settings.sound !== false;
   setSoundEnabled(ui.store.settings.sound !== false);
   if (THEME_ALIASES[ui.store.settings.theme]) ui.store.settings.theme = THEME_ALIASES[ui.store.settings.theme]; // a look renamed or replaced since the save
@@ -116,13 +133,34 @@ async function boot() {
       saveStore(ui.store);
     });
   }
+  // Twists: Base, or one twist on every board (picked in the popup, or Random); closed without a choice, the switch goes back to Base
+  for (const r of document.querySelectorAll('input[name="opt-twist"]')) {
+    r.addEventListener('change', () => {
+      if (r.value === 'twist') openTwistPicker();
+      else {
+        ui.store.settings.freeTwist = null;
+        saveStore(ui.store);
+        syncTwistSeg();
+      }
+    });
+  }
+  $('#opt-twist-pick').addEventListener('click', () => {
+    if ($('#opt-twist-on').checked) setTimeout(openTwistPicker, 0); // chosen already: the label opens the picker again, once the label has given its radio the focus (a change of radio opens it on its own)
+  });
+  $('#twistpick-close').addEventListener('click', closeTwistPicker);
+  $('#twistpick').addEventListener('click', (e) => {
+    if (e.target === $('#twistpick')) closeTwistPicker();
+  });
   // the rules list every perk card from the catalogue, so the two never drift apart
   const perkList = () => { $('#help-perk-cards').innerHTML = CARDS.map((c) => `<li><b>${escapeHtml(c.name)}</b> <span class="perk-cost">◆ ${cardCost(c, boardSize())}</span> · <small>${escapeHtml(FAMILIES[c.family])}</small><br>${escapeHtml(cardText(c, boardSize()))}</li>`).join(''); };
   perkList();
   // the relics by kind, with the level each enters the pool (a few texts name the board size, so the list follows it too)
   const relicList = () => { $('#help-relics').innerHTML = KIND_ORDER.map((k) => `<li class="help-group">${escapeHtml(KINDS[k])}</li>` + RELICS.filter((r) => r.kind === k).map((r) => `<li><b>${escapeHtml(r.name)}</b>${r.from > 1 ? ` <span class="relic-from">from level ${r.from}</span>` : ''}<br>${escapeHtml(relicText(r, boardSize()))}</li>`).join('')).join(''); };
   relicList();
-  for (const r of document.querySelectorAll('input[name="opt-size"]')) r.addEventListener('change', () => { perkList(); relicList(); });
+  // the twists, each explained for the board size chosen
+  const twistList = () => { $('#help-twists').innerHTML = TWISTS.map((t) => `<li><b>${escapeHtml(t.name)}</b> · ${escapeHtml(t.text(boardSize()))}</li>`).join(''); };
+  twistList();
+  for (const r of document.querySelectorAll('input[name="opt-size"]')) r.addEventListener('change', () => { perkList(); relicList(); twistList(); });
   $('#help-challenges').innerHTML = GROUPS.map((g) => `<li class="help-group">${g.name}</li>` + CHALLENGES.filter((c) => c.group === g.id).map((c) => `<li><b>${escapeHtml(c.name)}</b> · ${escapeHtml(c.tag)}${c.target != null ? ` <span class="perk-cost">Target: ${c.target}</span>` : ''}<br>${escapeHtml(c.text)}</li>`).join('')).join('');
   $('#help-marathon').textContent = marathonHelp();
   try {
@@ -188,6 +226,50 @@ function syncPerksSeg() {
   for (const r of document.querySelectorAll('input[name="opt-perks"]')) r.disabled = off;
   $('#opt-perks-advanced-sub').textContent = ui.store.settings.relics ? 'relics (experimental)' : 'gold and perk cards';
   $('#freeplay-perknote').hidden = !(practice && !single);
+}
+
+/** The Twists switch under Free Play: Base, or Twists with the sub-line naming the twist chosen (or Random) and inviting a change. */
+function syncTwistSeg() {
+  const pick = ui.store.settings.freeTwist || null;
+  $(pick ? '#opt-twist-on' : '#opt-twist-base').checked = true;
+  $('#opt-twist-sub').textContent = pick ? `${pick === 'random' ? 'Random' : TWIST_BY_ID[pick].name} · tap to change` : 'one twist on the board';
+}
+
+/** The twist picker over the Free Play sheet: Random, then the catalogue with each twist's rule for the board size chosen; the current choice marked. */
+function openTwistPicker() {
+  const dlg = $('#twistpick');
+  if (!dlg.hidden) return;
+  const pick = ui.store.settings.freeTwist || null;
+  const size = boardSize();
+  const row = (id, name, tag) => `<button type="button" class="tw-row${pick === id ? ' chosen' : ''}" data-id="${id}" aria-pressed="${pick === id}"><span class="tw-name">${escapeHtml(name)}</span><span class="tw-tag">${escapeHtml(tag)}</span></button>`;
+  const list = $('#twistpick-list');
+  list.innerHTML = row('random', 'Random', 'A different twist on every new board') + TWISTS.map((t) => row(t.id, t.name, t.tag(size, null))).join('');
+  for (const b of list.querySelectorAll('.tw-row')) b.addEventListener('click', () => chooseTwist(b.dataset.id));
+  dlg.hidden = false;
+  (list.querySelector('.tw-row.chosen') || list.querySelector('.tw-row')).focus();
+}
+
+/** A twist (or Random) chosen in the picker: saved as the Free Play setting; the switch shows it. */
+function chooseTwist(id) {
+  ui.store.settings.freeTwist = id === 'random' || TWIST_BY_ID[id] ? id : null;
+  saveStore(ui.store);
+  closeTwistPicker();
+}
+
+/** The picker closed, with or without a choice: the switch follows the setting (back to Base when nothing was chosen) and takes the focus back. */
+function closeTwistPicker() {
+  const dlg = $('#twistpick');
+  if (dlg.hidden) return;
+  dlg.hidden = true;
+  syncTwistSeg();
+  if (!$('#freeplay').hidden) document.querySelector('input[name="opt-twist"]:checked').focus();
+}
+
+/** The twist a new Free Play board takes, from the Twists switch: the one chosen, or under Random one other than the last played; none under Base. */
+function freeTwistOpts() {
+  const pick = ui.store.settings.freeTwist;
+  if (pick === 'random') return { twist: pickTwist(ui.store.settings.lastFreeTwist || null), twistPick: 'random' };
+  return pick && TWIST_BY_ID[pick] ? { twist: pick, twistPick: 'fixed' } : {};
 }
 
 /** Whether the saved game is a Single or Multi Round (the Free Play sheet continues it, or starts afresh over it without asking). */
@@ -483,22 +565,23 @@ function describeSaved(g) {
   const turn = Math.min((g.state.turns || 0) + 1, lim);
   const perks = g.perks && !g.perks.retry ? ` · ◆ ${g.perks.gold}` : g.relics ? ` · ✦ ${g.relics.kept.length} relic${g.relics.kept.length === 1 ? '' : 's'}` : '';
   const where = g.mode === 'levels' ? `Level ${g.level || 1} · ` : g.mode === 'challenge' ? `${savedChallengeName(g)} · ` : g.replay ? 'Replay · ' : '';
-  return `${size === 6 ? '6×6 · ' : ''}${where}turn ${turn} of ${lim} · ${g.state.score || 0} points${perks}${g.practice && g.mode !== 'daily' ? ' · practice' : ''}`;
+  const twist = g.mode !== 'daily' && g.twist && TWIST_BY_ID[g.twist] ? ` · ${TWIST_BY_ID[g.twist].name}` : ''; // a Free Play board's twist (a daily grid's is named with its day elsewhere)
+  return `${size === 6 ? '6×6 · ' : ''}${where}turn ${turn} of ${lim} · ${g.state.score || 0} points${perks}${twist}${g.practice && g.mode !== 'daily' ? ' · practice' : ''}`;
 }
 
 /** Start a fresh game of a mode; the saved game, if any, is gone by now. The daily is today's grid, or yesterday's once today's is done; `beat` is a link's score to beat. */
 function startMode(mode, id = null, beat = null) {
   ui.store[gameSlot(mode)] = null;
-  if (mode === 'free' && id && id.board) ui.word.start(false, { mode: 'free', board: id.board, drawSeed: id.drawSeed, size: id.size, shared: true, beat }); // a grid from a link
-  else if (mode === 'levels') ui.word.start(false, { mode: 'levels', level: 1, size: boardSize() });
+  if (mode === 'free' && id && id.board) ui.word.start(false, { mode: 'free', board: id.board, drawSeed: id.drawSeed, size: id.size, shared: true, beat, twist: id.twist || undefined }); // a grid from a link, with the twist it was played under
+  else if (mode === 'levels') ui.word.start(false, { mode: 'levels', level: 1, size: boardSize(), ...freeTwistOpts() });
   else if (mode === 'challenge') ui.word.start(false, { mode: 'challenge', challenge: id });
   else if (mode === 'daily') ui.word.start(false, { mode: 'daily', day: id || dailyTarget(ui.store.word) || dailyKey(), beat });
-  else ui.word.start(false, { mode: 'free', size: boardSize() });
+  else ui.word.start(false, { mode: 'free', size: boardSize(), ...freeTwistOpts() });
 }
 
 /** A link's request: a day's grid (played already: its leaderboard), or a grid as a free game; a bad link says so. */
 function openShared(asked) {
-  if (asked.error) return showToast(asked.error === 'day' ? 'That day\'s grid is not open' : 'That link does not hold a grid', 3500);
+  if (asked.error) return showToast(asked.error === 'day' ? 'That day\'s grid is not open' : asked.error === 'twist' ? 'That link names a twist this version does not know' : 'That link does not hold a grid', 3500);
   if (asked.daily) {
     if (dayPlayed(dailyRecords(ui.store.word), asked.daily)) {
       showToast(`You have played ${dayPossessive(asked.daily)} grid: here is its board`, 3500);
@@ -506,7 +589,7 @@ function openShared(asked) {
     }
     return chooseMode('daily', asked.daily, asked.score);
   }
-  return chooseMode('free', { board: asked.board, drawSeed: asked.drawSeed ?? randomSeed(), size: asked.size }, asked.score);
+  return chooseMode('free', { board: asked.board, drawSeed: asked.drawSeed ?? randomSeed(), size: asked.size, twist: asked.twist || null }, asked.score);
 }
 
 /** The saved game of a kind is given up for another of that kind. A daily grid given up is noted, without a score, and stays open to play again. */
@@ -1311,6 +1394,7 @@ function wireEvents() {
   for (const r of document.querySelectorAll('input[name="stats-cards-sort"]')) r.addEventListener('change', () => { stats.cardsSort = r.value; renderStatsCards(); });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !$('#stats-cards').hidden) closeStatsCards();
+    if (e.key === 'Escape' && !$('#twistpick').hidden) closeTwistPicker();
   });
   $('#help').addEventListener('click', (e) => {
     if (e.target === $('#help')) closeHelp();

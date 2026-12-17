@@ -10,7 +10,7 @@
 
 import { randomSeed } from './rng.js';
 import { gameSlot } from './game.js';
-import { dailyKey, dailySpec, shiftDay, isDailyKey, dayPossessive, applyDailyTwist, twistTag, TWIST_BY_ID } from './daily.js';
+import { dailyKey, dailySpec, shiftDay, isDailyKey, dayPossessive, applyDailyTwist, twistTag, TWIST_BY_ID, pickTwist } from './daily.js';
 import { CHALLENGE_BY_ID, challengeState, passes, marathonState, marathonPlay, marathonNext, TIER_NAMES } from './challenges.js';
 import { openSheet, closeSheet } from './sheet.js';
 import { buildBoardSkeleton, tileIn, tileStep, animateAction, animateMoves, beginMoves, removeGhosts, clearTileEffects, wait, ANIM_MS } from './board.js';
@@ -138,7 +138,7 @@ export function initWordMode(ctx) {
   /** A run earning gold and shopping between levels (a retry carries a hand but earns nothing). */
   const perkRun = () => !!(w.game && w.game.perks && !w.game.perks.retry);
   const relics = () => (w.game && w.game.relics) || null; // the Relics run record (what is kept, what is used this level), or null
-  const dailyTwist = () => (w.game && w.game.twist && TWIST_BY_ID[w.game.twist]) || null; // the day's twist (on a daily grid, or a replay of one), from the catalogue, or null
+  const dailyTwist = () => (w.game && w.game.twist && TWIST_BY_ID[w.game.twist]) || null; // the board's twist (a daily grid's, or one chosen under Free Play), from the catalogue, or null
   const extrasLabel = () => (isChallenge() || dailyTwist() ? 'twist' : 'perks'); // what the extra points are called on the tally and the result card
   const relicsEnabled = () => perksEnabled() && !!ctx.store.settings.relics; // the experimental toggle: Advanced plays Relics instead of perk cards
   const nameOf = (id) => (CARD_BY_ID[id] && CARD_BY_ID[id].name) || (RELIC_BY_ID[id] && RELIC_BY_ID[id].name) || 'A card';
@@ -315,6 +315,7 @@ export function initWordMode(ctx) {
       if (w.game.perks && !w.game.state.perk) w.game.state.perk = emptyPerk();
       if (w.game.daily === undefined) w.game.daily = null;
       if (w.game.twist === undefined) w.game.twist = null;
+      if (w.game.twistPick === undefined) w.game.twistPick = null;
       if (w.game.ofDay === undefined) w.game.ofDay = null;
       if (w.game.challenge === undefined) w.game.challenge = null;
       const savedCh = w.game.mode === 'challenge' ? CHALLENGE_BY_ID[w.game.challenge] : null;
@@ -348,30 +349,32 @@ export function initWordMode(ctx) {
       const size = daily ? daily.size : ch ? ch.size : SIZES.includes(opts.size) ? opts.size : 5;
       const level = opts.level || 1;
       const levelsMode = (opts.mode || 'free') === 'levels';
-      // Relics: a new run starts one when the toggle is on (under Advanced); the next level carries the run on. Its boards are dealt at random.
+      // the board's twist: the day's on a daily grid; otherwise the one chosen under Free Play (Twists), carried on by a replay, a retry, a shared link or the next level of a run
+      const twistId = daily ? daily.twist : !ch && TWIST_BY_ID[opts.twist] ? opts.twist : null;
+      // Relics: a new run starts one when the toggle is on (under Advanced); the next level carries the run on. Its boards are dealt at random. A twist and a run do not mix.
       let relicRun = null;
       if (opts.relics) relicRun = opts.relics;
-      else if (levelsMode && !opts.retry && level === 1 && opts.seed === undefined && relicsEnabled()) relicRun = newRelicRun(size);
+      else if (levelsMode && !opts.retry && level === 1 && opts.seed === undefined && !twistId && relicsEnabled()) relicRun = newRelicRun(size);
       // a level's board is chosen to fit its goal; the choice is usually made ahead of time
       const prepared = levelsMode && !opts.retry && opts.seed === undefined && !relicRun ? await takePrepared(level, size) : null;
       const seed = daily ? daily.seed : prepared ? prepared.seed : (opts.seed ?? randomSeed());
       const drawSeed = daily ? daily.drawSeed : (opts.drawSeed ?? randomSeed());
+      const twistKey = daily ? daily.key : opts.twistDay || String(drawSeed); // where a placed twist lands is hashed from this: the day of a daily grid (or of the daily a replay plays again), else the draw seed, the same on a replay, a retry and through a link
       let state;
       if (ch) state = challengeState(ch, seed, drawSeed);
-      else if (opts.board) {
-        state = createWordState(opts.board.slice(), bagForBoard(opts.board), drawSeed); // a board from a link or a replay: the bag is what dealing it would leave
-        if (opts.twist && opts.twistDay) applyDailyTwist(state, { key: opts.twistDay, size, twist: opts.twist }); // a replay of a twisted daily: the twist laid again, on the same cells
-      }
       else {
-        const { board, bag } = dealLetters(seed, size);
-        state = createWordState(board, bag, drawSeed);
-        if (daily && daily.twist) applyDailyTwist(state, daily); // the day's twist: its flag on, its squares, stickers, tile or line laid where the day puts them
+        if (opts.board) state = createWordState(opts.board.slice(), bagForBoard(opts.board), drawSeed); // a board from a link or a replay: the bag is what dealing it would leave
+        else {
+          const { board, bag } = dealLetters(seed, size);
+          state = createWordState(board, bag, drawSeed);
+        }
+        if (twistId) applyDailyTwist(state, { key: twistKey, size, twist: twistId }); // the twist: its flag on, its squares, stickers, tile or line laid where the key puts them (a replay lays them on the same cells)
       }
       // perk cards: a new run starts one when the setting is on; the next level carries the run on; a
       // retry of a lost board gets the gold and the shop it had going in, but earns nothing
       let run = null;
       if (opts.perks) run = opts.perks;
-      else if (levelsMode && !opts.retry && level === 1 && perksEnabled() && !relicRun) run = newPerkRun(size);
+      else if (levelsMode && !opts.retry && level === 1 && !twistId && perksEnabled() && !relicRun) run = newPerkRun(size);
       else if (opts.retry && opts.retry.perks) {
         const snap = opts.retry.perks;
         run = { gold: snap.gold, deck: (snap.deck || []).slice(), goldRush: false, gained: 0, levelStart: { gold: snap.gold, deck: (snap.deck || []).slice() }, retry: true };
@@ -384,6 +387,9 @@ export function initWordMode(ctx) {
         state.perk = emptyPerk();
         beginRelicLevel(relicRun, state, level); // the passives go on, the placed relics land, the actives are fresh
       }
+      // the twist is explained over the fresh board: on every daily grid, and on a Free Play board (or a run's first level) whose twist is not the one explained last; a replay or a retry needs none
+      const explainTwist = !!twistId && (!!daily || (!opts.replay && !opts.retry && level === 1 && ctx.store.settings.twistShown !== twistId));
+      if (twistId && !daily && !opts.replay && !opts.retry && level === 1) ctx.store.settings.lastFreeTwist = twistId; // Random under Free Play draws another one next time
       w.game = {
         seed,
         drawSeed,
@@ -405,8 +411,9 @@ export function initWordMode(ctx) {
         practice: opts.practice !== undefined ? !!opts.practice && practiceOption() : !daily && !ch && practiceOption(), // practice mode: Undo offered (and the words, if switched on); nothing saved to stats or the leaderboard; a replay keeps the original's setting
         practiceFixed: opts.practice !== undefined, // a replay's practice setting stays as the original's, even when the setting changes
         daily: daily ? daily.key : null, // the day a daily grid belongs to
-        twist: daily ? daily.twist : (opts.twist && opts.twistDay && opts.twist) || null, // the day's twist (js/daily.js TWISTS), explained once when the grid opens, then named over the board; a replay of the day carries it too
-        twistSeen: !daily, // the twist's explanation has been read (Play pressed); a replay needs none
+        twist: twistId, // the board's twist (js/daily.js TWISTS): a daily grid's, or the one chosen under Free Play; explained once, then named over the board; a replay carries it too
+        twistPick: opts.twistPick || null, // how a Free Play twist was chosen: 'fixed' (a new board keeps it) or 'random' (a new board draws another)
+        twistSeen: !explainTwist, // the twist's explanation has been read (Play pressed)
         ofDay: !daily && opts.twistDay ? opts.twistDay : null, // a replay of a daily grid: its day, for the trophy on the result card and the share line
         challenge: ch ? ch.id : null, // the challenge this board plays
         retry: null, // a single-round replay of the board that ended a run: its goal stays on show
@@ -2205,7 +2212,8 @@ export function initWordMode(ctx) {
     const tw = dailyTwist();
     if (!tw) return;
     const dlg = $('#w-twist');
-    $('#w-twist-fam').textContent = `${dayPossessive(w.game.daily || w.game.ofDay)} twist`;
+    const day = w.game.daily || w.game.ofDay;
+    $('#w-twist-fam').textContent = day ? `${dayPossessive(day)} twist` : 'Free Play twist';
     $('#w-twist-title').textContent = tw.name;
     $('#w-twist-text').textContent = tw.text(w.game.size);
     $('#w-twist-where').textContent = twistWhere();
@@ -2222,12 +2230,13 @@ export function initWordMode(ctx) {
     return '';
   }
 
-  /** Play pressed (or Escape): the twist has been read; the board carries on. */
+  /** Play pressed (or Escape): the twist has been read; the board carries on. A Free Play twist read once is not explained again until another has been. */
   function closeTwistDialog() {
     if ($('#w-twist').hidden) return;
     hideTwistDialog();
-    if (w.game && w.game.mode === 'daily' && w.game.twist && !w.game.twistSeen) {
+    if (w.game && w.game.twist && !w.game.twistSeen) {
       w.game.twistSeen = true;
+      if (w.game.mode !== 'daily' && !w.game.ofDay) ctx.store.settings.twistShown = w.game.twist;
       persist();
     }
   }
@@ -2828,7 +2837,7 @@ export function initWordMode(ctx) {
     const run = g && g.perks && !g.perks.retry ? g.perks : null;
     const rr = g && g.relics ? g.relics : null;
     if (rr && rr.offer && rr.offer.picked) note = `${note ? `${note} · ` : ''}${relicName(rr.offer.picked)} joins your relics`;
-    start(false, { mode: 'levels', level, size: g ? g.size : 5, perks: run, relics: rr || undefined, runId: g ? g.runId : undefined, note });
+    start(false, { mode: 'levels', level, size: g ? g.size : 5, perks: run, relics: rr || undefined, runId: g ? g.runId : undefined, note, twist: g ? g.twist : undefined, twistPick: g ? g.twistPick : undefined }); // the run's twist, if it has one, on every level
   }
 
   function finish(auto = false, silent = false, advance = false) {
@@ -2869,7 +2878,7 @@ export function initWordMode(ctx) {
     const perkGame = !!(g.perks && !g.perks.retry); // a run with perk cards: its own best level and its own leaderboard boards
     const relicGame = !!rr; // a Relics run (experimental): nothing recorded, nowhere posted, no retry
     const handSnap = perkGame ? { gold: g.perks.levelStart.gold, deck: (g.perks.levelStart.deck || g.perks.deck).slice() } : g.retry && g.retry.perks ? g.retry.perks : null;
-    w.lastBoard = { seed: g.seed, drawSeed: g.drawSeed, size: g.size, startBoard: g.startBoard || null, challenge: g.challenge || null, practice: !!g.practice, daily: g.mode === 'daily' ? g.daily : g.ofDay || null, twist: g.twist || null, retry: g.mode === 'levels' && !relicGame ? { level: g.level, goal: g.goal, botScore: g.botScore, perks: handSnap } : g.retry ? { ...g.retry, botScore: g.botScore } : null };
+    w.lastBoard = { seed: g.seed, drawSeed: g.drawSeed, size: g.size, startBoard: g.startBoard || null, challenge: g.challenge || null, practice: !!g.practice, daily: g.mode === 'daily' ? g.daily : g.ofDay || null, twist: g.twist || null, twistPick: g.twistPick || null, retry: g.mode === 'levels' && !relicGame ? { level: g.level, goal: g.goal, botScore: g.botScore, perks: handSnap } : g.retry ? { ...g.retry, botScore: g.botScore } : null };
     w.pending = null;
     w.first = null;
     closeMenu();
@@ -2893,7 +2902,7 @@ export function initWordMode(ctx) {
     if (!g.practice && !perkGame && !ch && !relicGame && (previousOnBoard === undefined || total > previousOnBoard)) store.word.boards[boardKey] = total;
     const passed = g.mode === 'levels' && (total >= g.goal || !!g.netPass);
     let isBest = false;
-    let twistBest = false; // a twisted daily grid's own best, per size
+    let twistBest = false; // a twisted board's own best: per size and twist
     if (!g.replay && !g.practice && !relicGame) {
       isBest = !perkGame && !ch && !g.twist && (store.word[bestKey] == null || total > store.word[bestKey]); // the personal best is the base game's: no cards, no twist
       if (isBest) store.word[bestKey] = total;
@@ -2923,9 +2932,12 @@ export function initWordMode(ctx) {
         store.word[key] = Math.max(store.word[key] || 0, total);
       }
       if (g.twist) {
-        const key = `bestTwist${g.size}`; // the best score on a daily grid with a twist per size, for the Twist leaderboard; not a personal best
-        twistBest = store.word[key] == null || total > store.word[key];
+        const key = `bestTwist${g.size}`; // the best score with any twist, per size, for the stats; not a personal best
         store.word[key] = Math.max(store.word[key] || 0, total);
+        store.word.twistBests ||= {}; // and per size and twist: the Twist leaderboard's rows and the result card's line
+        const tk = `${g.size}:${g.twist}`;
+        twistBest = store.word.twistBests[tk] == null || total > store.word.twistBests[tk];
+        store.word.twistBests[tk] = Math.max(store.word.twistBests[tk] || 0, total);
       }
       if (g.mode === 'levels' && perkGame) {
         const key = `bestReachedPerks${g.size}`; // a perk run's own ladder, kept apart from the plain runs
@@ -2941,7 +2953,7 @@ export function initWordMode(ctx) {
       };
       if (g.runId) entry.runId = g.runId;
       if (g.daily) entry.daily = g.daily;
-      if (g.twist) entry.twist = g.twist; // a daily grid's twist: the stats keep such days out of Base, the leaderboard puts them on the Twist board
+      if (g.twist) entry.twist = g.twist; // the board's twist: the stats keep such boards out of the base game, the leaderboard puts them on the Twist board
       if (ch) {
         entry.challenge = ch.id;
         entry.passed = chPassed;
@@ -2967,7 +2979,7 @@ export function initWordMode(ctx) {
         score: total,
         levelReached: g.mode === 'levels' ? store.word[perkGame ? `bestReachedPerks${g.size}` : `bestReached${g.size}`] : 0,
         perks: perkGame,
-        twist: !!g.twist, // a twisted daily grid scores on the Twist board, not Base
+        twist: g.twist || null, // a board played with a twist scores on the Twist board, under its twist, not Base
         daily: g.mode === 'daily' ? g.daily : null, // an archive day joins its day's board like any other
         replay: !!g.replay || !!g.practice || !!g.shared, // a shared board is known in advance to whoever shared it
         prompt: !silent,
@@ -2999,9 +3011,9 @@ export function initWordMode(ctx) {
     } else if (g.replay) {
       line = `${beatBoard ? `Beat previous best (${previousOnBoard})` : `Short of previous best (${previousOnBoard})`} · (Not counted in stats)`;
     } else {
-      const twisted = !!g.twist; // a twisted daily grid is measured against its own best, not the personal best
-      const best = twisted ? store.word[`bestTwist${g.size}`] : store.word[bestKey];
-      const what = twisted ? 'best with a twist' : 'personal best';
+      const twisted = !!(g.twist && TWIST_BY_ID[g.twist]); // a board with a twist is measured against that twist's own best, not the personal best
+      const best = twisted ? (store.word.twistBests || {})[`${g.size}:${g.twist}`] : store.word[bestKey];
+      const what = twisted ? `${TWIST_BY_ID[g.twist].name} best` : 'personal best';
       line = (twisted ? twistBest : isBest) ? `New ${what}!` : total === best ? `Ties your ${what}` : `${what[0].toUpperCase()}${what.slice(1)}: ${best}`;
       if (g.mode === 'daily') title = 'Daily Grid';
     }
@@ -3588,11 +3600,12 @@ export function initWordMode(ctx) {
    */
   function sharePayload(g, total) {
     const ch = g.mode === 'challenge' ? CHALLENGE_BY_ID[g.challenge] : null;
-    const sameGame = g.mode === 'daily' || (g.mode === 'free' && !g.practice && !g.perks && !g.retry && !g.twist); // a twisted replay's link leads to the day's grid, with no score to beat
+    const sameGame = g.mode === 'daily' || (g.mode === 'free' && !g.practice && !g.perks && !g.retry && !g.ofDay); // a twisted daily's replay links to the day's grid, with no score to beat; a Free Play board's link carries its twist
     const dayKey = g.mode === 'daily' ? g.daily : g.ofDay; // the day of a daily grid, or of the daily a replay plays again
     const day = dayKey ? new Date(`${dayKey}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-    const line = dayKey ? `Daily Grid · ${day}${g.twist && TWIST_BY_ID[g.twist] ? ` · ${TWIST_BY_ID[g.twist].name}` : ''}` : ch ? `${ch.name} challenge` : g.mode === 'levels' ? `${g.relics ? 'Relics · ' : ''}Level ${g.level} · ${g.size}×${g.size}` : `Free Play · ${g.size}×${g.size}`;
-    return { score: total, beat: sameGame ? total : null, size: g.size, board: startingBoard(g), drawSeed: g.drawSeed, daily: g.mode === 'daily' && !g.replay ? g.daily : g.twist && g.ofDay ? g.ofDay : null, line }; // a twisted replay shares the day (its letters alone would not carry the twist)
+    const tw = g.twist && TWIST_BY_ID[g.twist] ? ` · ${TWIST_BY_ID[g.twist].name}` : '';
+    const line = dayKey ? `Daily Grid · ${day}${tw}` : ch ? `${ch.name} challenge` : g.mode === 'levels' ? `${g.relics ? 'Relics · ' : ''}Level ${g.level} · ${g.size}×${g.size}${tw}` : `Free Play · ${g.size}×${g.size}${tw}`;
+    return { score: total, beat: sameGame ? total : null, size: g.size, board: startingBoard(g), drawSeed: g.drawSeed, daily: g.mode === 'daily' && !g.replay ? g.daily : g.twist && g.ofDay ? g.ofDay : null, twist: !dayKey && g.twist ? g.twist : null, line }; // a twisted replay shares the day (its letters alone would not carry the twist); a Free Play board shares its twist
   }
 
   /** The look's colours for the share picture, read from the page so the card matches the look in use. */
@@ -3612,7 +3625,7 @@ export function initWordMode(ctx) {
   async function copyShare() {
     const s = w.share;
     if (!s) return;
-    const url = shareLink(location.href, { daily: s.daily, board: s.board, drawSeed: s.drawSeed, score: s.beat });
+    const url = shareLink(location.href, { daily: s.daily, board: s.board, drawSeed: s.drawSeed, score: s.beat, twist: s.twist });
     let file = null;
     try {
       const blob = await renderShareCard({ board: s.board, size: s.size, score: s.score, line: s.line, host: location.host, colors: shareColors(), font: getComputedStyle(document.body).fontFamily });
@@ -3807,12 +3820,19 @@ export function initWordMode(ctx) {
     },
     true,
   );
+  /** The twist of the next board after one played under Free Play: the same when it was picked, another at random under Random, none after a plain board or a daily grid's replay. */
+  function nextTwist(g) {
+    if (!g || !g.twist || g.mode === 'daily' || g.ofDay) return {};
+    if (g.twistPick === 'random') return { twist: pickTwist(g.twist), twistPick: 'random' };
+    return { twist: g.twist, twistPick: g.twistPick || 'fixed' };
+  }
   $('#w-again').addEventListener('click', () => {
     const g = w.game;
     const size = g ? g.size : 5;
+    const tw = nextTwist(g);
     if (g && g.mode === 'challenge') start(false, { mode: 'challenge', challenge: w.nextChallenge || g.challenge }); // under a marathon, the next challenge to beat
-    else if (g && (g.mode === 'levels' || g.retry)) start(false, { mode: 'levels', level: 1, size });
-    else start(false, { mode: 'free', size });
+    else if (g && (g.mode === 'levels' || g.retry)) start(false, { mode: 'levels', level: 1, size, ...tw });
+    else start(false, { mode: 'free', size, ...tw });
   });
   $('#w-replay').addEventListener('click', () => {
     const b = w.lastBoard;
@@ -3824,7 +3844,7 @@ export function initWordMode(ctx) {
       if (w.over) w.game = null;
       return ctx.showChallenges();
     }
-    if (b) start(false, { mode: 'free', seed: b.seed, drawSeed: b.drawSeed, size: b.size, board: b.startBoard ? decodeBoard(b.startBoard) : undefined, replay: true, retry: b.retry, practice: b.practice, twist: b.twist, twistDay: b.daily }); // under the conditions of the original: a daily's replay gets no undo or word list
+    if (b) start(false, { mode: 'free', seed: b.seed, drawSeed: b.drawSeed, size: b.size, board: b.startBoard ? decodeBoard(b.startBoard) : undefined, replay: true, retry: b.retry, practice: b.practice, twist: b.twist, twistDay: b.daily, twistPick: b.twistPick }); // under the conditions of the original: a daily's replay gets no undo or word list
   });
   $('#w-home').addEventListener('click', () => {
     cancelGesture();

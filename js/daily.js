@@ -43,6 +43,12 @@ export const TWISTS = [
 ];
 export const TWIST_BY_ID = Object.fromEntries(TWISTS.map((t) => [t.id, t]));
 
+/** A twist at random for a Free Play board, never `exclude` (under Random, the one just played); rnd is for tests. */
+export function pickTwist(exclude = null, rnd = Math.random) {
+  const pool = TWISTS.filter((t) => t.id !== exclude);
+  return pool[Math.max(0, Math.min(pool.length - 1, Math.floor(rnd() * pool.length)))].id;
+}
+
 /** The twists that lay something on the board (the rest are flags on for the whole board). */
 const PLACED = new Set(['power-pair', 'premium-squares', 'sticker', 'bonus-line', 'double-word']);
 
@@ -97,8 +103,10 @@ export function dailyTwist(key) {
 }
 
 /**
- * The day's twist laid on a fresh board: the flags go on, the placed effects land where the day's hash puts them
- * (a cell takes one mark at most, never a wild tile). Returns the board, its perk record set.
+ * A twist laid on a fresh board: the flags go on, the placed effects land where the key's hash puts them (a cell
+ * takes one mark at most, never a wild tile). The key is the day for a daily grid and the draw seed for a Free
+ * Play board, so a replay, a retry or a shared link lays the same twist on the same cells. Returns the board, its
+ * perk record set.
  */
 export function applyDailyTwist(state, spec) {
   const twist = spec && spec.twist ? TWIST_BY_ID[spec.twist] : null;

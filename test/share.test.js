@@ -36,6 +36,11 @@ test('a share link names the day of a daily grid, else the letters and the draw 
   assert.equal(shareLink(base, { board, drawSeed: 5, score: 0 }), 'https://example.test/play/?grid=QUIETPLAZAJOKERZEBRAMANGO&draw=5&score=0');
   assert.equal(shareLink(base, { board, drawSeed: 5, score: -1 }), 'https://example.test/play/?grid=QUIETPLAZAJOKERZEBRAMANGO&draw=5', 'a score that is not one is left out');
   assert.equal(shareLink(base, { board, drawSeed: 5, score: '50' }), 'https://example.test/play/?grid=QUIETPLAZAJOKERZEBRAMANGO&draw=5');
+  assert.equal(shareLink(base, { board, drawSeed: 5, score: 50, twist: 'long-haul' }), 'https://example.test/play/?grid=QUIETPLAZAJOKERZEBRAMANGO&draw=5&twist=long-haul&score=50', 'a Free Play board\'s twist rides along');
+  assert.equal(shareLink(base, { board, drawSeed: 5, twist: 'nonesuch' }), 'https://example.test/play/?grid=QUIETPLAZAJOKERZEBRAMANGO&draw=5', 'a twist the catalogue lacks is left out');
+  assert.equal(shareLink(base, { daily: '2026-11-29', board, drawSeed: 5, twist: 'long-haul' }), 'https://example.test/play/?daily=2026-11-29', 'a day carries its own twist');
+  assert.deepEqual(parseShareLink('?grid=QUIETPLAZAJOKERZEBRAMANGO&draw=5&twist=long-haul&score=50'), { board, drawSeed: 5, size: 5, twist: 'long-haul', score: 50 });
+  assert.deepEqual(parseShareLink('?grid=QUIETPLAZAJOKERZEBRAMANGO&draw=5&twist=nonesuch'), { error: 'twist' }, 'a twist this version does not know would make another game');
   assert.deepEqual(parseShareLink('?daily=2026-11-29', '2026-12-10'), { daily: '2026-11-29' });
   assert.deepEqual(parseShareLink('?daily=2030-01-01', '2026-12-10'), { error: 'day' }, 'a day to come');
   assert.deepEqual(parseShareLink('?daily=2026-11-01', '2026-12-10'), { error: 'day' }, 'before the first grid');

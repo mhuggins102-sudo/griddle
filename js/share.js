@@ -4,7 +4,7 @@
 // board leaves, the link and its reading) are tested; the picture needs a canvas.
 
 import { WILD, LETTERS, LETTER_COUNTS, LETTER_VALUES } from './words.js';
-import { isDailyKey, DAILY_FIRST } from './daily.js';
+import { isDailyKey, DAILY_FIRST, TWIST_BY_ID } from './daily.js';
 
 /** The starting letters as a string for a link: a wild tile as an underscore. */
 export function encodeBoard(board) {
@@ -26,8 +26,8 @@ export function bagForBoard(board) {
   return bag;
 }
 
-/** The link that opens this board again, on the page at `base`: the day of a daily grid, else the letters and the draw seed; the score, for the link's preview. */
-export function shareLink(base, { daily = null, board = null, drawSeed = 0, score = null }) {
+/** The link that opens this board again, on the page at `base`: the day of a daily grid, else the letters and the draw seed (and the twist a Free Play board carried); the score, for the link's preview. */
+export function shareLink(base, { daily = null, board = null, drawSeed = 0, score = null, twist = null }) {
   const u = new URL(base);
   u.search = '';
   u.hash = '';
@@ -35,6 +35,7 @@ export function shareLink(base, { daily = null, board = null, drawSeed = 0, scor
   else {
     u.searchParams.set('grid', encodeBoard(board || []));
     u.searchParams.set('draw', (drawSeed >>> 0).toString(36)); // short, for a link drawn into a picture
+    if (twist && TWIST_BY_ID[twist]) u.searchParams.set('twist', twist); // the same board under the same rule
   }
   if (Number.isInteger(score) && score >= 0) u.searchParams.set('score', String(score)); // the preview of the link asks "Can you beat my N?"
   return u.toString();
@@ -46,8 +47,9 @@ export function linkText(url) {
 }
 
 /**
- * What a link asks for: { daily }, { board, drawSeed, size }, { error: 'day' | 'grid' }, or null when it asks nothing;
- * a grid's request carries the sharer's `score` when the link holds one (the score to beat).
+ * What a link asks for: { daily }, { board, drawSeed, size, twist? }, { error: 'day' | 'grid' | 'twist' }, or null when it
+ * asks nothing; a grid's request carries the sharer's `score` when the link holds one (the score to beat), and the
+ * twist the board was played with (a twist this version does not know is an error: the board would be another game).
  */
 export function parseShareLink(search, today = null) {
   const p = new URLSearchParams(search || '');
@@ -62,7 +64,9 @@ export function parseShareLink(search, today = null) {
     if (!board) return { error: 'grid' };
     const raw = p.get('draw');
     const draw = raw !== null && /^[0-9a-z]+$/i.test(raw) ? parseInt(raw, 36) : NaN;
-    return scored({ board, drawSeed: Number.isFinite(draw) ? draw >>> 0 : null, size: board.length === 36 ? 6 : 5 });
+    const twist = p.get('twist');
+    if (twist !== null && !TWIST_BY_ID[twist]) return { error: 'twist' };
+    return scored({ board, drawSeed: Number.isFinite(draw) ? draw >>> 0 : null, size: board.length === 36 ? 6 : 5, ...(twist !== null ? { twist } : {}) });
   }
   return null;
 }

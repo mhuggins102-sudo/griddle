@@ -3,13 +3,14 @@
 import { createState, applyAction, encodeAction, allGoalsHold, scoreBreakdown, gameScore, BID_MIN, BID_MAX, ROUNDS_PER_GAME } from './engine.js';
 import { mulberry32, randomSeed, shuffle } from './rng.js';
 import { dailySpec, dailyKey, shiftDay, DAILY_FIRST } from './daily.js';
+import { queueResult, bestTwistScores } from './leaderboard.js';
 
 export const STORAGE_KEY = 'gridbid.v1'; // kept through the rename so saved progress survives
 
 /** The daily grids' generation: raised when every day's grid is redrawn, so the days played under the old grids open again (the scores stay in the history). */
 export const DAILY_EPOCH = 2;
 /** Bumped when the score boards' meaning changed (2: their second mode is Twist, not perk runs): a save from before has its perk-run posts and cached rows dropped once. */
-export const LB_EPOCH = 2;
+export const LB_EPOCH = 3;
 
 /**
  * A word game in progress is saved in a slot of its own kind, so a Single or Multi Round, a challenge and a
@@ -76,21 +77,23 @@ export function migrateDailies(store, today = dailyKey()) {
 }
 
 /**
- * The score boards' second mode changed meaning with the twists (perk runs before, twisted dailies now): a perk-run
- * score still to post would land on the Twist board, and the cached rows of those boards would open under the Twist
- * label. Both go, once.
+ * The score boards' second mode changed meaning with the twists (perk runs before, boards played with a twist now,
+ * kept per twist): a post to it without a twist id would land nowhere it belongs, and the cached rows of those boards
+ * would open under the wrong label. Both go, once; the twist bests the stats keep are posted again, per twist.
  */
 export function migrateScoreBoards(store) {
   if (store.leaderboard && Array.isArray(store.leaderboard.pending)) {
-    // a post of that shape made since the change is a twisted daily's, told apart by the twist best the stats keep: that one is queued again at its best
-    const dropped = store.leaderboard.pending.filter((p) => p && p.kind === 'score' && p.perks);
-    store.leaderboard.pending = store.leaderboard.pending.filter((p) => !p || !(p.kind === 'score' && p.perks));
-    for (const size of new Set(dropped.map((p) => p.size))) {
-      const best = store.word && store.word[`bestTwist${size}`];
-      if (typeof best === 'number' && best >= 0) store.leaderboard.pending.push({ size, kind: 'score', perks: true, value: best });
+    // a Twist post without a twist id (a perk run's score under the old meaning, or a twisted daily's from before the
+    // board was kept per twist) goes; the twist bests the stats keep are queued again, one per size and twist
+    store.leaderboard.pending = store.leaderboard.pending.filter((p) => !p || !(p.kind === 'score' && p.perks && !p.twist));
+    if (store.leaderboard.status === 'named') {
+      for (const [k, best] of Object.entries(bestTwistScores(store.word))) {
+        const [size, twist] = k.split(':');
+        queueResult(store.leaderboard.pending, { size: Number(size), kind: 'score', perks: true, twist, value: best });
+      }
     }
   }
-  for (const k of Object.keys(store.lbCache || {})) if (/^score:\d+:perks$/.test(k)) delete store.lbCache[k];
+  for (const k of Object.keys(store.lbCache || {})) if (/^score:\d+:perks(:|$)/.test(k)) delete store.lbCache[k];
   store.lbEpoch = LB_EPOCH;
   return store;
 }
