@@ -45,6 +45,17 @@ score boards' cleanup is under its own marker `store.lbEpoch` / `LB_EPOCH` (`mig
 on a save without it, since a save could reach daily epoch 2 before the boards' meaning changed), `migrateDailies` is
 daily-only again; `archiveMonths` always lists the first daily's month (a clock behind it crashed the archive);
 test/daily-twists.test.js pins plan entries instead of comparing the memoized plan with itself.
+Then (the user's next list and the third review): Wiktionary is the card's second dictionary (`lookUp(api, word, parse)`
+with `fromDictionaryApi` / `fromWiktionary`; the latter reads `data.en`, lowercases the part of speech and strips the
+definitions' HTML through `DOMParser`, which loads and runs nothing); the no-entry line says "neither dictionary";
+the wild's star in the card is shaded like its letter (`.wp-tiles .face.letter.wild .val`); the badges are sized for
+the card's tiles (`.wp-tiles .tile .pbadge`: 7px, `.dw` 6px, since the board's cqw sizes bottom out at 9px); the rule
+line's text is indented to the chips' text (`padding-left: 20px`); `placePop` keeps the popup within the box its anchor
+sits in (`.topcard` or `.sheet-body`) and centres it on that box when it is as wide as it, so a full-width card lines
+up with the top container; the arrow is clamped 20px in from the popup's corners (12px sat in the rounded corner's
+cut-out); `migrateScoreBoards` queues the twist best (`word.bestTwist{size}`) again for each dropped `{score, perks}`
+post, since a post of that shape made after 6c11d88 is a twisted daily's (a perk run's has no twist best and goes);
+the store test exercises the gate with `lbEpoch: 1` rather than asserting what the default spread supplies.
 
 14 Dec (Daily Grid twists): js/daily.js plans each month (`monthPlan(month)`, memoized, hashed from `gridlock-daily-month:`):
 half the days each size (an odd one either way), per size `round(n*4/15)` plain days and the rest one twist each from `TWISTS`
