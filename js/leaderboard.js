@@ -720,6 +720,7 @@ export function initLeaderboard(ctx) {
     $(`#lb-kind-${view.kind}`).checked = true;
     $('#lb-title').textContent = 'Leaderboard';
     $('#leaderboard .lb-controls').hidden = false;
+    showReplay(false);
     syncControls();
     renderFoot();
     openSheet(sheet);
@@ -735,6 +736,7 @@ export function initLeaderboard(ctx) {
     $('#lb-title').textContent = `${dayLabel(day)} Daily Grid`;
     $('#leaderboard .lb-controls').hidden = true;
     renderFoot();
+    showReplay(!!(ctx.replayDay && ctx.dayPlayed && ctx.dayPlayed(day))); // a day played can be played again, for nothing
     openSheet(sheet);
     load();
   }
@@ -742,6 +744,12 @@ export function initLeaderboard(ctx) {
   function close() {
     closeDayPicker(true);
     closeSheet(sheet);
+  }
+
+  /** The Replay button in the foot, beside Join and Close, for a played day's board. */
+  function showReplay(on) {
+    $('#btn-lb-replay').hidden = !on;
+    $('#leaderboard .sheet-foot').classList.toggle('three', on && !$('#btn-lb-name').hidden); // three columns only with Join (or the name) beside it
   }
 
   // ---- wiring ----------------------------------------------------------------------------------------
@@ -756,6 +764,12 @@ export function initLeaderboard(ctx) {
   $('#btn-leaderboard').addEventListener('click', open);
   $('#btn-lb-close').addEventListener('click', close);
   $('#btn-lb-done').addEventListener('click', close);
+  $('#btn-lb-replay').addEventListener('click', () => {
+    const day = view.fixedDay;
+    if (!day || !ctx.replayDay) return;
+    close();
+    ctx.replayDay(day);
+  });
   sheet.addEventListener('click', (e) => {
     if (e.target === sheet) close();
   });

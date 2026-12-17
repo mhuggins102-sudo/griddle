@@ -192,7 +192,7 @@ export function initTutorial() {
     const manyLocked = Array.from({ length: cells }, (_, i) => i).filter((i) => i !== 0 && i !== cells - 1 && i !== Math.floor(cells / 2));
     const costs = CARDS.map((c) => cardCost(c, n));
     const perkPage = {
-      title: 'Perk cards',
+      title: 'Gold run',
       demo: 'gold',
       gold: 3,
       rows: lockEx.rows,
@@ -200,10 +200,10 @@ export function initTutorial() {
       html: `<p>This is a <strong>Gold</strong> run: every turn you have to spare when a level's goal is reached is one <strong>gold</strong> (◆): pass with 3 turns left and you earn 3. The gold button in the header opens the <strong>shop</strong> while a board is in play.</p><p>Each card is bought once per run, for ${Math.min(...costs)} to ${Math.max(...costs)} gold, and plays at once (a cancelled card is refunded). Cards that make a move for you cost that turn; the rest cost none. Extra Turn and Borrowed Time add turns, Rewind takes any number of moves back, and card points are added up in the result card's perks tile.</p>`,
     };
     const relicPage = {
-      title: 'Relics',
+      title: 'Relics run',
       rows: lockEx.rows,
       locked: lockEx.cells,
-      html: `<p>This is a <strong>Relics</strong> run. Beat a level and you are offered <strong>two relics</strong>: keep one, and it stays with you for the rest of the run. A relic is always on, laid on random tiles each level, or an <strong>active</strong> you use once per level from the ✦ button in the header, at no turn cost. Miss a goal and the run is over.</p><p>Boards are dealt at random here and the goal climbs by a fixed step: ${RELIC_GOALS[n].start} at level 1 and ${RELIC_GOALS[n].step} more each level. Relic points are added up in the result card's perks tile. Stats keeps the top level reached with relics; no Multi Round run has a public leaderboard.</p>`,
+      html: `<p>This is a <strong>Relics</strong> run. Beat a level and you are offered <strong>two relics</strong>: keep one, and it stays with you for the rest of the run. A relic is always on, laid on random tiles each level, or an <strong>active</strong> you use once per level from the ✦ button in the header, at no turn cost. Miss a goal and the run is over.</p><p>Each relic enters the pool from a certain level, so the stronger ones come later. Relic points are added up in the result card's perks tile. Stats keeps the top level reached with relics; no Multi Round run has a public leaderboard.</p>`,
     };
     const tw = (opts.twist && TWIST_BY_ID[opts.twist]) || null; // the board's own twist, named on the first page and the last
     const twistPage = {

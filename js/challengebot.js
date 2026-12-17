@@ -52,7 +52,7 @@ function legal(state, g, move) {
   return true;
 }
 
-/** The deterministic moves open now: the engine's slides, swaps and nudges the rules allow, corner-to-corner swaps when Diagonal Swap is on, and block turns under the rotor rule. */
+/** The deterministic moves open now: the engine's slides, swaps and nudges the rules allow, corner-to-corner swaps when Corner Cutter is on, and block turns under the rotor rule. */
 function openMoves(state, g) {
   const out = [];
   for (const m of g.moves) if (legal(state, g, m)) out.push({ kind: 'action', move: m, apply: (s) => applyWordAction(s, m) });

@@ -220,7 +220,7 @@ test('perk actions: long swap, rotate, big nudge, pick a letter, unlock, trade, 
   assert.equal(st.perk.extraTurns, 0, 'input untouched');
 });
 
-test('Lock locks one unlocked tile in place for no turn; the Hint and Diagonal Swap flags are set like the others', () => {
+test('Lock locks one unlocked tile in place for no turn; the Hint and Corner Cutter flags are set like the others', () => {
   const st = stateWith(['CATXX', 'DOGXX', 'XXXXX', 'XXXXX', 'XXXXX'], { locked: [0, 1, 2] });
   const locked = applyPerkAction(st, { type: 'locktile', cell: 7 });
   assert.deepEqual(locked.locked, [0, 1, 2, 7]);

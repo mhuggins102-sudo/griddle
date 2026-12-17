@@ -12,7 +12,7 @@ import { randomSeed } from './rng.js';
 import { gameSlot } from './game.js';
 import { dailyKey, dailySpec, shiftDay, isDailyKey, dayPossessive, applyDailyTwist, twistTag, TWIST_BY_ID, pickTwist } from './daily.js';
 import { CHALLENGE_BY_ID, challengeState, passes, marathonState, marathonPlay, marathonNext, TIER_NAMES } from './challenges.js';
-import { openSheet, closeSheet } from './sheet.js';
+import { openSheet, closeSheet, trapTab } from './sheet.js';
 import { buildBoardSkeleton, tileIn, tileStep, animateAction, animateMoves, beginMoves, removeGhosts, clearTileEffects, wait, ANIM_MS } from './board.js';
 import {
   CARD_BY_ID, FAMILIES, cardText, cardCost, emptyPerk, newPerkRun, beginLevel, goldForPass, playBlock, rotateBlocks,
@@ -40,7 +40,7 @@ const LINE_FOCUS_LINGER_MS = 1500; // a line held with two fingers stays lit thi
 const TAP_SLOP = 8; // movement below this is a tap
 const SWAP_TRAVEL = 0.4; // tiles: minimum travel towards a neighbour to drop onto it
 const SWAP_CROSS = 0.7; // tiles: maximum sideways wobble for a drop
-const DIAG_TRAVEL = 0.35; // tiles, each way: a corner-to-corner drag at least this far along and across drops onto the diagonal neighbour (Diagonal Swap)
+const DIAG_TRAVEL = 0.35; // tiles, each way: a corner-to-corner drag at least this far along and across drops onto the diagonal neighbour (Corner Cutter)
 const DIAG_RATIO = 0.5; // the shorter leg of such a drag is at least this share of the longer: nearer the corner than the side
 /**
  * Flick or drag? Speed decides, read over the whole movement rather than its last instant. A flick is
@@ -472,7 +472,6 @@ export function initWordMode(ctx) {
     else if (opts.replay) say('Replaying this board · not counted in your stats', '', 3000);
     else if (w.game.shared && !resume && !w.game.practice) say(`A shared board${beat} · counts in your stats, not on the leaderboard`, '', 3500); // under practice mode the practice line below says what counts
     else if (w.game.mode === 'daily') say(`${dayPossessive(w.game.daily)} Daily Grid${beat || ' · the same board for everyone'} · one try`, '', 3500);
-    else if (w.game.relics && !resume && w.game.level === 1) say('Relics run · beat a level to choose a relic', '', 3000);
     else if (challenge()) { /* the rule line over the board says the twist; nothing under the board */ }
     else if (practiceLive()) say(`Practice board${beat} · Undo on${wordsOption() ? ' · words shown' : ''} · not counted in stats`, '', 3500);
     else if (w.game.practice && w.game.mode !== 'daily') say(`Practice board${beat} · not counted in stats`, '', 3500); // marked practice earlier, the setting since switched off
@@ -484,13 +483,15 @@ export function initWordMode(ctx) {
     const st = w.game.state;
     if (!goalReached() && (isBoardFull(st) || st.turns >= turnLimit(st) || (w.game.retry && finalScore(st) >= w.game.goal) || deadEnd(st))) finish(true); // any mode: a board saved with its last turn spent (or run dry under a challenge's rules) is scored on resume
     const twistToShow = !!dailyTwist() && !w.game.twistSeen && !w.over; // the twist explained once, over the fresh board (after the tutorial, when this is the first game)
+    const runToShow = !resume && !opts.replay && !opts.retry && !w.over && isLevels() && w.game.level === 1 && !!((w.game.perks && !w.game.perks.retry) || w.game.relics); // a new run's first board: the kind of run explained the same way
     // the very first game on this device opens the tutorial once; the ? button brings it back any time
     if (!resume && !ctx.store.settings.tutorialSeen) {
       ctx.store.settings.tutorialSeen = true;
       ctx.saveStore(ctx.store);
       const game = w.game;
-      ctx.openTutorial(w.game.size, { mode: w.game.mode, goal: w.game.goal, perks: !!w.game.perks, relics: !!w.game.relics, twist: w.game.twist || null, turns: turnLimit(w.game.state), freeMoves: !!(rules() && rules().freeMoves), onClose: twistToShow ? () => { if (w.game === game && dailyTwist() && !w.game.twistSeen && !w.over) openTwistDialog(); } : null }); // unless the twist was read meanwhile (the board left and resumed under the tutorial)
+      ctx.openTutorial(w.game.size, { mode: w.game.mode, goal: w.game.goal, perks: !!w.game.perks, relics: !!w.game.relics, twist: w.game.twist || null, turns: turnLimit(w.game.state), freeMoves: !!(rules() && rules().freeMoves), onClose: twistToShow ? () => { if (w.game === game && dailyTwist() && !w.game.twistSeen && !w.over) openTwistDialog(); } : runToShow ? () => { if (w.game === game && !w.over) openRunIntro(); } : null }); // unless the twist was read meanwhile (the board left and resumed under the tutorial)
     } else if (twistToShow) openTwistDialog();
+    else if (runToShow) openRunIntro();
   }
 
   // ---------------------------------------------------------------------------
@@ -1016,11 +1017,11 @@ export function initWordMode(ctx) {
     return idx(r, c);
   }
 
-  const diagonalSwaps = () => !!(w.game && w.game.state.perk && w.game.state.perk.diagonalSwap); // the Diagonal Swap card is in play
+  const diagonalSwaps = () => !!(w.game && w.game.state.perk && w.game.state.perk.diagonalSwap); // the Corner Cutter card is in play
 
   /**
    * The neighbour a drag would drop the tile onto, as { cell, dr, dc } (its offset from the dragged cell), or null.
-   * Along the dominant axis the drag must have travelled SWAP_TRAVEL without too much wobble. With Diagonal Swap in
+   * Along the dominant axis the drag must have travelled SWAP_TRAVEL without too much wobble. With Corner Cutter in
    * play, a drag that goes nearly as far across as along (DIAG_RATIO), at least DIAG_TRAVEL each way, takes the
    * corner instead; from an edge where that corner is off the board, the side neighbour as usual.
    */
@@ -1771,7 +1772,7 @@ export function initWordMode(ctx) {
       case 'hint':
         return flag('hint', true, 'Hint: the best word you could lock is lit up for the rest of the level');
       case 'diagonal-swap':
-        return flag('diagonalSwap', true, 'Diagonal Swap: drag a tile corner to corner to swap with a diagonal neighbour');
+        return flag('diagonalSwap', true, 'Corner Cutter: drag a tile corner to corner to swap with a diagonal neighbour');
       case 'gold-rush':
         g.history.push(cardSnapshot(st, id, paid, true)); // so Rewind can take the card back
         g.perks.goldRush = true;
@@ -2218,7 +2219,22 @@ export function initWordMode(ctx) {
     $('#w-twist-title').textContent = tw.name;
     $('#w-twist-text').textContent = tw.text(w.game.size);
     $('#w-twist-where').textContent = twistWhere();
-    dlg.hidden = false;
+    openSheet(dlg);
+    $('#w-twist-play').focus();
+  }
+
+  /** A new run's first board: the kind of run explained over it, in the sheet the twists use (Play, ✕ or a tap outside closes it). */
+  function openRunIntro() {
+    const g = w.game;
+    const n = g.size;
+    const relics = !!g.relics;
+    $('#w-twist-fam').textContent = 'Multi Round';
+    $('#w-twist-title').textContent = relics ? 'Relics run' : 'Gold run';
+    $('#w-twist-text').textContent = relics
+      ? `Beat a level and you are offered two relics: keep one, and it is yours for the rest of the run. A relic is always on, laid on random tiles each level, or an active you use once per level from the ✦ button in the header, at no turn cost. The goal climbs by a fixed step, ${relicGoal(1, n)} at level 1 and ${relicGoal(2, n) - relicGoal(1, n)} more each level; miss one and the run is over.`
+      : `Every turn you have to spare when a level's goal is reached is one gold (◆). The ◆ button in the header opens the shop at any time: each card can be bought once per run and plays the moment you buy it. Reach the goal (${goalFor(1, n)} at level 1) to pass the level; run out of turns below it and the run ends.`;
+    $('#w-twist-where').textContent = relics ? 'Stats keeps your top level and best score with relics.' : 'Stats keeps your top level and best score with gold.';
+    openSheet($('#w-twist'));
     $('#w-twist-play').focus();
   }
 
@@ -2244,7 +2260,7 @@ export function initWordMode(ctx) {
 
   /** The dialog taken down without being read: on leaving the board or starting another, it comes back with the grid. */
   function hideTwistDialog() {
-    $('#w-twist').hidden = true;
+    closeSheet($('#w-twist'));
   }
 
   /** Buy a card in the shop: the gold goes and the card leaves the deck for the run; it plays at once. */
@@ -2905,7 +2921,7 @@ export function initWordMode(ctx) {
     let isBest = false;
     let twistBest = false; // a twisted board's own best: per size and twist
     if (!g.replay && !g.practice) {
-      isBest = !perkGame && !relicGame && !ch && !g.twist && (store.word[bestKey] == null || total > store.word[bestKey]); // the personal best is the base game's: no cards, no relics, no twist
+      isBest = !perkGame && !relicGame && !ch && !g.twist && g.mode !== 'levels' && (store.word[bestKey] == null || total > store.word[bestKey]); // the personal best is the base game's: no cards, no relics, no twist, and no run (a run started in practice mode plays plain; Multi Round keeps its boards to itself)
       if (isBest) store.word[bestKey] = total;
       store.word.gamesPlayed++;
       if (ch) {
@@ -3026,7 +3042,8 @@ export function initWordMode(ctx) {
       title = won ? 'Goal reached!' : 'Game over';
       line = `Level ${g.retry.level} retry · Goal ${g.goal} ${won ? 'reached' : 'missed'}`;
     } else if (g.replay) {
-      line = `${beatBoard ? `Beat previous best (${previousOnBoard})` : `Short of previous best (${previousOnBoard})`} · (Not counted in stats)`;
+      const prev = previousOnBoard ?? (g.ofDay && store.word.dailies && typeof (store.word.dailies[g.ofDay] || {}).score === 'number' ? store.word.dailies[g.ofDay].score : undefined); // a day replayed from the archive after a reset of the per-board bests: the day's own score stands in
+      line = `${prev === undefined ? 'Replay' : total > prev ? `Beat previous best (${prev})` : `Short of previous best (${prev})`} · (Not counted in stats)`;
     } else {
       const twisted = !!(g.twist && TWIST_BY_ID[g.twist]); // a board with a twist is measured against that twist's own best, not the personal best
       const best = twisted ? (store.word.twistBests || {})[`${g.size}:${g.twist}`] : store.word[bestKey];
@@ -3718,9 +3735,8 @@ export function initWordMode(ctx) {
   for (const b of document.querySelectorAll('#w-tilemenu .tm-btn')) b.addEventListener('click', () => onMenuAction(b.dataset.act));
   document.addEventListener('keydown', (e) => {
     if ($('#screen-word').hidden) return;
-    if (e.key === 'Tab' && !$('#w-twist').hidden) { // the twist dialog holds the focus: Play is its one control
-      e.preventDefault();
-      $('#w-twist-play').focus();
+    if (e.key === 'Tab' && !$('#w-twist').hidden) { // the intro sheet holds the focus: its close and its Play
+      trapTab(e, $('#w-twist'));
       return;
     }
     if (e.key !== 'Escape') return;
@@ -3791,6 +3807,10 @@ export function initWordMode(ctx) {
   }
   $('#w-carddialog-close').addEventListener('click', closeCardDialog);
   $('#w-twist-play').addEventListener('click', closeTwistDialog);
+  $('#w-twist-close').addEventListener('click', closeTwistDialog);
+  $('#w-twist').addEventListener('click', (e) => {
+    if (e.target === $('#w-twist')) closeTwistDialog(); // a tap outside the sheet closes it, read
+  });
   $('#w-carddialog').addEventListener('click', (e) => {
     if (e.target === $('#w-carddialog')) closeCardDialog();
   });

@@ -30,7 +30,7 @@ export function defaultStore() {
     bestTotal: null,
     history: [],
     beatPar: [],
-    settings: { numerals: false, practice: false, showWords: false, sound: true }, // practice: Undo on, nothing counted; showWords: its word list
+    settings: { numerals: false, practice: false, showWords: false, sound: true, topLayout: 'classic' }, // practice: Undo on, nothing counted; showWords: its word list; topLayout: the top bar look on trial
     currentGame: null,
     word: { gamesPlayed: 0, best: null, history: [], dailyEpoch: DAILY_EPOCH },
     wordGame: null, // a Single or Multi Round in progress
