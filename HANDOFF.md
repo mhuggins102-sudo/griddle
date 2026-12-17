@@ -1,5 +1,49 @@
 # Handoff notes (session of 15 Nov 2026, updated 18 Nov)
 
+17 Dec (Twists under Free Play; the perk modes hidden): `SHOW_PERK_MODES` (false, top of js/ui.js) hides the Base / Advanced
+switch (`#opt-perks-seg`), the Relics row (`#opt-relics-row`), help chapters `#help-ch-perks` / `#help-ch-relics` (the
+visible chapters renumbered at boot), the leaderboard's Top level tab (`levelBoards: false` → `#lb-kind-level-row`), the
+Stats' Top level and Cards used tiles and its Base / Advanced kinds; a saved `settings.perks` / `relics` is cleared at boot.
+The Free Play sheet's second switch is Base / Twists (`#opt-twist-seg`, `syncTwistSeg`): Twists opens the picker
+`#twistpick` (`openTwistPicker`, Random first then `TWISTS`; Escape or ✕ without a choice → Base; the label reopens it
+once a twist is chosen, after a `setTimeout` so the label's own click has given the radio the focus); `settings.freeTwist`
+(null | 'random' | id), `freeTwistOpts()` → `startMode` passes `twist`/`twistPick` ('fixed' | 'random'; Random draws
+`pickTwist(settings.lastFreeTwist)`). js/wordui.js `startGame`: `twistId` for a free or levels board (never with a
+challenge; a relic/perk run is skipped when a twist is on), `applyDailyTwist(state, { key: daily ? day : String(drawSeed)
+})`, `explainTwist` once per twist on the device (`settings.twistShown`; a daily always explains), `game.twist` /
+`twistPick` / `twistSeen`; `nextTwist(g)` for New board / New run (same twist, or another at random after Random);
+`startNextLevel` carries the twist through the run; the finish keeps `word.twistBests["size:twist"]` and `bestTwist5/6`,
+sets no personal best, the result line is "New Long Haul best!" / "Long Haul best: N"; `sharePayload` adds the twist
+to the line and the link (`&twist=`, js/share.js `shareLink` / `parseShareLink`, `error: 'twist'` for an unknown id →
+toast; functions/index.js names it). Leaderboard: `LB_EPOCH` 3 (`migrateScoreBoards` in js/game.js drops pending Twist
+posts without a twist and the `score:N:perks*` cache keys, and re-queues `bestTwistScores(word)` for a named player);
+`queueResult` keys Twist entries by twist and refuses one without; `boardKey` appends `:twist` on score+perks;
+`flush` sends `p_twist` on Twist entries only (a server from before the column still takes the rest) and keeps a stuck
+twist entry from blocking the plain ones; `fetchBoard` sends `p_twist` for one twist's board. The sheet: Daily has
+Today / Yesterday / Earlier (`#lb-day-earlier`, the day picker `#lb-daypick` built from `calendarWeeks` with
+`dailyRecords`, `view.pickedDay`, `viewDay()`; closed without a day → Today; Done closes both), High scores on Twist shows
+`#lb-twist` (`view.twistId`, `shownTwist()` names the status); `defaultBoards`/`allBoards` skip the level boards.
+Stats (js/ui.js): `stats.kind` all | daily | free (base | advanced with the flag), `stats.twist` all | base | id
+(`#stats-twist`), `twistRows()` (each twist's best and games; the stored bests join under All games), `twistsHtml` (a
+`.stats-twists` details), the Best twist tile, the recent rows name the twist. Schema: `leaderboard.twist text not null
+default ''` in the PK and the index `leaderboard_board_twist_idx`; `submit_score(…, p_twist default null)` requires a
+twist on the Twist board and stores '' elsewhere; `get_leaderboard(…, p_twist default null)` on the Twist board without a
+twist gives each player's best across twists (twistless rows excluded) and with one that twist's rows; the old signatures
+are dropped (verified on a local Postgres 16: fresh install, rerun, upgrade from the previous schema). Tests in
+test/leaderboard.test.js, test/store.test.js, test/daily-twists.test.js, test/share.test.js, test/functions.test.js;
+probes `.scratch/freetwist.cjs`, `.scratch/lbsheet.cjs`, `.scratch/stats.cjs`, `.scratch/rulebook.cjs` (the older
+`share.cjs`, `wordpop.cjs` and `lbcache.cjs` were brought up to date: the twist dialog dismissed, the per-twist result
+line, the Free Play stats kind, three boards prefetched, Base / Twist). Rulebook: chapter 1 points at the Twists chapter,
+the perk asides in chapters 2 and 3 are `.perk-only` spans hidden with the flag, Scoring mentions a twist's points,
+Challenges speak of "a rule of their own" (not a twist). Tutorial (js/tutorial.js): `opts.twist` (from both
+`openTutorial` calls in js/wordui.js and the rulebook's button) names the board's twist on the first page and the last
+page is `twistPage` unless a perk or Relics run is in play. The review's fixes: `closeDayPicker(quiet)` reloads the
+board the day switch names (`view.loadedKey`), today's and yesterday's calendar cells are their own switches; `TWIST_BY_ID`
+has a null prototype ('constructor' is no twist); a board from a link sets no `twistBests` entry, its history entry is
+`shared: true` and `bestTwistScores` skips it; `openFreePlay` and `resetData` call `syncTwistSeg`; `closeFreePlay` closes
+the picker with the sheet; `trapTab(e, dlg)` in js/sheet.js holds the focus in `#twistpick`, `#lb-daypick` and
+`#stats-cards`; the Stats re-render gives the focus back to the filter control that had it.
+
 15 Dec (after the twists): the review's fixes (commit 58505ab "Daily twists: review fixes"): the twist dialog line sits after the
 start-of-board message chain and, on a device's first game, waits for the tutorial (`onClose` in js/tutorial.js `open`);
 a replay of a daily carries `twist`/`twistDay` into `start` (w.lastBoard records `daily` and `twist`), re-lays the twist with
@@ -220,10 +264,13 @@ Branch: `claude/gesture-ui` (deployed from there). Everything below is committed
 
 ## One thing you still have to do yourself
 
-Run the current `supabase/schema.sql` again in the Supabase SQL Editor (paste the whole file). Every
-statement checks first, so a rerun only adds what is missing: this time the `daily_leaderboard` table,
-`submit_daily` and `get_daily`, and the rename/remove functions learning to cover daily rows. Until it is
-run, a daily grid's post sits in the player's outbox and is retried later (the plain score still posts).
+Once the merge is live, in the Supabase SQL Editor: `delete from public.daily_leaderboard;` (the grids were
+redrawn on 14 Dec) and `delete from public.leaderboard where kind = 'score' and perks;` (the old Advanced
+scores, which the Twist board would otherwise show as twistless rows), then run the current
+`supabase/schema.sql` again (paste the whole file). Every statement checks first, so a rerun only adds
+what is missing: this time the `twist` column, its key and index, and the `submit_score` /
+`get_leaderboard` functions that take a twist. Until it is run, a twisted board's post sits in the
+player's outbox and is retried later (the plain scores and the daily grids still post).
 
 ## Done this session
 

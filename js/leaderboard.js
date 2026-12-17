@@ -1,12 +1,13 @@
-// GridLock leaderboard: eight boards (5x5 and 6x6, with and without perk cards, best single-board score and
-// highest level reached) plus one per day for the daily grid, each a top 10 kept in Supabase and read and
-// written with plain fetch through the functions in supabase/schema.sql. The player is a random id made on the device plus a chosen name; results wait in
+// GridLock leaderboard: the score boards (5x5 and 6x6; Base for plain boards, Twist for boards played with a
+// twist, kept per twist and read as one board or twist by twist), the level boards (with and without perk cards)
+// and one board per day for the daily grid, each a top 10 kept in Supabase and read and written with plain fetch
+// through the functions in supabase/schema.sql. The player is a random id made on the device plus a chosen name; results wait in
 // an outbox until the player has a name and the network is there. A player who stays anonymous sends
 // nothing. Replays never count.
 
 import { SUPABASE_URL, SUPABASE_KEY } from './leaderboard-config.js';
-import { openSheet, closeSheet } from './sheet.js';
-import { dailyKey, shiftDay, dailySpec, isDailyKey, dailyRecords, dayPossessive, DAILY_FIRST, TWIST_BY_ID } from './daily.js';
+import { openSheet, closeSheet, trapTab } from './sheet.js';
+import { dailyKey, shiftDay, dailySpec, isDailyKey, dailyRecords, dayPossessive, dayLabel as dayName, dayPlayed, archiveMonths, calendarWeeks, DAILY_FIRST, TWISTS, TWIST_BY_ID } from './daily.js';
 
 export const NAME_MAX = 16;
 export const TOP_N = 10;
@@ -39,9 +40,9 @@ export function defaultIdentity() {
 }
 
 /**
- * Put a result in the outbox, in place: one entry per board (size, kind, perks), the highest value wins. An
- * entry from before the perk boards has no perks flag and belongs to the plain boards. Returns true if
- * anything changed.
+ * Put a result in the outbox, in place: one entry per board (size, kind, perks, and the twist on the Twist
+ * board), the highest value wins. An entry from before the perk boards has no perks flag and belongs to the
+ * plain boards; a Twist entry names its twist or goes nowhere. Returns true if anything changed.
  */
 export function queueResult(pending, entry) {
   if (!entry || typeof entry.value !== 'number' || !(entry.value >= 0)) return false;
@@ -58,13 +59,17 @@ export function queueResult(pending, entry) {
     return true;
   }
   const perks = !!entry.perks;
-  const i = pending.findIndex((e) => e.size === entry.size && e.kind === entry.kind && !!e.perks === perks);
+  const twist = entry.kind === 'score' && perks ? entry.twist : null; // the Twist board keeps a row per twist
+  if (entry.kind === 'score' && perks && !TWIST_BY_ID[twist]) return false;
+  const fresh = { size: entry.size, kind: entry.kind, perks, value: entry.value };
+  if (twist) fresh.twist = twist;
+  const i = pending.findIndex((e) => e.size === entry.size && e.kind === entry.kind && !!e.perks === perks && (e.twist || null) === twist);
   if (i < 0) {
-    pending.push({ size: entry.size, kind: entry.kind, perks, value: entry.value });
+    pending.push(fresh);
     return true;
   }
   if (entry.value <= pending[i].value) return false;
-  pending[i] = { size: entry.size, kind: entry.kind, perks, value: entry.value };
+  pending[i] = fresh;
   return true;
 }
 
@@ -116,29 +121,49 @@ export function bestPerkScore(word, size) {
   return best;
 }
 
-/** The best score of a daily grid played with a twist, per size: the stored figure (bestTwist5/6) or what the recent history shows; null when there is none. */
+/**
+ * The best score per board size and twist, 'size:twist' → score (a daily grid's twist or one chosen under Free Play):
+ * the stored figures (word.twistBests, kept at each finish) and what the recent history shows, so a best outlives the
+ * history. Only twists the catalogue knows count. The keys come sorted.
+ */
+export function bestTwistScores(word) {
+  const out = {};
+  const take = (size, twist, score) => {
+    if (!TWIST_BY_ID[twist] || typeof score !== 'number' || !(score >= 0)) return;
+    const k = `${size === 6 ? 6 : 5}:${twist}`;
+    if (out[k] == null || score > out[k]) out[k] = score;
+  };
+  for (const [k, v] of Object.entries(word?.twistBests || {})) {
+    const [size, twist] = String(k).split(':');
+    take(Number(size), twist, v);
+  }
+  for (const g of word?.history || []) if (g && g.twist && !g.shared) take(g.size, g.twist, g.score); // a board from a link never posts
+  return Object.fromEntries(Object.keys(out).sort().map((k) => [k, out[k]]));
+}
+
+/** The best score of a board played with any twist, per size: the stored figure (bestTwist5/6) or the best of the twists' own; null when there is none. */
 export function bestTwistScore(word, size) {
   let best = word?.[`bestTwist${size}`];
   if (!(best >= 0)) best = null;
-  for (const g of word?.history || []) {
-    if (!g.twist || g.mode !== 'daily' || (g.size === 6 ? 6 : 5) !== size || !(g.score >= 0)) continue;
-    if (best == null || g.score > best) best = g.score;
+  for (const [k, v] of Object.entries(bestTwistScores(word))) {
+    if (Number(k.split(':')[0]) !== size) continue;
+    if (best == null || v > best) best = v;
   }
   return best;
 }
 
 /**
  * Everything the local stats know that belongs on a board: the best score per size (Base: plain boards and twistless
- * daily grids; Twist: daily grids with a twist) and the highest level per size, with and without perk cards (a perk
- * run posts its levels, not its scores).
+ * daily grids; Twist: a row per twist, daily grids and Free Play boards alike) and the highest level per size, with
+ * and without perk cards (a perk run posts its levels, not its scores).
  */
 export function localBests(word) {
   const out = [];
   if (word?.best != null) out.push({ size: 5, kind: 'score', perks: false, value: word.best });
   if (word?.best6 != null) out.push({ size: 6, kind: 'score', perks: false, value: word.best6 });
-  for (const size of [5, 6]) {
-    const best = bestTwistScore(word, size);
-    if (best != null) out.push({ size, kind: 'score', perks: true, value: best });
+  for (const [k, best] of Object.entries(bestTwistScores(word))) {
+    const [size, twist] = k.split(':');
+    out.push({ size: Number(size), kind: 'score', perks: true, twist, value: best });
   }
   for (const perks of [false, true]) {
     const reached = bestReachedBySize(word, perks);
@@ -154,9 +179,9 @@ export function localBests(word) {
   return out;
 }
 
-/** The key of one board's rows in the cache: the day for a daily grid, else the kind, size and whether perk cards were on. */
-export function boardKey({ kind, size = 5, perks = false, day = null }) {
-  return kind === 'daily' ? `daily:${day}` : `${kind}:${size}:${perks ? 'perks' : 'plain'}`;
+/** The key of one board's rows in the cache: the day for a daily grid, else the kind, size and mode (and on the Twist board, the twist shown, when one is: the board of every twist has none). */
+export function boardKey({ kind, size = 5, perks = false, day = null, twist = null }) {
+  return kind === 'daily' ? `daily:${day}` : `${kind}:${size}:${perks ? 'perks' : 'plain'}${kind === 'score' && perks && twist ? `:${twist}` : ''}`;
 }
 
 /** Keep the newest `max` boards in a cache (an object of key → { rows, at, player }); the rest are dropped. Returns the cache. */
@@ -187,14 +212,16 @@ function randomId() {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
-/** The leaderboard sheet, the name sheet and the outbox. ctx: { store, saveStore, showToast, boardSize, perksOn }. */
+/** The leaderboard sheet, the name sheet and the outbox. ctx: { store, saveStore, showToast, boardSize, perksOn, levelBoards }; levelBoards false hides the Top level boards (perk cards hidden). */
 export function initLeaderboard(ctx) {
   const $ = (sel) => document.querySelector(sel);
   const sheet = $('#leaderboard');
   const nameSheet = $('#lb-name');
   const configured = !!(SUPABASE_URL && SUPABASE_KEY);
   const base = String(SUPABASE_URL).replace(/\/+$/, '');
-  const view = { size: 5, kind: 'daily', perks: false, twist: false, day: 'today', fixedDay: null, loadToken: 0 }; // fixedDay: one day's grid alone, from the result card
+  const levelBoards = ctx.levelBoards !== false;
+  const view = { size: 5, kind: 'daily', perks: false, twist: false, twistId: null, day: 'today', pickedDay: null, fixedDay: null, loadToken: 0 }; // twistId: one twist's rows on the Twist board (null: every twist); pickedDay: the day under Earlier; fixedDay: one day's grid alone, from the result card
+  let pickMonth = null; // the month the day picker shows, 'YYYY-MM'
   /** The second mode of the kind on show: the level boards' Advanced (view.perks, from the perk cards setting), the score boards' Twist (view.twist, Base first). */
   const second = () => (view.kind === 'score' ? view.twist : view.perks);
   const inflight = new Map(); // one request per board (and player) at a time: a second asker shares it
@@ -244,15 +271,17 @@ export function initLeaderboard(ctx) {
   /**
    * Send what is waiting: removals first, then a pending rename, then results oldest first. An entry the
    * server refused (HTTP 400) is dropped; anything else (no network, a server error, a missing key or grant,
-   * a rate limit) keeps it for next time. A daily entry kept that way does not hold up the plain entries
-   * behind it (the daily functions may not be on the server yet); the other dailies wait for the next pass. The identity is read afresh at every step, so a reset or a change
-   * of mind while a request is in flight is honoured. Resolves to the number of requests that went through.
+   * a rate limit) keeps it for next time. A daily or Twist entry kept that way does not hold up the plain entries
+   * behind it (the daily functions, or the twist column, may not be on the server yet); the others of its kind wait
+   * for the next pass. The identity is read afresh at every step, so a reset or a change of mind while a request is
+   * in flight is honoured. Resolves to the number of requests that went through.
    */
   function flush() {
     if (flushing) return flushing;
     flushing = (async () => {
       let sent = 0;
-      let skipDaily = false; // a daily entry the server kept us waiting on this pass: the rest still go
+      const stuck = new Set(); // the shapes of entry the server kept us waiting on this pass ('daily', 'twist'): the plain ones still go
+      const shape = (x) => (x.kind === 'daily' ? 'daily' : x.twist ? 'twist' : 'plain');
       const changed = new Set(); // the boards whose rows the requests sent have changed: fetched afresh at the end
       if (!configured) return sent;
       for (;;) {
@@ -286,17 +315,18 @@ export function initLeaderboard(ctx) {
           ctx.saveStore(ctx.store);
           continue;
         }
-        const e = skipDaily ? id.pending.find((x) => x.kind !== 'daily') : id.pending[0];
+        const e = id.pending.find((x) => !stuck.has(shape(x)));
         if (!e) break;
         try {
           if (e.kind === 'daily') await rpc('submit_daily', { p_player: id.playerId, p_name: id.name, p_day: e.day, p_size: e.size, p_value: e.value });
-          else await rpc('submit_score', { p_player: id.playerId, p_name: id.name, p_size: e.size, p_kind: e.kind, p_perks: !!e.perks, p_value: e.value });
+          else await rpc('submit_score', { p_player: id.playerId, p_name: id.name, p_size: e.size, p_kind: e.kind, p_perks: !!e.perks, p_value: e.value, ...(e.twist ? { p_twist: e.twist } : {}) }); // the twist named only on a Twist entry: a server from before the column still takes the rest
           sent++;
           changed.add(boardKey(e));
+          if (e.twist) changed.add(boardKey({ ...e, twist: null })); // the board of every twist changed too
         } catch (err) {
           if (!rejected(err)) {
-            if (e.kind !== 'daily') break;
-            skipDaily = true; // the daily functions may not be on the server yet: the plain entries behind it still go out
+            if (shape(e) === 'plain') break;
+            stuck.add(shape(e)); // the daily functions or the twist column may not be on the server yet: the plain entries behind it still go out
             continue;
           }
         }
@@ -321,17 +351,18 @@ export function initLeaderboard(ctx) {
   /**
    * A board just finished. score is its final score; levelReached is the level the run stands at after this
    * board (the next level if it was passed, this one if not), or 0 outside a run; perks marks a run with perk
-   * cards, which has a level board of its own and posts no score; twist marks a daily grid with a twist, whose
-   * score goes to the Twist board (the perks flag of the score boards) instead of Base; daily is the day key of a
-   * daily grid, which goes to that day's board as well; replay marks a replay or retry, which never counts. The first time, the player is asked for a
-   * name (prompt false defers that question, for a board scored while leaving the screen); after that
+   * cards, which has a level board of its own and posts no score; twist is the id of the twist the board was
+   * played with (a daily grid's or one chosen under Free Play), whose score goes to the Twist board (the perks flag
+   * of the score boards), under that twist, instead of Base; daily is the day key of a daily grid, which goes to
+   * that day's board as well; replay marks a replay or retry, which never counts. The first time, the player is
+   * asked for a name (prompt false defers that question, for a board scored while leaving the screen); after that
    * results go out.
    */
-  function afterBoard({ size, score, levelReached = 0, perks = false, twist = false, daily = null, replay = false, prompt = true }) {
+  function afterBoard({ size, score, levelReached = 0, perks = false, twist = null, daily = null, replay = false, prompt = true }) {
     if (replay || !configured) return; // replays never count; without a project there is nothing to post to
     const id = identity();
     if (id.status === 'anonymous') return;
-    let changed = !perks && queueResult(id.pending, { size, kind: 'score', perks: !!twist, value: score }); // Base, or the Twist board for a twisted daily; a perk run's score goes nowhere
+    let changed = !perks && queueResult(id.pending, { size, kind: 'score', perks: !!twist, twist: twist || undefined, value: score }); // Base, or the Twist board under the board's twist; a perk run's score goes nowhere
     if (levelReached > 0) changed = queueResult(id.pending, { size, kind: 'level', perks: !!perks, value: levelReached }) || changed;
     if (daily) changed = queueResult(id.pending, { kind: 'daily', day: daily, size, value: score }) || changed;
     if (changed) ctx.saveStore(ctx.store);
@@ -454,9 +485,9 @@ export function initLeaderboard(ctx) {
     const gen = generation;
     const sharing = inflight.get(tag);
     if (!fresh && sharing && sharing.gen === gen) return sharing.p;
-    const [kind, a, b] = key.split(':');
+    const [kind, a, b, c] = key.split(':');
     const started = Date.now();
-    const req = kind === 'daily' ? rpc('get_daily', { p_day: a, p_player: player }) : rpc('get_leaderboard', { p_size: Number(a), p_kind: kind, p_perks: b === 'perks', p_player: player });
+    const req = kind === 'daily' ? rpc('get_daily', { p_day: a, p_player: player }) : rpc('get_leaderboard', { p_size: Number(a), p_kind: kind, p_perks: b === 'perks', p_player: player, ...(c ? { p_twist: c } : {}) }); // one twist's board names it; the board of every twist, and the others, do not (a server from before the column still answers those)
     const p = req
       .then((rows) => {
         if (gen === generation) remember(key, player, rows, started); // rows read before a rename or removal are not kept
@@ -475,13 +506,15 @@ export function initLeaderboard(ctx) {
     const size = ctx.boardSize && ctx.boardSize() === 6 ? 6 : 5;
     const perks = !!(ctx.perksOn && ctx.perksOn());
     const today = dailyKey();
-    return [boardKey({ kind: 'daily', day: today }), boardKey({ kind: 'daily', day: shiftDay(today, -1) }), boardKey({ kind: 'score', size, perks: false }), boardKey({ kind: 'level', size, perks })]; // the score board opens on Base
+    const out = [boardKey({ kind: 'daily', day: today }), boardKey({ kind: 'daily', day: shiftDay(today, -1) }), boardKey({ kind: 'score', size, perks: false })]; // the score board opens on Base
+    if (levelBoards) out.push(boardKey({ kind: 'level', size, perks }));
+    return out;
   }
 
-  /** Every board the sheet's switches reach: the default ones first, then the other sizes and perk settings. */
+  /** Every board the sheet's switches reach: the default ones first, then the other sizes and modes (the Twist board across every twist; one twist's rows are fetched when chosen). */
   function allBoards() {
     const out = defaultBoards();
-    for (const kind of ['score', 'level']) for (const size of [5, 6]) for (const perks of [false, true]) {
+    for (const kind of levelBoards ? ['score', 'level'] : ['score']) for (const size of [5, 6]) for (const perks of [false, true]) {
       const k = boardKey({ kind, size, perks });
       if (!out.includes(k)) out.push(k);
     }
@@ -505,20 +538,23 @@ export function initLeaderboard(ctx) {
     }
   }
 
-  /** The day the daily view shows, as a key. */
-  const viewDay = () => view.fixedDay || (view.day === 'yesterday' ? shiftDay(dailyKey(), -1) : dailyKey());
+  /** The day the daily view shows, as a key: the result card's day, the one picked under Earlier, yesterday or today. */
+  const viewDay = () => view.fixedDay || (view.day === 'earlier' && view.pickedDay ? view.pickedDay : view.day === 'yesterday' ? shiftDay(dailyKey(), -1) : dailyKey());
   /** "Today's", "Yesterday's" or the date, for a day key. */
   const dayLabel = (key) => dayPossessive(key);
+  /** The twist shown on the Twist board, from the catalogue, or null for every twist. */
+  const shownTwist = () => (view.kind === 'score' && view.twist && view.twistId && TWIST_BY_ID[view.twistId]) || null;
 
   function describe() {
     if (view.kind === 'daily') return `${dayLabel(viewDay())} daily grid`;
-    return `${view.size}×${view.size} · ${modeName().toLowerCase()} · ${view.kind === 'score' ? 'high scores' : 'top level'}`;
+    const tw = shownTwist();
+    return `${view.size}×${view.size} · ${tw ? tw.name.toLowerCase() : modeName().toLowerCase()} · ${view.kind === 'score' ? 'high scores' : 'top level'}`;
   }
 
-  /** The second mode: Twist on the score boards (daily grids with a twist), Advanced on the level boards (runs with perk cards); Base is the other. */
+  /** The second mode: Twist on the score boards (boards played with a twist), Advanced on the level boards (runs with perk cards); Base is the other. */
   const modeName = () => (second() ? (view.kind === 'score' ? 'Twist' : 'Advanced') : 'Base');
 
-  /** The switches that apply: size and mode for the boards (the second mode named for the kind), the day for the daily grid. */
+  /** The switches that apply: size and mode for the boards (the second mode named for the kind), the twist on the Twist board, the day for the daily grid (Earlier named for the day picked). */
   function syncControls() {
     const daily = view.kind === 'daily';
     $('#leaderboard .lb-size-seg').hidden = daily;
@@ -526,7 +562,90 @@ export function initLeaderboard(ctx) {
     $('#leaderboard .lb-day-seg').hidden = !daily;
     $('#lb-perks-on').nextElementSibling.textContent = view.kind === 'score' ? 'Twist' : 'Advanced';
     $(`#lb-perks-${second() ? 'on' : 'off'}`).checked = true; // each kind keeps its own second mode
-    $('#leaderboard .lb-perks-seg').setAttribute('aria-label', view.kind === 'score' ? 'Mode: Base (free play and twistless daily grids), Twist (daily grids with a twist)' : 'Mode: Base without perk cards, Advanced with them');
+    $('#leaderboard .lb-perks-seg').setAttribute('aria-label', view.kind === 'score' ? 'Mode: Base (free play and twistless daily grids), Twist (boards played with a twist)' : 'Mode: Base without perk cards, Advanced with them');
+    const twistSel = $('#lb-twist');
+    twistSel.hidden = !(view.kind === 'score' && second());
+    twistSel.value = shownTwist() ? view.twistId : '';
+    $(`#lb-day-${['today', 'yesterday', 'earlier'].includes(view.day) ? view.day : 'today'}`).checked = true;
+    $('#lb-day-earlier').nextElementSibling.textContent = view.pickedDay ? dayName(view.pickedDay) : 'Earlier';
+  }
+
+  // ---- the day picker: a calendar over the sheet, for an earlier day's daily grid ----------------------
+
+  /** Open the calendar on the month of the day shown (or today's); the day shown is outlined. */
+  function openDayPicker() {
+    const dlg = $('#lb-daypick');
+    if (!dlg.hidden) return;
+    const months = archiveMonths();
+    const want = (view.pickedDay || dailyKey()).slice(0, 7);
+    pickMonth = months.includes(want) ? want : months[months.length - 1];
+    renderDayPicker();
+    dlg.hidden = false;
+    const grid = $('#lb-daypick-grid');
+    (grid.querySelector('.cal-day.picked') || grid.querySelector('.cal-day.today') || grid.querySelector('button.cal-day')).focus();
+  }
+
+  /** The month on show: every day from the first grid to today is a button (a day played shows its score, a twisted day its dot); the rest are dimmed. */
+  function renderDayPicker() {
+    const today = dailyKey();
+    const months = archiveMonths(today);
+    const i = months.indexOf(pickMonth);
+    const [y, m] = pickMonth.split('-').map(Number);
+    $('#lb-daypick-month').textContent = new Date(y, m - 1, 1, 12).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+    $('#lb-daypick-prev').disabled = i <= 0;
+    $('#lb-daypick-next').disabled = i < 0 || i >= months.length - 1;
+    const recs = dailyRecords(ctx.store.word);
+    const shown = viewDay();
+    const grid = $('#lb-daypick-grid');
+    grid.innerHTML = calendarWeeks(y, m).flat().map((key) => {
+      if (!key) return '<span class="cal-day off"></span>';
+      const day = Number(key.slice(-2));
+      const out = key > today ? 'future' : key < DAILY_FIRST ? 'before' : null;
+      const spec = out ? null : dailySpec(key);
+      const tw = spec && spec.twist ? TWIST_BY_ID[spec.twist] : null;
+      const played = !out && dayPlayed(recs, key);
+      const what = spec ? ` (${spec.size}×${spec.size}${tw ? `, ${tw.name}` : ''})` : '';
+      const label = `${dayPossessive(key, today)} grid${what}${played ? `: ${recs[key].score} points` : out === 'future' ? ': not yet' : out === 'before' ? ': before the first grid' : ''}`;
+      const cls = `cal-day ${out || 'day'}${played ? ' played' : ''}${key === today ? ' today' : ''}${tw ? ' twisted' : ''}${key === shown ? ' picked' : ''}`;
+      const title = spec ? ` title="${spec.size}×${spec.size}${tw ? ` · ${tw.name}` : ''}"` : '';
+      return out
+        ? `<span class="${cls}" aria-label="${label}"><b>${day}</b><small></small></span>`
+        : `<button type="button" class="${cls}" data-day="${key}" aria-label="${label}" aria-pressed="${key === shown}"${title}><b>${day}</b><small>${played ? recs[key].score : ''}</small></button>`;
+    }).join('');
+    for (const b of grid.querySelectorAll('button.cal-day')) b.addEventListener('click', () => pickDay(b.dataset.day));
+  }
+
+  function stepPickMonth(dir) {
+    const months = archiveMonths();
+    const i = months.indexOf(pickMonth) + dir;
+    if (i < 0 || i >= months.length) return;
+    pickMonth = months[i];
+    renderDayPicker();
+  }
+
+  /** A day chosen: the daily view shows its board, under Earlier (today's and yesterday's cells are their own switches). */
+  function pickDay(key) {
+    if (!isDailyKey(key)) return;
+    const today = dailyKey();
+    if (key === today) view.day = 'today';
+    else if (key === shiftDay(today, -1)) view.day = 'yesterday';
+    else {
+      view.pickedDay = key;
+      view.day = 'earlier';
+    }
+    closeDayPicker();
+  }
+
+  /** The picker closed, with or without a choice: without a day under Earlier, the switch goes back to Today; the board on show follows the switch. quiet: the sheet is closing too. */
+  function closeDayPicker(quiet = false) {
+    const dlg = $('#lb-daypick');
+    if (dlg.hidden) return;
+    dlg.hidden = true;
+    if (view.day === 'earlier' && !view.pickedDay) view.day = 'today';
+    syncControls();
+    if (quiet || sheet.hidden) return;
+    document.querySelector('input[name="lb-day"]:checked').focus();
+    if (view.kind === 'daily' && boardKey({ kind: 'daily', day: viewDay() }) !== view.loadedKey) load(); // the day under the switch changed: a day picked, or Today again
   }
 
   /** Show the board the sheet is on: the rows it remembers at once, if any, then the server's when they arrive (no redraw when they are the same). */
@@ -542,7 +661,8 @@ export function initLeaderboard(ctx) {
     const id = identity();
     const player = id.status === 'named' ? id.playerId : null;
     const dayKey = viewDay();
-    const key = boardKey({ kind: view.kind, size: view.size, perks: second(), day: dayKey });
+    const key = boardKey({ kind: view.kind, size: view.size, perks: second(), day: dayKey, twist: view.kind === 'score' ? view.twistId : null });
+    view.loadedKey = key; // the board asked for last
     const had = cached(key, player);
     if (had) show(had.rows, id, dayKey);
     else {
@@ -587,7 +707,7 @@ export function initLeaderboard(ctx) {
       if (!rows || !rows.length) parts.push('no scores yet');
       else if (id.status !== 'named') parts.push('join to post your own');
       status.textContent = parts.join(' · ');
-    } else if (!rows || !rows.length) status.textContent = `No ${modeName()} ${view.kind === 'score' ? 'scores' : 'levels'} on the ${view.size}×${view.size} board yet`;
+    } else if (!rows || !rows.length) status.textContent = `No ${shownTwist() ? shownTwist().name : modeName()} ${view.kind === 'score' ? 'scores' : 'levels'} on the ${view.size}×${view.size} board yet`;
     else if (id.status !== 'named') status.textContent = 'Join to post your own results';
     else status.textContent = '';
     list.setAttribute('aria-label', `Top ${TOP_N}, ${describe()}`);
@@ -597,11 +717,12 @@ export function initLeaderboard(ctx) {
     view.fixedDay = null;
     view.kind = 'daily'; // from the home screen the sheet opens on today's daily grid
     view.day = 'today';
+    view.pickedDay = null;
     if (ctx.boardSize) view.size = ctx.boardSize() === 6 ? 6 : 5; // the board chosen on the home screen
     if (ctx.perksOn) view.perks = !!ctx.perksOn(); // and the perk cards setting as it stands (the level boards' Advanced)
-    view.twist = false; // the score boards open on Base, where a player's own free play and daily scores go
+    view.twist = false; // the score boards open on Base, where a player's own plain scores go
+    view.twistId = null; // and the Twist board on every twist
     $(`#lb-size-${view.size}`).checked = true;
-    $(`#lb-day-${view.day}`).checked = true;
     $(`#lb-kind-${view.kind}`).checked = true;
     $('#lb-title').textContent = 'Leaderboard';
     $('#leaderboard .lb-controls').hidden = false;
@@ -625,11 +746,19 @@ export function initLeaderboard(ctx) {
   }
 
   function close() {
+    closeDayPicker(true);
     closeSheet(sheet);
   }
 
   // ---- wiring ----------------------------------------------------------------------------------------
 
+  if (!levelBoards) $('#lb-kind-level-row').hidden = true; // the Top level boards go with the perk cards
+  const twistSel = $('#lb-twist');
+  twistSel.innerHTML = `<option value="">All twists</option>${TWISTS.map((t) => `<option value="${t.id}">${t.name}</option>`).join('')}`;
+  twistSel.addEventListener('change', () => {
+    view.twistId = TWIST_BY_ID[twistSel.value] ? twistSel.value : null;
+    load();
+  });
   $('#btn-leaderboard').addEventListener('click', open);
   $('#btn-lb-close').addEventListener('click', close);
   $('#btn-lb-done').addEventListener('click', close);
@@ -648,6 +777,7 @@ export function initLeaderboard(ctx) {
       const on = document.querySelector('input[name="lb-perks"]:checked').value === 'on';
       if (view.kind === 'score') view.twist = on;
       else view.perks = on;
+      syncControls(); // the twist select goes with the Twist board
       load();
     });
   }
@@ -660,10 +790,26 @@ export function initLeaderboard(ctx) {
   }
   for (const r of document.querySelectorAll('input[name="lb-day"]')) {
     r.addEventListener('change', () => {
-      view.day = document.querySelector('input[name="lb-day"]:checked').value === 'yesterday' ? 'yesterday' : 'today';
-      load();
+      const day = document.querySelector('input[name="lb-day"]:checked').value;
+      view.day = ['yesterday', 'earlier'].includes(day) ? day : 'today';
+      if (view.day === 'earlier') openDayPicker(); // a day from the calendar; closed without one, the switch goes back to Today
+      else load();
     });
   }
+  $('#lb-day-earlier-row').addEventListener('click', () => {
+    if ($('#lb-day-earlier').checked) setTimeout(openDayPicker, 0); // a day chosen already: the label opens the calendar again, once the label has given its radio the focus
+  });
+  $('#lb-daypick-close').addEventListener('click', () => closeDayPicker());
+  $('#lb-daypick').addEventListener('click', (e) => {
+    if (e.target === $('#lb-daypick')) closeDayPicker();
+  });
+  $('#lb-daypick-prev').addEventListener('click', () => stepPickMonth(-1));
+  $('#lb-daypick-next').addEventListener('click', () => stepPickMonth(1));
+  document.addEventListener('keydown', (e) => {
+    if ($('#lb-daypick').hidden) return;
+    if (e.key === 'Tab') trapTab(e, $('#lb-daypick')); // the picker holds the focus
+    else if (e.key === 'Escape') closeDayPicker();
+  });
   $('#btn-lb-name-close').addEventListener('click', closeNameSheet);
   nameSheet.addEventListener('click', (e) => {
     if (e.target === nameSheet) closeNameSheet();

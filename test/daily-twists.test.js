@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TWISTS, TWIST_BY_ID, monthPlan, dailySpec, dailyTwist, applyDailyTwist, twistTag, shiftDay, DAILY_FIRST } from '../js/daily.js';
+import { TWISTS, TWIST_BY_ID, monthPlan, dailySpec, dailyTwist, applyDailyTwist, twistTag, shiftDay, DAILY_FIRST, pickTwist } from '../js/daily.js';
 import { createWordState, dealLetters, perkExtras, lockWord, findWordAt, parseDictionary } from '../js/words.js';
 import { PREMIUM_SQUARES } from '../js/relics.js';
 import { readFileSync } from 'node:fs';
@@ -9,6 +9,11 @@ const dict = parseDictionary(readFileSync(new URL('../data/words.txt', import.me
 
 const count = (plan, pred) => Object.values(plan).filter(pred).length;
 const byTwist = (plan, size) => Object.values(plan).filter((d) => d.size === size && d.twist).map((d) => d.twist);
+
+test('the catalogue has no prototype: an object property name is no twist', () => {
+  for (const k of ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf']) assert.equal(TWIST_BY_ID[k], undefined, k);
+  assert.equal(TWIST_BY_ID['long-haul'].name, 'Long Haul');
+});
 
 test('the catalogue: eleven twists, each with a name, a tag and a text by board size', () => {
   assert.equal(TWISTS.length, 11);
@@ -147,6 +152,23 @@ test('the rule line names the twist: the figures by size, the Bonus Line its lin
   assert.equal(twistTag({ ...spec, twist: 'double-word' }, state), 'the first word through W×2 scores its letters twice, through W×3 three times');
   assert.equal(twistTag({ ...spec, size: 5, twist: 'double-word' }, state), 'W×2: the first word through it scores its letters twice');
   assert.equal(twistTag({ ...spec, twist: null }, state), '');
+});
+
+test('pickTwist draws a twist from the catalogue, never the one excluded; a Free Play twist lays the same board from the same key', () => {
+  const ids = TWISTS.map((t) => t.id);
+  for (let i = 0; i < 40; i++) assert.ok(ids.includes(pickTwist()));
+  for (let i = 0; i < 40; i++) assert.notEqual(pickTwist('heavy'), 'heavy');
+  assert.equal(pickTwist(null, () => 0), ids[0]);
+  assert.equal(pickTwist(null, () => 0.999999), ids[ids.length - 1]);
+  assert.equal(pickTwist(ids[0], () => 0), ids[1], 'the pool closes over the one excluded');
+  assert.equal(pickTwist('nonesuch', () => 1), ids[ids.length - 1], 'a value at the edge still lands in the pool');
+  // a Free Play board's twist is laid from its draw seed as a key, so a replay or a shared link lays it on the same cells
+  const board = 'QUIZABCDEFGHIJKLMNOPRSTUV'.split('');
+  const lay = (key) => applyDailyTwist(createWordState(board.slice(), { A: 1 }, 77), { key, size: 5, twist: 'sticker' }).perk.stickers;
+  assert.deepEqual(lay('77'), lay('77'));
+  assert.equal(Object.keys(lay('77')).length, 1);
+  const cells = new Set(['77', '78', '79', '80', '81', '82'].map((k) => Object.keys(lay(k))[0]));
+  assert.ok(cells.size > 1, 'another key lands the sticker elsewhere');
 });
 
 test('a twisted daily scores through the engine: Heavy Hitters doubles the heavy letters, a Gold Sticker pays every word through it', () => {

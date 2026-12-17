@@ -516,6 +516,7 @@ svg { display: block; }
 /* the stats filters */
 .stats-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
 .stats-filters .seg span { white-space: nowrap; }
+.stats-filters .stats-twist { flex-basis: 100%; width: 100%; } /* the twist, on its own line under the switches */
 .stats-empty { color: var(--muted); font-size: 14px; margin: 8px 0; }
 .stat-summary button:disabled { cursor: default; }
 .stat-summary button:disabled .hud-value { color: var(--muted); }
@@ -1167,6 +1168,13 @@ div.ch-row:active { transform: none; }
 .lb-controls .seg.lb-kind { flex-basis: 100%; } /* daily / high scores / top level take the first row; size and perk cards (or the day) share the second */
 #resume .sheet-foot { display: grid; grid-template-columns: 1fr; gap: 8px; }
 .lb-controls .seg span { padding: 0 6px; white-space: nowrap; }
+.lb-controls .lb-twist { flex-basis: 100%; width: 100%; } /* the twist, under the switches, on the Twist board */
+/* The day picker over the leaderboard: the archive's calendar, every day up to today open to pick, the day shown outlined */
+.daypick { width: min(100%, 400px); }
+.daypick .hint { margin: 0; font-size: 13px; }
+.daypick .cal-nav { margin: 4px 0 0; }
+.cal.cal-pick .cal-day.day { cursor: pointer; }
+.cal.cal-pick .cal-day.picked { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
 .lb-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .lb-list li { display: grid; grid-template-columns: 30px 1fr auto; align-items: center; gap: 10px; min-height: 36px; padding: 3px 12px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); font-size: 15px; }
 .lb-list li.me { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
@@ -1456,6 +1464,15 @@ button.rs-tile:active { background: var(--line); }
 .card-dialog-foot .mk-why { font-size: 12.5px; color: var(--muted); }
 .card-dialog-foot .btn { margin-left: auto; }
 .twist-dialog h3 { padding-right: 0; }
+/* The twist picker over the Free Play sheet: Random, then each twist with its rule; the choice outlined */
+.twistpick { width: min(100%, 400px); }
+.twistpick .hint { margin: 0; font-size: 13px; }
+.twistpick-list { display: flex; flex-direction: column; gap: 6px; overflow: auto; min-height: 0; padding: 2px; margin: -2px; }
+.tw-row { appearance: none; font: inherit; color: inherit; text-align: left; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); cursor: pointer; box-shadow: none; }
+.tw-row .tw-name { font-weight: 800; }
+.tw-row .tw-tag { font-size: 12.5px; color: var(--muted); line-height: 1.3; }
+.tw-row.chosen { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.tw-row:focus-visible { outline: 3px solid var(--select); outline-offset: 2px; }
 .twist-dialog .card-dialog-foot .mk-why { flex: 1; }
 
 /* ===========================================================================
@@ -1741,13 +1758,13 @@ button.rs-tile:active { background: var(--line); }
 :root[data-theme="ink"] .goalbar.celebrate { animation: inkRing 700ms ease; }
 @keyframes inkRing { 0% { box-shadow: 0 0 0 0 rgba(181, 38, 27, 0.5); } 100% { box-shadow: 0 0 0 14px rgba(181, 38, 27, 0); } }
 /* every fixed corner follows the look: Chrome's are sharp, Ink's sharper (the tokens cover the panels, sheets and tiles) */
-:root[data-theme="chrome"] :is(.ch-row, .ch-marathon, .rs-tile, .tilepop, .text-input, .select, .stats-recent, .mk-card, .shop-group, .board.plain.mini, .toast, .tilemenu, .float, .arrow, .btn-icon, .hud-tools .hand-btn) { border-radius: 8px; }
+:root[data-theme="chrome"] :is(.ch-row, .ch-marathon, .rs-tile, .tilepop, .text-input, .select, .stats-recent, .mk-card, .shop-group, .board.plain.mini, .toast, .tilemenu, .float, .arrow, .btn-icon, .hud-tools .hand-btn, .tw-row) { border-radius: 8px; }
 :root[data-theme="chrome"] :is(.logo-tile, .hud-button, .ch-target, .cal-day, .lb-list li, .stat-list li, .stat-summary > div, .stat-summary > button, .stats-card, .formula, .pv-chip, .share code, .board.plain.mini .tile, .tm-btn, .goal, .mode, .seg span, .seg.seg-small span, .switch) { border-radius: 6px; }
 :root[data-theme="chrome"] :is(.chapter-num, .mar-track, .mar-fill, .lw, .chip, .gold-chip, .tile .pbadge, .goalbar-fill, .turntrack span) { border-radius: 4px; }
 :root[data-theme="chrome"] .switch::after { border-radius: 4px; }
 :root[data-theme="chrome"] .sheet-body { border-radius: 10px 10px 0 0; }
 :root[data-theme="chrome"] :is(.result-sheet .sheet-body, .perkpick-card, .tutorial-body) { border-radius: 10px; }
-:root[data-theme="ink"] :is(.ch-row, .ch-marathon, .rs-tile, .tilepop, .text-input, .select, .stats-recent, .mk-card, .shop-group, .board.plain.mini, .toast, .tilemenu, .float, .arrow, .btn-icon, .hud-tools .hand-btn) { border-radius: 4px; }
+:root[data-theme="ink"] :is(.ch-row, .ch-marathon, .rs-tile, .tilepop, .text-input, .select, .stats-recent, .mk-card, .shop-group, .board.plain.mini, .toast, .tilemenu, .float, .arrow, .btn-icon, .hud-tools .hand-btn, .tw-row) { border-radius: 4px; }
 :root[data-theme="ink"] :is(.logo-tile, .hud-button, .ch-target, .cal-day, .lb-list li, .stat-list li, .stat-summary > div, .stat-summary > button, .stats-card, .formula, .pv-chip, .share code, .board.plain.mini .tile, .tm-btn, .goal, .mode, .seg span, .seg.seg-small span, .switch) { border-radius: 3px; }
 :root[data-theme="ink"] :is(.chapter-num, .mar-track, .mar-fill, .lw, .chip, .gold-chip, .tile .pbadge, .goalbar-fill, .turntrack span) { border-radius: 2px; }
 :root[data-theme="ink"] .switch::after { border-radius: 2px; }

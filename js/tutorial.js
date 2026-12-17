@@ -1,5 +1,6 @@
-// Step-by-step tutorial: an intro, one page per move, two on scoring and, when perk cards are on, one on
-// gold and the shop, each with a worked example on a small board of the game's own size, animated with
+// Step-by-step tutorial: an intro (naming the board's twist when it has one), one page per move, two on
+// scoring and a last page on the twists (on gold and the shop instead when a perk run is in play, on the
+// relics in a Relics run), each with a worked example on a small board of the game's own size, animated with
 // the game's tile animations and sounds. The move's result is outlined once it lands. Pure DOM; opened
 // from the in-game help button.
 
@@ -8,6 +9,7 @@ import { createWordState, slideMoves, applyWordAction, letterValue, scoreWord, L
 import { GOAL_START_PERCENT, GOAL_STEP_PERCENT, GOAL_SCHEDULE } from './wordbot.js';
 import { RELIC_GOALS } from './relics.js';
 import { CARDS, cardCost } from './perks.js';
+import { TWIST_BY_ID } from './daily.js';
 import { play, unlockAudio } from './sound.js';
 import { openSheet, closeSheet } from './sheet.js';
 
@@ -203,18 +205,26 @@ export function initTutorial() {
       locked: lockEx.cells,
       html: `<p><strong>Relics</strong> is on (an experimental mode). Beat a level and you are offered <strong>two relics</strong>: keep one, and it stays with you for the rest of the run. A relic is always on, laid on random tiles each level, or an <strong>active</strong> you use once per level from the ✦ button in the header, at no turn cost. Miss a goal and the run is over.</p><p>Boards are dealt at random here and the goal climbs by a fixed step: ${RELIC_GOALS[n].start} at level 1 and ${RELIC_GOALS[n].step} more each level. Relic points are added up in the result card's perks tile. Relics runs are not counted in Stats or on the leaderboard.</p>`,
     };
+    const tw = (opts.twist && TWIST_BY_ID[opts.twist]) || null; // the board's own twist, named on the first page and the last
+    const twistPage = {
+      title: 'Twists',
+      rows: lockEx.rows,
+      locked: lockEx.cells,
+      html: `<p>A <strong>twist</strong> is one extra rule on for the whole board: a bonus for certain words, or marked tiles and lines that pay when a word locks them. Its points go to the word that earns them. ${tw ? `This board's twist is <strong>${tw.name}</strong>: ${tw.text(n)}` : 'Most Daily Grids carry one, explained when the grid opens and named over the board.'}</p><p>Under Free Play, <strong>Twists</strong> lets you practise one on every board, or <strong>Random</strong> for a different twist each time. A board with a twist scores on the Twist leaderboard, under its twist, and keeps a best of its own in Stats.</p>`,
+    };
     const goalLine = opts.mode === 'levels'
       ? `<p>This is <strong>Multi Round</strong>: reach the goal score and the level is passed at once${opts.goal ? ` (this board's goal is <strong>${opts.goal}</strong>)` : ''}. Run out of turns below it and the run ends.</p>`
       : opts.mode === 'daily'
         ? '<p>This is the <strong>Daily Grid</strong>: one board, the same for everyone today, and one try at it. Score as much as you can before the turns run out.</p>'
         : opts.mode === 'challenge'
-          ? '<p>This is a <strong>Challenge</strong>: a board with a twist, written over the board, passed by reaching its target score. Score as much as you can before the turns run out.</p>'
+          ? '<p>This is a <strong>Challenge</strong>: a board with a rule of its own, written over the board, passed by reaching its target score. Score as much as you can before the turns run out.</p>'
         : '<p>This is a <strong>Single Round</strong>: no goal, just score as much as you can before the turns run out.</p>';
+    const twistLine = tw ? `<p>This board carries the <strong>${tw.name}</strong> twist: ${tw.text(n)} (more on the last page).</p>` : '';
     return [
       {
         title: 'Turns and the goal',
         rows: ex.slide.rows,
-        html: `<p>${opts.freeMoves ? 'Here swaps and flicks cost <strong>no turn</strong>; a lock, a draw or a nudge costs one (Wild costs two)' : 'Every move costs <strong>one turn</strong> (Wild costs two)'}, and you get <strong>${turns} turns</strong> on this ${n}×${n} board. Words lock in to bank their points.</p>${goalLine}<p>Next: each of the five moves, with a board where it pays off.</p>`,
+        html: `<p>${opts.freeMoves ? 'Here swaps and flicks cost <strong>no turn</strong>; a lock, a draw or a nudge costs one (Wild costs two)' : 'Every move costs <strong>one turn</strong> (Wild costs two)'}, and you get <strong>${turns} turns</strong> on this ${n}×${n} board. Words lock in to bank their points.</p>${goalLine}${twistLine}<p>Next: each of the five moves, with a board where it pays off.</p>`,
       },
       { title: 'Slide', demo: 'slide', rows: ex.slide.rows, ex: ex.slide, html: `<p><strong>Flick</strong> a row or column: a quick swipe of any of its tiles. The whole line moves one step and the tile pushed off the end wraps round to the start. A slow drag swaps instead.</p><p>${ex.slide.note}</p>` },
       { title: 'Swap', demo: 'swap', rows: ex.swap.rows, ex: ex.swap, html: `<p><strong>Drag</strong> a tile onto one of its four neighbours and let go to swap them. Locked tiles cannot move.</p><p>${ex.swap.note}</p>` },
@@ -234,7 +244,7 @@ export function initTutorial() {
         locked: manyLocked,
         html: `<p>From the <strong>${firstRung}th locked tile</strong> the bonus climbs by 1, 3, 5, 7… per tile: the tiles past ${firstRung - 1}, squared (${ladderText(n)}). Lock all ${cells} with turns to spare and each spare turn adds +${FULL_COVER_TURN_BONUS}. The board here has ${manyLocked.length} locked: +${COVERAGE_LADDER[n][manyLocked.length] || 0}.</p>${opts.relics ? `<p>In Relics the goal is fixed by the level: ${RELIC_GOALS[n].start} at level 1 and ${RELIC_GOALS[n].step} more each level, with no ceiling, and every board is dealt at random (no bot picks it to fit). Your fill bonuses count toward the goal, so crossing words through locked tiles to cover the board is what carries a run, and the relics you keep stack up as the goal climbs.</p>` : `<p>In Multi Round the goal is fixed by the level: ${GOAL_SCHEDULE[n].start} at level 1 and ${GOAL_SCHEDULE[n].step} more each level, with no ceiling. Each board is chosen to fit its goal: a bot plays a few candidates and the one kept is the board whose word points come closest to making the goal ${GOAL_START_PERCENT}% of them at level 1 and ${GOAL_STEP_PERCENT} percentage points more each level. Your fill bonuses count toward the goal, so crossing words through locked tiles to cover the board is what carries a run.</p>`}`,
       },
-      ...(opts.relics ? [relicPage] : opts.perks ? [perkPage] : []), // the mode's own page, last
+      ...(opts.relics ? [relicPage] : opts.perks ? [perkPage] : [twistPage]), // the mode's own page, last: the twists, unless a perk or Relics run is in play
     ];
   }
 
@@ -270,7 +280,7 @@ export function initTutorial() {
 
   let onClose = null; // told when the tutorial closes (the twist dialog of a first daily waits for it)
 
-  /** Open the tutorial for a board size; opts: { mode: 'levels'|'free', goal, perks, onClose } from the game in play (perks adds the perk cards page). */
+  /** Open the tutorial for a board size; opts: { mode: 'levels'|'free'|'daily'|'challenge', goal, perks, relics, twist, turns, freeMoves, onClose } from the game in play (perks or relics swaps the last page for that mode's; twist names the board's twist). */
   function open(n, opts = {}) {
     unlockAudio();
     onClose = typeof opts.onClose === 'function' ? opts.onClose : null;

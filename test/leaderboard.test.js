@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanName, queueResult, bestReachedBySize, bestPerkScore, localBests, listRows, seedReached, defaultIdentity, NAME_MAX, boardKey, pruneCache, CACHE_MAX, bestTwistScore } from '../js/leaderboard.js';
+import { cleanName, queueResult, bestReachedBySize, bestPerkScore, localBests, listRows, seedReached, defaultIdentity, NAME_MAX, boardKey, pruneCache, CACHE_MAX, bestTwistScore, bestTwistScores } from '../js/leaderboard.js';
 import { dailyKey, shiftDay } from '../js/daily.js';
 
 test('cleanName trims, collapses spaces, strips control characters and caps the length', () => {
@@ -68,14 +68,18 @@ test('runs with perk cards have level boards of their own and post no score; a t
   assert.equal(bestPerkScore({ best: 500 }, 5), null); // a plain best is not a perk best
   assert.equal(bestPerkScore({ bestPerks6: 0 }, 6), 0);
   assert.equal(bestTwistScore(word, 5), null, 'a perk score is not a twist score');
-  word.history.push({ mode: 'daily', size: 6, score: 130, twist: 'heavy', daily: '2026-12-16' }, { mode: 'daily', size: 6, score: 90, daily: '2026-12-13' }); // a twisted day and a plain one
-  word.bestTwist5 = 75;
-  assert.equal(bestTwistScore(word, 6), 130);
+  word.history.push({ mode: 'daily', size: 6, score: 130, twist: 'heavy', daily: '2026-12-16' }, { mode: 'daily', size: 6, score: 90, daily: '2026-12-13' }, { mode: 'free', size: 6, score: 140, twist: 'heavy' }, { mode: 'levels', size: 5, level: 2, score: 66, twist: 'long-haul' }); // a twisted day, a plain one, a Free Play board and a level with a twist
+  word.history.push({ mode: 'free', size: 5, score: 200, twist: 'sticker', shared: true }); // a board from a link: in the stats, never on a board
+  word.twistBests = { '5:long-haul': 75, '5:sticker': 50, '6:heavy': 120, '5:nonesuch': 999 }; // the stored bests: beaten by the history's Heavy Hitters board, above its Long Haul one; a twist the catalogue lacks is not posted
+  assert.deepEqual(bestTwistScores(word), { '5:long-haul': 75, '5:sticker': 50, '6:heavy': 140 });
+  assert.equal(bestTwistScore(word, 6), 140);
   assert.equal(bestTwistScore(word, 5), 75);
+  assert.equal(bestTwistScore({ bestTwist5: 80, history: [] }, 5), 80, 'the older figure, with no twist named, still counts for the size');
   assert.deepEqual(localBests(word), [
     { size: 5, kind: 'score', perks: false, value: 100 },
-    { size: 5, kind: 'score', perks: true, value: 75 },
-    { size: 6, kind: 'score', perks: true, value: 130 },
+    { size: 5, kind: 'score', perks: true, twist: 'long-haul', value: 75 },
+    { size: 5, kind: 'score', perks: true, twist: 'sticker', value: 50 },
+    { size: 6, kind: 'score', perks: true, twist: 'heavy', value: 140 },
     { size: 5, kind: 'level', perks: false, value: 8 },
     { size: 5, kind: 'level', perks: true, value: 3 },
     { size: 6, kind: 'level', perks: true, value: 4 },
@@ -86,20 +90,27 @@ test('runs with perk cards have level boards of their own and post no score; a t
   assert.equal(seedReached(word), false);
 });
 
-test('queueResult keeps one entry per board, the perk boards apart, and reads old entries as plain', () => {
+test('queueResult keeps one entry per board, the Twist board per twist, the perk level boards apart, and reads old entries as plain', () => {
   const pending = [{ size: 5, kind: 'score', value: 40 }]; // from before the perk boards: a plain entry
   assert.equal(queueResult(pending, { size: 5, kind: 'score', value: 30 }), false); // lower: nothing
-  assert.equal(queueResult(pending, { size: 5, kind: 'score', perks: true, value: 30 }), true); // another board
+  assert.equal(queueResult(pending, { size: 5, kind: 'score', perks: true, value: 30 }), false, 'a Twist score names its twist or goes nowhere');
+  assert.equal(queueResult(pending, { size: 5, kind: 'score', perks: true, twist: 'nonesuch', value: 30 }), false);
+  assert.equal(queueResult(pending, { size: 5, kind: 'score', perks: true, twist: 'heavy', value: 30 }), true); // another board
+  assert.equal(queueResult(pending, { size: 5, kind: 'score', perks: true, twist: 'sticker', value: 20 }), true); // and another: each twist its own
+  assert.equal(queueResult(pending, { size: 5, kind: 'score', perks: true, twist: 'heavy', value: 25 }), false); // lower on its twist
+  assert.equal(queueResult(pending, { size: 5, kind: 'score', perks: true, twist: 'heavy', value: 45 }), true); // higher: replaces
   assert.equal(queueResult(pending, { size: 5, kind: 'score', value: 55 }), true); // higher: replaces the plain one
   assert.deepEqual(pending, [
     { size: 5, kind: 'score', perks: false, value: 55 },
-    { size: 5, kind: 'score', perks: true, value: 30 },
+    { size: 5, kind: 'score', perks: true, twist: 'heavy', value: 45 },
+    { size: 5, kind: 'score', perks: true, twist: 'sticker', value: 20 },
   ]);
-  assert.equal(queueResult(pending, { size: 5, kind: 'level', perks: true, value: 2 }), true);
+  assert.equal(queueResult(pending, { size: 5, kind: 'level', perks: true, twist: 'heavy', value: 2 }), true); // a level board knows no twist
   assert.equal(queueResult(pending, { size: 5, kind: 'level', perks: true, value: 2 }), false);
+  assert.deepEqual(pending[3], { size: 5, kind: 'level', perks: true, value: 2 });
   assert.equal(queueResult(pending, null), false);
   assert.equal(queueResult(pending, { size: 5, kind: 'level', value: -1 }), false);
-  assert.equal(pending.length, 3);
+  assert.equal(pending.length, 4);
 });
 
 test('the daily grid has an outbox entry per day and a local best of its own', () => {
@@ -141,9 +152,12 @@ test('listRows puts a gap before a player row that sits outside the top 10', () 
   assert.deepEqual(listRows(null), []);
 });
 
-test('boardKey names a board by day for the daily grid and by kind, size and perks otherwise; an outbox entry keys the same way', () => {
+test('boardKey names a board by day for the daily grid and by kind, size and perks otherwise (and by twist on the Twist board); an outbox entry keys the same way', () => {
   assert.equal(boardKey({ kind: 'daily', day: '2026-11-29' }), 'daily:2026-11-29');
-  assert.equal(boardKey({ kind: 'score', size: 6, perks: true }), 'score:6:perks');
+  assert.equal(boardKey({ kind: 'score', size: 6, perks: true }), 'score:6:perks', 'the Twist board across every twist');
+  assert.equal(boardKey({ kind: 'score', size: 6, perks: true, twist: 'long-haul' }), 'score:6:perks:long-haul', 'one twist\'s board');
+  assert.equal(boardKey({ kind: 'score', size: 6, perks: false, twist: 'long-haul' }), 'score:6:plain', 'Base knows no twist');
+  assert.equal(boardKey({ kind: 'level', size: 6, perks: true, twist: 'long-haul' }), 'level:6:perks');
   assert.equal(boardKey({ kind: 'level', size: 5 }), 'level:5:plain');
   assert.equal(boardKey({ kind: 'score', size: 5, perks: false, value: 120 }), boardKey({ kind: 'score', size: 5 }));
   assert.equal(boardKey({ kind: 'daily', day: '2026-11-20', size: 5, value: 90 }), 'daily:2026-11-20');
