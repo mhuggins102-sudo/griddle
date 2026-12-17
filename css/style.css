@@ -516,6 +516,7 @@ svg { display: block; }
 /* the stats filters */
 .stats-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
 .stats-filters .seg span { white-space: nowrap; }
+.stats-filters .stats-twist { flex-basis: 100%; width: 100%; } /* the twist, on its own line under the switches */
 .stats-empty { color: var(--muted); font-size: 14px; margin: 8px 0; }
 .stat-summary button:disabled { cursor: default; }
 .stat-summary button:disabled .hud-value { color: var(--muted); }
