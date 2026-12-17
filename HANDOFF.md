@@ -31,7 +31,13 @@ twist on the Twist board and stores '' elsewhere; `get_leaderboard(…, p_twist 
 twist gives each player's best across twists (twistless rows excluded) and with one that twist's rows; the old signatures
 are dropped (verified on a local Postgres 16: fresh install, rerun, upgrade from the previous schema). Tests in
 test/leaderboard.test.js, test/store.test.js, test/daily-twists.test.js, test/share.test.js, test/functions.test.js;
-probes `.scratch/freetwist.cjs`, `.scratch/lbsheet.cjs`, `.scratch/stats.cjs`.
+probes `.scratch/freetwist.cjs`, `.scratch/lbsheet.cjs`, `.scratch/stats.cjs`, `.scratch/rulebook.cjs` (the older
+`share.cjs`, `wordpop.cjs` and `lbcache.cjs` were brought up to date: the twist dialog dismissed, the per-twist result
+line, the Free Play stats kind, three boards prefetched, Base / Twist). Rulebook: chapter 1 points at the Twists chapter,
+the perk asides in chapters 2 and 3 are `.perk-only` spans hidden with the flag, Scoring mentions a twist's points,
+Challenges speak of "a rule of their own" (not a twist). Tutorial (js/tutorial.js): `opts.twist` (from both
+`openTutorial` calls in js/wordui.js and the rulebook's button) names the board's twist on the first page and the last
+page is `twistPage` unless a perk or Relics run is in play.
 
 15 Dec (after the twists): the review's fixes (commit 58505ab "Daily twists: review fixes"): the twist dialog line sits after the
 start-of-board message chain and, on a device's first game, waits for the tutorial (`onClose` in js/tutorial.js `open`);
