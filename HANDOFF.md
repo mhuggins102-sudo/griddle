@@ -52,7 +52,9 @@ Round is asked about first ("Start a replay of Dec 11's grid instead"); `startMo
 replay with `twist` / `twistDay`, so nothing is counted and the twist lands where the day put it. The round-3 review's
 one confirmed finding (look B's 24px figures and 22px gap pushing the Home button off a phone under 400px) is fixed by a
 nested `@media (max-width: 399px)` rule. New probe `.scratch/thirdlist.cjs`; `stats.cjs`, `multiround.cjs`, `relics.cjs`,
-`freetwist.cjs`, `rulebook.cjs`, `endpops.cjs` and `daily-twist.cjs` were updated to the sheet and the picker.
+`freetwist.cjs`, `rulebook.cjs`, `endpops.cjs` and `daily-twist.cjs` were updated to the sheet and the picker. The turn
+track's spent segments are `var(--ok)` (green in every look) rather than the accent, which is vermilion in Ink and coral
+in Sky and made every spent bar look like the three-turn warning (`.last`, `var(--danger)`).
 
 17 Dec (Twists under Free Play; the perk modes hidden; superseded above where the two differ): `SHOW_PERK_MODES` (false, top of js/ui.js) hid the Base / Advanced
 switch (`#opt-perks-seg`), the Relics row (`#opt-relics-row`), help chapters `#help-ch-perks` / `#help-ch-relics` (the

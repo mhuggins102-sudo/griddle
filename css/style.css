@@ -644,8 +644,8 @@ svg { display: block; }
 #w-undo:disabled { opacity: 0.35; }
 .turntrack { display: grid; grid-template-columns: repeat(20, 1fr); gap: 2px; height: 4px; margin: 0 12px 8px; }
 .turntrack span { background: var(--line); border-radius: 2px; transition: background-color 250ms ease; }
-.turntrack span.spent { background: var(--accent); }
-.turntrack span.last { background: var(--danger); }
+.turntrack span.spent { background: var(--ok); } /* the turns used, green in every look: the accent is red in Ink and coral in Sky, which made every spent bar read as the warning */
+.turntrack span.last { background: var(--danger); } /* the last three turns to come */
 
 .topcard .goalbar {
   position: relative;
