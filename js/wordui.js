@@ -488,7 +488,7 @@ export function initWordMode(ctx) {
       ctx.store.settings.tutorialSeen = true;
       ctx.saveStore(ctx.store);
       const game = w.game;
-      ctx.openTutorial(w.game.size, { mode: w.game.mode, goal: w.game.goal, perks: !!w.game.perks, relics: !!w.game.relics, turns: turnLimit(w.game.state), freeMoves: !!(rules() && rules().freeMoves), onClose: twistToShow ? () => { if (w.game === game && dailyTwist() && !w.game.twistSeen && !w.over) openTwistDialog(); } : null }); // unless the twist was read meanwhile (the board left and resumed under the tutorial)
+      ctx.openTutorial(w.game.size, { mode: w.game.mode, goal: w.game.goal, perks: !!w.game.perks, relics: !!w.game.relics, twist: w.game.twist || null, turns: turnLimit(w.game.state), freeMoves: !!(rules() && rules().freeMoves), onClose: twistToShow ? () => { if (w.game === game && dailyTwist() && !w.game.twistSeen && !w.over) openTwistDialog(); } : null }); // unless the twist was read meanwhile (the board left and resumed under the tutorial)
     } else if (twistToShow) openTwistDialog();
   }
 
@@ -3886,7 +3886,7 @@ export function initWordMode(ctx) {
   $('#w-help').addEventListener('click', () => {
     closeMenu();
     const g = w.game;
-    ctx.openTutorial(g ? g.size : 5, g ? { mode: g.mode, goal: g.goal, perks: !!(g.perks && !g.perks.retry), relics: !!g.relics, turns: turnLimit(g.state), freeMoves: !!(g.state.rules && g.state.rules.freeMoves) } : {}); // a retry keeps its shop but earns no gold
+    ctx.openTutorial(g ? g.size : 5, g ? { mode: g.mode, goal: g.goal, perks: !!(g.perks && !g.perks.retry), relics: !!g.relics, twist: g.twist || null, turns: turnLimit(g.state), freeMoves: !!(g.state.rules && g.state.rules.freeMoves) } : {}); // a retry keeps its shop but earns no gold
   });
   window.addEventListener('resize', positionMenu);
 

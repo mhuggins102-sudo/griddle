@@ -63,6 +63,7 @@ async function boot() {
     $('#opt-relics-row').hidden = true;
     $('#opt-perks-seg').hidden = true;
     $('#help-ch-perks').hidden = true;
+    for (const el of document.querySelectorAll('#help .perk-only')) el.hidden = true; // the asides on perk cards in the other chapters
     $('#help-ch-relics').hidden = true;
   }
   document.querySelectorAll('#help .chapter:not([hidden]) .chapter-num').forEach((n, i) => { n.textContent = String(i + 1); }); // the chapters on show are numbered in order
@@ -1385,7 +1386,7 @@ function wireEvents() {
     closeHelp();
     const saved = ui.store.wordGame; // the saved game's mode, if any, so page 1 names the right one
     const perks = !!ui.store.settings.perks || !!(saved && saved.perks && !saved.perks.retry); // the perk page when the setting is on, or the saved run has cards
-    ui.tutorial.open(boardSize(), saved ? { mode: saved.mode, goal: saved.goal, perks } : { perks });
+    ui.tutorial.open(boardSize(), saved ? { mode: saved.mode, goal: saved.goal, perks, twist: saved.twist || null } : { perks });
   });
   // the rules read as chapters: opening one closes the others, and its title snaps to the top of the sheet
   const chapters = document.querySelectorAll('#help .chapter');
