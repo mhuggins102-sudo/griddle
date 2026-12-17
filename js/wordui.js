@@ -2934,10 +2934,12 @@ export function initWordMode(ctx) {
       if (g.twist) {
         const key = `bestTwist${g.size}`; // the best score with any twist, per size, for the stats; not a personal best
         store.word[key] = Math.max(store.word[key] || 0, total);
-        store.word.twistBests ||= {}; // and per size and twist: the Twist leaderboard's rows and the result card's line
-        const tk = `${g.size}:${g.twist}`;
-        twistBest = store.word.twistBests[tk] == null || total > store.word.twistBests[tk];
-        store.word.twistBests[tk] = Math.max(store.word.twistBests[tk] || 0, total);
+        if (!g.shared) { // a board from a link stays off the leaderboard, and these bests are what the boards get later
+          store.word.twistBests ||= {}; // per size and twist: the Twist leaderboard's rows and the result card's line
+          const tk = `${g.size}:${g.twist}`;
+          twistBest = store.word.twistBests[tk] == null || total > store.word.twistBests[tk];
+          store.word.twistBests[tk] = Math.max(store.word.twistBests[tk] || 0, total);
+        }
       }
       if (g.mode === 'levels' && perkGame) {
         const key = `bestReachedPerks${g.size}`; // a perk run's own ladder, kept apart from the plain runs
@@ -2954,6 +2956,7 @@ export function initWordMode(ctx) {
       if (g.runId) entry.runId = g.runId;
       if (g.daily) entry.daily = g.daily;
       if (g.twist) entry.twist = g.twist; // the board's twist: the stats keep such boards out of the base game, the leaderboard puts them on the Twist board
+      if (g.shared) entry.shared = true; // a board from a link: in the stats, never on the leaderboard
       if (ch) {
         entry.challenge = ch.id;
         entry.passed = chPassed;

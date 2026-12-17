@@ -137,7 +137,7 @@ export function bestTwistScores(word) {
     const [size, twist] = String(k).split(':');
     take(Number(size), twist, v);
   }
-  for (const g of word?.history || []) if (g && g.twist) take(g.size, g.twist, g.score);
+  for (const g of word?.history || []) if (g && g.twist && !g.shared) take(g.size, g.twist, g.score); // a board from a link never posts
   return Object.fromEntries(Object.keys(out).sort().map((k) => [k, out[k]]));
 }
 
