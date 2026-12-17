@@ -236,14 +236,15 @@ export function archiveMonths(today = dailyKey()) {
   const out = [];
   let [y, m] = DAILY_FIRST.split('-').map(Number);
   const [ty, tm] = String(today).split('-').map(Number);
-  while (y < ty || (y === ty && m <= tm)) {
+  do {
+    // the first daily's month always (a clock behind it still has an archive to open), then each month up to today's
     out.push(`${y}-${String(m).padStart(2, '0')}`);
     m++;
     if (m > 12) {
       m = 1;
       y++;
     }
-  }
+  } while (y < ty || (y === ty && m <= tm));
   return out;
 }
 

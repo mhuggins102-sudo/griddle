@@ -59,6 +59,7 @@ test('the archive: day names, the months it spans, a month as weeks, and each da
   assert.match(dayLabel('2026-11-10', '2026-11-28'), /10/);
   assert.equal(dayPossessive('2026-11-28', '2026-11-28'), "Today's");
   assert.deepEqual(archiveMonths('2026-11-28'), ['2026-11']);
+  assert.deepEqual(archiveMonths('2026-10-20'), ['2026-11'], 'a clock behind the first daily still has the first month to open');
   assert.deepEqual(archiveMonths('2027-01-05'), ['2026-11', '2026-12', '2027-01']);
   const nov = calendarWeeks(2026, 11);
   assert.equal(nov[0][0], '2026-11-01', 'November 2026 starts on a Sunday');

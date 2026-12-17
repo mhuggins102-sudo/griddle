@@ -8,6 +8,8 @@ export const STORAGE_KEY = 'gridbid.v1'; // kept through the rename so saved pro
 
 /** The daily grids' generation: raised when every day's grid is redrawn, so the days played under the old grids open again (the scores stay in the history). */
 export const DAILY_EPOCH = 2;
+/** Bumped when the score boards' meaning changed (2: their second mode is Twist, not perk runs): a save from before has its perk-run posts and cached rows dropped once. */
+export const LB_EPOCH = 2;
 
 /**
  * A word game in progress is saved in a slot of its own kind, so a Single or Multi Round, a challenge and a
@@ -35,6 +37,7 @@ export function defaultStore() {
     dailyGame: null, // a daily grid in progress
     leaderboard: { playerId: null, name: null, status: 'unasked', pending: [], removals: [], rename: null }, // who this device is on the leaderboard, and what still has to reach it
     lbCache: {}, // the last rows fetched of each leaderboard, so the sheet opens with them (js/leaderboard.js)
+    lbEpoch: LB_EPOCH,
   };
 }
 
@@ -46,6 +49,7 @@ export function loadStore(storage = globalThis.localStorage) {
     const store = { ...defaultStore(), ...parsed, settings: { ...defaultStore().settings, ...(parsed.settings || {}) }, word: { ...defaultStore().word, ...(parsed.word || {}) } };
     if (parsed.settings && parsed.settings.practice === undefined && parsed.settings.showWords) store.settings.practice = true; // the word list used to be practice mode itself
     if (((parsed.word && parsed.word.dailyEpoch) || 1) < DAILY_EPOCH) migrateDailies(store);
+    if ((parsed.lbEpoch || 1) < LB_EPOCH) migrateScoreBoards(store); // its own marker: a save already on the daily epoch may still hold the old posts
     return store;
   } catch {
     return defaultStore();
@@ -55,9 +59,7 @@ export function loadStore(storage = globalThis.localStorage) {
 /**
  * The daily grids were redrawn (the twists): every day opens again on this device, the grid in progress goes,
  * the daily scores still to post, the cached daily boards and the per-board bests of the old daily grids go with it
- * (the server's rows are cleared too). The games stay in the history and the stats. The score boards' second mode
- * changed meaning with the twists (perk runs before, twisted dailies now): a perk-run score still to post, and the
- * cached rows of those boards, go too.
+ * (the server's rows are cleared too). The games stay in the history and the stats.
  */
 export function migrateDailies(store, today = dailyKey()) {
   store.word.dailies = {};
@@ -67,9 +69,21 @@ export function migrateDailies(store, today = dailyKey()) {
     delete store.word.boards[`${spec.seed}:${spec.drawSeed}`];
   }
   store.dailyGame = null;
-  if (store.leaderboard && Array.isArray(store.leaderboard.pending)) store.leaderboard.pending = store.leaderboard.pending.filter((p) => !p || (p.kind !== 'daily' && !(p.kind === 'score' && p.perks)));
-  for (const k of Object.keys(store.lbCache || {})) if (k.startsWith('daily:') || /^score:\d+:perks$/.test(k)) delete store.lbCache[k];
+  if (store.leaderboard && Array.isArray(store.leaderboard.pending)) store.leaderboard.pending = store.leaderboard.pending.filter((p) => !p || p.kind !== 'daily');
+  for (const k of Object.keys(store.lbCache || {})) if (k.startsWith('daily:')) delete store.lbCache[k];
   store.word.dailyEpoch = DAILY_EPOCH;
+  return store;
+}
+
+/**
+ * The score boards' second mode changed meaning with the twists (perk runs before, twisted dailies now): a perk-run
+ * score still to post would land on the Twist board, and the cached rows of those boards would open under the Twist
+ * label. Both go, once.
+ */
+export function migrateScoreBoards(store) {
+  if (store.leaderboard && Array.isArray(store.leaderboard.pending)) store.leaderboard.pending = store.leaderboard.pending.filter((p) => !p || !(p.kind === 'score' && p.perks));
+  for (const k of Object.keys(store.lbCache || {})) if (/^score:\d+:perks$/.test(k)) delete store.lbCache[k];
+  store.lbEpoch = LB_EPOCH;
   return store;
 }
 
