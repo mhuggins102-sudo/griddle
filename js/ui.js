@@ -74,6 +74,14 @@ async function boot() {
     applyTheme(ui.store.settings.theme);
     saveStore(ui.store);
   });
+  applyTopLook(ui.store.settings.topLayout);
+  $(`input[name="opt-top"][value="${TOP_LOOKS.includes(ui.store.settings.topLayout) ? ui.store.settings.topLayout : 'classic'}"]`).checked = true;
+  document.querySelectorAll('input[name="opt-top"]').forEach((r) => r.addEventListener('change', (e) => {
+    if (!e.target.checked) return;
+    ui.store.settings.topLayout = e.target.value;
+    applyTopLook(e.target.value);
+    saveStore(ui.store);
+  }));
   $('#opt-size-6').checked = ui.store.settings.boardSize === 6;
   $('#opt-size-5').checked = ui.store.settings.boardSize !== 6;
   for (const r of document.querySelectorAll('input[name="opt-size"]')) {
@@ -122,7 +130,7 @@ async function boot() {
   // Twists: Base, or one twist on every board (picked in the popup, or Random); closed without a choice, the switch goes back to Base
   for (const r of document.querySelectorAll('input[name="opt-twist"]')) {
     r.addEventListener('change', () => {
-      if (r.value === 'twist') openTwistPicker();
+      if (r.value === 'twist') openFreeTwistPicker();
       else {
         ui.store.settings.freeTwist = null;
         saveStore(ui.store);
@@ -131,7 +139,7 @@ async function boot() {
     });
   }
   $('#opt-twist-pick').addEventListener('click', () => {
-    if ($('#opt-twist-on').checked) setTimeout(openTwistPicker, 0); // chosen already: the label opens the picker again, once the label has given its radio the focus (a change of radio opens it on its own)
+    if ($('#opt-twist-on').checked) setTimeout(openFreeTwistPicker, 0); // chosen already: the label opens the picker again, once the label has given its radio the focus (a change of radio opens it on its own)
   });
   $('#twistpick-close').addEventListener('click', closeTwistPicker);
   $('#twistpick').addEventListener('click', (e) => {
@@ -180,7 +188,7 @@ async function boot() {
   }
   ui.tutorial = initTutorial();
   seedReached(ui.store.word); // the per-size top levels catch up with the history; the next save keeps it
-  ui.leaderboard = initLeaderboard({ store: ui.store, saveStore, showToast, boardSize, perksOn: () => false, levelBoards: false }); // Multi Round runs stay on the device: no level boards
+  ui.leaderboard = initLeaderboard({ store: ui.store, saveStore, showToast, boardSize, perksOn: () => false, levelBoards: false, replayDay, dayPlayed: (day) => dayPlayed(dailyRecords(ui.store.word), day) }); // Multi Round runs stay on the device: no level boards
   ui.word = initWordMode({ store: ui.store, saveStore, showScreen, showHome, showChallenges, showToast, openHelp, openTutorial: (size, opts) => ui.tutorial.open(size, opts), leaderboard: ui.leaderboard });
   showHome();
   // a link that names a grid (a shared board, a day's grid): read once, then the address is plain again
@@ -222,33 +230,69 @@ function syncTwistSeg() {
 }
 
 /** The twist picker over the Free Play sheet: Random, then the catalogue with each twist's rule for the board size chosen; the current choice marked. */
-function openTwistPicker() {
+let picker = null; // the picker open now: what a choice and the closing do
+
+/** The twist picker: `first` is the row above the twists ([id, name, tag]) and `chosen` the id outlined; `onChoose(id)` runs on a choice, then `onClose()` whenever the picker closes, chosen or not. */
+function openTwistPicker({ title = 'Pick a twist', first, chosen = null, onChoose, onClose }) {
   const dlg = $('#twistpick');
   if (!dlg.hidden) return;
-  const pick = ui.store.settings.freeTwist || null;
   const size = boardSize();
-  const row = (id, name, tag) => `<button type="button" class="tw-row${pick === id ? ' chosen' : ''}" data-id="${id}" aria-pressed="${pick === id}"><span class="tw-name">${escapeHtml(name)}</span><span class="tw-tag">${escapeHtml(tag)}</span></button>`;
+  picker = { onChoose, onClose };
+  $('#twistpick-title').textContent = title;
+  const row = ([id, name, tag]) => `<button type="button" class="tw-row${chosen === id ? ' chosen' : ''}" data-id="${id}" aria-pressed="${chosen === id}"><span class="tw-name">${escapeHtml(name)}</span>${tag ? `<span class="tw-tag">${escapeHtml(tag)}</span>` : ''}</button>`;
   const list = $('#twistpick-list');
-  list.innerHTML = row('random', 'Random', 'A different twist on every new board') + TWISTS.map((t) => row(t.id, t.name, t.tag(size, null))).join('');
-  for (const b of list.querySelectorAll('.tw-row')) b.addEventListener('click', () => chooseTwist(b.dataset.id));
+  list.innerHTML = [first, ...TWISTS.map((t) => [t.id, t.name, t.tag(size, null)])].map(row).join('');
+  for (const b of list.querySelectorAll('.tw-row')) b.addEventListener('click', () => {
+    const p = picker;
+    if (p && p.onChoose) p.onChoose(b.dataset.id);
+    closeTwistPicker();
+  });
   dlg.hidden = false;
   (list.querySelector('.tw-row.chosen') || list.querySelector('.tw-row')).focus();
 }
 
-/** A twist (or Random) chosen in the picker: saved as the Free Play setting; the switch shows it. */
-function chooseTwist(id) {
-  ui.store.settings.freeTwist = id === 'random' || TWIST_BY_ID[id] ? id : null;
-  saveStore(ui.store);
-  closeTwistPicker();
-}
-
-/** The picker closed, with or without a choice: the switch follows the setting (back to Base when nothing was chosen) and takes the focus back. */
+/** The picker closed, with or without a choice: whoever opened it is told. */
 function closeTwistPicker() {
   const dlg = $('#twistpick');
   if (dlg.hidden) return;
   dlg.hidden = true;
-  syncTwistSeg();
-  if (!$('#freeplay').hidden) document.querySelector('input[name="opt-twist"]:checked').focus();
+  const p = picker;
+  picker = null;
+  if (p && p.onClose) p.onClose();
+}
+
+/** The Free Play picker: Random, then the twists. A choice is saved as the Free Play setting; when the picker closes the switch follows the setting (back to Base when nothing was chosen) and takes the focus back. */
+function openFreeTwistPicker() {
+  openTwistPicker({
+    first: ['random', 'Random', 'A different twist on every new board'],
+    chosen: ui.store.settings.freeTwist || null,
+    onChoose: (id) => {
+      ui.store.settings.freeTwist = id === 'random' || TWIST_BY_ID[id] ? id : null;
+      saveStore(ui.store);
+    },
+    onClose: () => {
+      syncTwistSeg();
+      if (!$('#freeplay').hidden) document.querySelector('input[name="opt-twist"]:checked').focus();
+    },
+  });
+}
+
+/** The Stats picker: All twists, then the twists; the choice filters the stats and is remembered for the next time Twist is chosen. */
+function openStatsTwistPicker() {
+  openTwistPicker({
+    title: 'Which twist?',
+    first: ['all', 'All twists', 'Every board played with a twist'],
+    chosen: stats.twist === 'base' ? 'all' : stats.twist,
+    onChoose: (id) => {
+      stats.twist = TWIST_BY_ID[id] ? id : 'all';
+      stats.lastTwist = stats.twist;
+      renderStats();
+    },
+    onClose: () => {
+      const b = $('#stats-twist');
+      if (b && !b.hidden && !$('#stats').hidden) b.focus();
+    },
+  });
 }
 
 /** The twist a new Free Play board takes, from the Twists switch: the one chosen, or under Random one other than the last played; none under Base. */
@@ -265,12 +309,9 @@ function freePlaySaved() {
   return !!(g && g.state && (g.mode === 'levels' || g.mode === 'free'));
 }
 
-/** The Free Play sheet: the switches as last set; with a Single or Multi Round in progress, a note and a Continue beside Play. */
+/** The Free Play sheet: the switches as last set; with a Single or Multi Round in progress, a Continue beside Play (the home screen's button names the game). */
 function openFreePlay() {
-  const g = ui.store.wordGame;
   const live = freePlaySaved();
-  $('#freeplay-live').hidden = !live;
-  if (live) $('#freeplay-live').textContent = `${MODE_NAMES[g.mode]} in progress · ${describeSaved(g)}`;
   $('#btn-freeplay-continue').hidden = !live;
   $('#freeplay-foot').classList.toggle('two', live);
   syncPerksSeg();
@@ -280,8 +321,8 @@ function openFreePlay() {
 
 /** The Free Play sheet closed, its twist picker with it. */
 function closeFreePlay() {
-  closeTwistPicker();
   closeSheet($('#freeplay'));
+  closeTwistPicker(); // after the sheet is gone, so the picker's close does not put the focus on a hidden radio
 }
 
 /** The word-list switch belongs to practice mode: shown only while practice mode is on. */
@@ -474,14 +515,15 @@ function renderMarathonTrack(m) {
   const triesPct = Math.min(100, (m.plays / span) * 100);
   const winsPct = triesPct * (CHALLENGES.length ? wins / CHALLENGES.length : 0); // the share of the challenges beaten, as a share of the tries bar
   track.hidden = false;
-  track.innerHTML = `<div class="mar-fill attempts" style="width:${triesPct.toFixed(2)}%"></div><div class="mar-fill wins" style="width:${winsPct.toFixed(2)}%"></div>${MARATHON.tiers.map(([t, n]) => `<span class="mar-tick ${t}" style="left:${pct(n)}"><small><i>${TIER_NAMES[t]}</i> ${n}</small></span>`).join('')}`;
+  track.innerHTML = `<div class="mar-fill attempts" style="width:${triesPct.toFixed(2)}%"></div><div class="mar-fill wins" style="width:${winsPct.toFixed(2)}%"></div>${MARATHON.tiers.map(([t, n]) => `<span class="mar-tick ${t}" style="left:${pct(n)}"><i>${TIER_NAMES[t]}</i><small>${n}</small></span>`).join('')}`;
   // from the bronze count on, and sooner if two neighbouring labels would touch, the labels keep the figures alone
   const ticks = Array.from(track.querySelectorAll('.mar-tick'));
   const width = track.getBoundingClientRect().width;
+  const wide = (tick) => Math.max(...Array.from(tick.children, (c) => c.getBoundingClientRect().width)); // the name over the line or the figure under it, whichever is wider
   let tight = m.plays >= last;
   for (let i = 1; i < ticks.length; i++) {
     const gap = ((MARATHON.tiers[i][1] - MARATHON.tiers[i - 1][1]) / span) * (width || 320); // the page may not be laid out yet: a phone's card then
-    const need = width ? (ticks[i - 1].firstChild.getBoundingClientRect().width + ticks[i].firstChild.getBoundingClientRect().width) / 2 + 4 : 40;
+    const need = width ? (wide(ticks[i - 1]) + wide(ticks[i])) / 2 + 4 : 40;
     if (need > gap) tight = true;
   }
   track.classList.toggle('tight', tight);
@@ -563,9 +605,19 @@ function describeSaved(g) {
   return `${size === 6 ? '6×6 · ' : ''}${where}turn ${turn} of ${lim} · ${g.state.score || 0} points${perks}${twist}${g.practice && g.mode !== 'daily' ? ' · practice' : ''}`;
 }
 
+/** A day's grid played again, from its board in the archive: the same letters, draws and twist, counted for nothing (a Single or Multi Round in progress is asked about first, as for any new board). */
+function replayDay(day) {
+  closeSheet($('#daily-archive'));
+  chooseMode('free', { replayDay: day });
+}
+
 /** Start a fresh game of a mode; the saved game, if any, is gone by now. The daily is today's grid, or yesterday's once today's is done; `beat` is a link's score to beat. */
 function startMode(mode, id = null, beat = null) {
   ui.store[gameSlot(mode)] = null;
+  if (mode === 'free' && id && id.replayDay) { // a day's grid again: dealt from the day's seeds, its twist laid where the day puts it
+    const spec = dailySpec(id.replayDay);
+    return ui.word.start(false, { mode: 'free', seed: spec.seed, drawSeed: spec.drawSeed, size: spec.size, replay: true, practice: false, twist: spec.twist || undefined, twistDay: id.replayDay }); // never practice, as the result card's replay of a daily
+  }
   if (mode === 'free' && id && id.board) ui.word.start(false, { mode: 'free', board: id.board, drawSeed: id.drawSeed, size: id.size, shared: true, beat, twist: id.twist || undefined }); // a grid from a link, with the twist it was played under
   else if (mode === 'levels') ui.word.start(false, { mode: 'levels', level: 1, size: boardSize(), ...freeTwistOpts() });
   else if (mode === 'challenge') ui.word.start(false, { mode: 'challenge', challenge: id });
@@ -625,8 +677,8 @@ function chooseMode(mode, id = null, beat = null) {
   const dayName = !dailySaved ? '' : dayPossessive(g.daily);
   $('#resume-detail').textContent = (dailySaved ? `${dayName} grid · ` : '') + describeSaved(g) + (dailySaved ? '. Given up, it can be played again from the start.' : '');
   $('#btn-resume-continue').textContent = `Continue ${saved}`;
-  const chosen = mode === 'challenge' ? `the ${CHALLENGE_BY_ID[id] ? CHALLENGE_BY_ID[id].name : ''} challenge` : mode === 'daily' ? `${dayPossessive(wantDay)} grid` : MODE_NAMES[mode];
-  const sameGame = mode === g.mode && (mode !== 'challenge' || g.challenge === id); // the game in progress itself: continue it, or start it over
+  const chosen = mode === 'challenge' ? `the ${CHALLENGE_BY_ID[id] ? CHALLENGE_BY_ID[id].name : ''} challenge` : mode === 'daily' ? `${dayPossessive(wantDay)} grid` : mode === 'free' && id && id.replayDay ? `a replay of ${dayPossessive(id.replayDay)} grid` : MODE_NAMES[mode];
+  const sameGame = mode === g.mode && (mode !== 'challenge' || g.challenge === id) && !(id && id.replayDay); // the game in progress itself: continue it, or start it over (a day's replay is another board, not the Single Round saved)
   $('#btn-resume-new').textContent = sameGame ? (mode === 'levels' ? 'Start a new run' : mode === 'daily' ? `Start ${dayPossessive(wantDay).toLowerCase()} grid` : mode === 'challenge' ? 'Start over' : 'Start a new board') : `Start ${chosen} instead`;
   openSheet($('#resume'));
 }
@@ -665,6 +717,14 @@ const THEME_FONTS = {
 };
 /** Names earlier builds saved for a look that was renamed or replaced. */
 const THEME_ALIASES = { wild: 'candy', citrus: 'sky' };
+/** The word screen's top bar looks on trial (Settings > Top bar): classic is the stylesheet as it stands, the rest `:root[data-top]` variants. */
+const TOP_LOOKS = ['classic', 'a', 'b', 'c'];
+
+function applyTopLook(look) {
+  const root = document.documentElement;
+  if (TOP_LOOKS.includes(look) && look !== 'classic') root.dataset.top = look;
+  else delete root.dataset.top;
+}
 
 function applyTheme(theme) {
   const root = document.documentElement;
@@ -1075,12 +1135,12 @@ async function copyShare() {
 
 // the filter in force: kind is all, daily (the daily grids), single (Single Round boards) or multi (Multi Round runs; the challenges count under all
 // alone); twist is 'base' (boards without a twist), 'all' (every twisted board) or a twist id; run is gold or relics, the Multi Round kind shown.
-const stats = { size: 'all', kind: 'all', twist: 'base', run: 'gold', cardsSort: 'use', recentOpen: false, twistsOpen: false };
+const stats = { size: 'all', kind: 'all', twist: 'base', lastTwist: 'all', run: 'gold', cardsSort: 'use', recentOpen: false, twistsOpen: false }; // lastTwist: the twist shown the last time Twist was chosen
 
 /** The history entries the filter keeps: by size; by kind (every game, the daily grids, Single Round boards, Multi Round boards); then under Multi Round by what the run earned (Gold: perk runs, and the plain runs of old; Relics), elsewhere by twist. */
 function statsEntries(filter = stats) {
   const hist = (ui.store.word && ui.store.word.history) || [];
-  const kindOk = (g) => (filter.kind === 'daily' ? g.mode === 'daily' : filter.kind === 'single' ? g.mode === 'free' : filter.kind === 'multi' ? g.mode === 'levels' : true);
+  const kindOk = (g) => (filter.kind === 'daily' ? g.mode === 'daily' : filter.kind === 'single' ? g.mode === 'free' : filter.kind === 'multi' ? g.mode === 'levels' : g.mode !== 'levels'); // All games: everything but the runs, which Multi keeps apart
   const runOk = (g) => (filter.run === 'relics' ? !!g.relics : !g.relics);
   const twistOk = (g) => (filter.twist === 'base' ? !g.twist : filter.twist === 'all' ? !!g.twist : g.twist === filter.twist);
   return hist.filter((g) => (filter.size === 'all' || (g.size === 6 ? 6 : 5) === filter.size) && kindOk(g) && (filter.kind === 'multi' ? runOk(g) : twistOk(g)));
@@ -1117,14 +1177,14 @@ function statsSummary(entries, filter) {
   let top = Math.max(0, ...levels.map((g) => (g.passed ? g.level + 1 : g.level)));
   const sizes = filter.size === 'all' ? [5, 6] : [filter.size];
   const multi = filter.kind === 'multi';
-  const everyBase = filter.kind === 'all' && filter.twist === 'base'; // every plain board, the runs' included
-  const ladders = multi ? (filter.run === 'relics' ? ['Relics'] : ['Perks', '']) : everyBase ? ['Relics', 'Perks', ''] : []; // the daily grid and Single Round have no levels
+  const everyBase = filter.kind === 'all' && filter.twist === 'base'; // every plain board outside the runs
+  const ladders = multi ? (filter.run === 'relics' ? ['Relics'] : ['Perks', '']) : []; // only the runs have levels
   for (const size of sizes) for (const mode of ladders) top = Math.max(top, w[`bestReached${mode}${size}`] || 0);
   let best = Math.max(0, ...entries.map((g) => g.score));
   const join = (key) => { for (const size of sizes) best = Math.max(best, w[key === 'best' ? (size === 6 ? 'best6' : 'best') : `${key}${size}`] || 0); }; // a stored best per size (the plain best is best / best6)
   if (everyBase) join('best'); // the personal best: a plain board's
-  if (everyBase || (multi && filter.run !== 'relics')) join('bestPerks');
-  if (everyBase || (multi && filter.run === 'relics')) join('bestRelics');
+  if (multi && filter.run !== 'relics') join('bestPerks');
+  if (multi && filter.run === 'relics') join('bestRelics');
   if (filter.kind === 'all' && filter.twist !== 'base') for (const size of sizes) for (const [k, v] of Object.entries(w.twistBests || {})) if (k.startsWith(`${size}:`) && (filter.twist === 'all' || k === `${size}:${filter.twist}`)) best = Math.max(best, v || 0); // a twist's stored best (daily or free alike)
   const words = entries.reduce((a, g) => a + g.words.length, 0);
   const bestWord = entries.flatMap((g) => g.words).sort((a, b) => b.score - a.score)[0] || null;
@@ -1210,29 +1270,28 @@ function renderStats() {
   if (stats.twist !== 'base' && stats.twist !== 'all' && !TWIST_BY_ID[stats.twist]) stats.twist = 'base';
   // the filters are built once and stay through every re-render: a control keeps its place and its state, so the twist list does not open again after a choice
   if (!body.querySelector('.stats-filters')) {
-    const twistOpt = (v, t) => `<option value="${v}"${String(v) === String(stats.twist) ? ' selected' : ''}>${escapeHtml(t)}</option>`;
-    body.innerHTML = `<div class="stats-filters">${seg('stats-size', stats.size, [['all', 'All sizes'], [5, '5×5'], [6, '6×6']], 'Board size')}${seg('stats-kind', stats.kind, kinds, 'Kind of game')}${seg('stats-twisted', stats.twist === 'base' ? 'base' : 'twist', [['base', 'Base'], ['twist', 'Twist']], 'Base game or boards with a twist')}${seg('stats-run', stats.run, [['gold', 'Gold'], ['relics', 'Relics']], 'Gold or Relics runs')}<select id="stats-twist" class="select stats-twist" aria-label="Twist">${twistOpt('all', 'All twists')}${TWISTS.map((t) => twistOpt(t.id, t.name)).join('')}</select></div><div id="stats-results"></div>`;
-    const twistSel = body.querySelector('#stats-twist');
+    body.innerHTML = `<div class="stats-filters">${seg('stats-size', stats.size, [['all', 'All sizes'], [5, '5×5'], [6, '6×6']], 'Board size')}${seg('stats-kind', stats.kind, kinds, 'Kind of game')}${seg('stats-twisted', stats.twist === 'base' ? 'base' : 'twist', [['base', 'Base'], ['twist', 'Twist']], 'Base game or boards with a twist')}${seg('stats-run', stats.run, [['gold', 'Gold'], ['relics', 'Relics']], 'Gold or Relics runs')}<button type="button" id="stats-twist" class="select stats-twist" aria-haspopup="dialog" title="Tap to choose which twist is shown">All twists</button></div><div id="stats-results"></div>`;
     for (const r of body.querySelectorAll('input[name="stats-size"]')) r.addEventListener('change', () => { stats.size = r.value === 'all' ? 'all' : Number(r.value); renderStats(); });
     for (const r of body.querySelectorAll('input[name="stats-kind"]')) r.addEventListener('change', () => { stats.kind = r.value; renderStats(); });
     for (const r of body.querySelectorAll('input[name="stats-twisted"]')) r.addEventListener('change', () => {
-      stats.twist = r.value === 'base' ? 'base' : TWIST_BY_ID[twistSel.value] ? twistSel.value : 'all'; // Twist shows the twist chosen last (every twist at first)
+      stats.twist = r.value === 'base' ? 'base' : TWIST_BY_ID[stats.lastTwist] ? stats.lastTwist : 'all'; // Twist shows the twist chosen last (every twist at first)
       renderStats();
-      if (r.value === 'twist' && typeof twistSel.showPicker === 'function') try { twistSel.showPicker(); } catch (e) { /* the list opens on a tap where the browser allows it; the select is there either way */ }
     });
+    // a tap on Twist, chosen already or not, brings the list out (once the radio has its state); so does the button naming the twist shown
+    body.querySelector('input[name="stats-twisted"][value="twist"]').closest('label').addEventListener('click', () => setTimeout(openStatsTwistPicker, 0));
+    body.querySelector('#stats-twist').addEventListener('click', openStatsTwistPicker);
     for (const r of body.querySelectorAll('input[name="stats-run"]')) r.addEventListener('change', () => { stats.run = r.value === 'relics' ? 'relics' : 'gold'; renderStats(); });
-    twistSel.addEventListener('change', () => { stats.twist = TWIST_BY_ID[twistSel.value] ? twistSel.value : 'all'; renderStats(); });
   }
   const multi = stats.kind === 'multi';
   body.querySelector('input[name="stats-twisted"]').closest('.seg').hidden = multi;
   body.querySelector('input[name="stats-run"]').closest('.seg').hidden = !multi;
-  const twistSel = body.querySelector('#stats-twist');
-  twistSel.hidden = multi || stats.twist === 'base';
-  if (stats.twist !== 'base') twistSel.value = stats.twist;
+  const twistBtn = body.querySelector('#stats-twist');
+  twistBtn.hidden = multi || stats.twist === 'base';
+  twistBtn.textContent = TWIST_BY_ID[stats.twist] ? TWIST_BY_ID[stats.twist].name : 'All twists';
   const entries = statsEntries();
   const sum = statsSummary(entries.filter((g) => g.mode !== 'challenge'), stats); // challenges keep their own records; they stay in the recent list
   const gold = multi && stats.run !== 'relics';
-  let html = tilesHtml(sum, { top: multi || (stats.kind === 'all' && stats.twist === 'base'), cards: gold ? entries.some((g) => g.perks) : null });
+  let html = tilesHtml(sum, { top: multi, cards: gold ? entries.some((g) => g.perks) : null });
   if (!multi && stats.twist === 'all') html += twistsHtml(twistRows()); // each twist's own figures, when every twist is on show
   html += recentHtml(entries);
   const results = body.querySelector('#stats-results');
@@ -1308,6 +1367,8 @@ function resetData() {
   $('#opt-mamacita').checked = false;
   syncPracticeSub();
   $('#opt-run-gold').checked = true;
+  applyTopLook('classic');
+  $('input[name="opt-top"][value="classic"]').checked = true;
   $('#opt-mode-free').checked = true;
   syncPerksSeg();
   syncTwistSeg(); // Base again

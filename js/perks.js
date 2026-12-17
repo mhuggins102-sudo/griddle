@@ -30,7 +30,7 @@ export const CARDS = [
   { id: 'letter-trade', name: 'Letter Trade', cost: 7, cost6: 6, family: 'board', target: 'pair', turn: 1, text: 'Swap the letters of any two tiles, locked or not. Locks stay where they are. One turn.' },
   { id: 'fresh-line', name: 'Fresh Line', cost: 4, family: 'board', target: 'line', turn: 1, text: 'Redraw every unlocked tile in one row or column from the bag. One turn.' },
   { id: 'lock-tile', name: 'Lock', cost: 5, family: 'board', target: 'tile', turn: 0, text: 'Lock one tile where it stands. It counts for the tile bonus like any locked tile. No turn.' },
-  { id: 'diagonal-swap', name: 'Diagonal Swap', cost: 5, family: 'board', target: 'none', turn: 0, text: 'For the rest of this level, a tile can also swap with a diagonal neighbour: drag it corner to corner.' },
+  { id: 'diagonal-swap', name: 'Corner Cutter', cost: 5, family: 'board', target: 'none', turn: 0, text: 'For the rest of this level, a tile can also swap with a diagonal neighbour: drag it corner to corner.' },
   // letters
   { id: 'big-nudge', name: 'Big Nudge', cost: 6, family: 'letters', target: 'tile', turn: 1, text: 'Nudge one tile up to three letters either way. One turn.' },
   { id: 'pick-letter', name: 'Pick a Letter', cost: 7, cost6: 5, family: 'letters', target: 'tile', turn: 1, text: 'Set an unlocked tile to any letter left in the bag. The old letter goes back. One turn.' },

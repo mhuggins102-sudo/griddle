@@ -11,19 +11,48 @@ finish calls `afterBoard` only for a non-levels board; `initLeaderboard({ perksO
 drops a pending level post and the `level:` cache keys, once); the finish records every non-practice
 board in the history (`entry.twistPts`, the twist's points on the board, from `perkSummary`; `relics: true` + `relicPts`),
 keeps `bestRelics5/6` and `bestReachedRelics5/6` beside `bestPerks*` / `bestReached*`. Stats (js/ui.js `renderStats`)
-builds its filters once and redraws `#stats-results`: kinds All games / Daily / Single / Multi (`stats.kind`), then
-Base | Twist (`stats.twist` 'base' | 'all' | id; the Twist radio shows `#stats-twist`, a select with All twists + each
-twist, and calls `showPicker()` where supported) or, under Multi, Gold | Relics (`stats.run`); `statsEntries` /
-`statsSummary` / `tilesHtml({ top, cards })`: Top level appears under All games + Base (the max of the three ladders)
-and under Multi; the "Twist / game" tile (`+N`, the average `twistPts` of the games shown; boards from before 17 Dec
+builds its filters once and redraws `#stats-results`: kinds All games / Daily / Single / Multi (`stats.kind`; All games
+leaves the runs out since 17 Dec), then Base | Twist (`stats.twist` 'base' | 'all' | id; the Twist radio shows
+`#stats-twist`, a button naming the twist shown; a tap on it or on the Twist switch opens the shared twist picker,
+`openStatsTwistPicker`, the native select and `showPicker()` being unreliable on phones) or, under Multi, Gold | Relics
+(`stats.run`); `statsEntries` / `statsSummary` / `tilesHtml({ top, cards })`: Top level appears under Multi only (the
+ladder of the run kind shown); the "Twist / game" tile (`+N`, the average `twistPts` of the games shown; boards from before 17 Dec
 have none and are left out) under Daily / Single Base ('–') and under any Twist view; Cards used is a wide row under
-Multi + Gold. The twist dialog `#w-twist.perkpick` sits at the foot of the screen (`sheetUp`); the tutorial's mini
+Multi + Gold. The twist dialog `#w-twist` is a `.sheet` at the foot of the screen (✕, Play or a tap outside closes it;
+`trapTab`) and doubles as the run intro (`openRunIntro`: Gold run / Relics run at a fresh run's level 1); the tutorial's mini
 board uses the game's own container-query tile rules (`.board.plain` no longer excludes `.mini`), so its tiles are
-the game's. Marathon tiers Gold 75 / Silver 100 / Bronze 150 (`MARATHON.tiers`); the tracker stacks each tier's name
-over its figure (`.mar-tick small i` block) so the marks fit on a phone, and drops the names from 150 tries. The
-twist picker's hint paragraph is gone. Probes: `.scratch/multiround.cjs` (the switch, a Gold and a Relics run, no
+the game's. Marathon tiers Gold 75 / Silver 100 / Bronze 150 (`MARATHON.tiers`); the tracker stacked each tier's name
+over its figure so the marks fit on a phone (superseded by the third list below: name above the line, figure under it), and drops the names from 150 tries. The
+twist picker's hint paragraph is gone. Later the same day: Settings > Top bar (`#opt-top-seg`, radios `opt-top`,
+`settings.topLayout` 'classic' | 'a' | 'b' | 'c', `applyTopLook` → `data-top` on the root; the A / B / C rules sit under
+`:root[data-top]` in a portrait-only media block before the short-screen rules) puts four looks of the word screen's top
+card on trial, one to stay once the owner has chosen; and the names were aligned: challenges slant-bonus / small-change /
+pick-of-three are now Diagonal Dividend / Short Stack / Choice Draw (ids unchanged, so saved progress keeps), and the
+Diagonal Swap card and relic are Corner Cutter after the challenge of that name; Clairvoyant / Peek, Hot Spots / Gold
+Sticker, Heavy Metal / Heavy Hitters and Fresh Tiles / Open Field stay apart on purpose. Probes: `.scratch/multiround.cjs` (the switch, a Gold and a Relics run, no
 posts, the Stats ladders), `stats.cjs` (the new filters), `relics.cjs`, `freetwist.cjs`, `rulebook.cjs`, `wordpop.cjs`,
 `challenges.cjs` (the new tiers) all pass against `node tools/serve.js 8080`.
+
+17 Dec, the third list: the marathon tracker stacks each tier's name above the line and its figure below, both centred
+on the tick (`.mar-tick i` / `small`, absolute; `.mar-track:not(.tight)` takes 24px of head room; the tight mode drops
+the names). The twist picker (js/ui.js `openTwistPicker({ title, first, chosen, onChoose, onClose })`) is shared:
+`openFreeTwistPicker` (Random first; saves `settings.freeTwist`) and `openStatsTwistPicker` (All twists first; sets
+`stats.twist` and `stats.lastTwist`), the Stats `<select>` being a `<button id="stats-twist">` now, opened by a tap on
+the Twist switch's label (setTimeout, so the radio has its state) or on the button. `#w-twist` is a bottom `.sheet`
+(`.intro-sheet`; head with `.mk-fam` over the title and a ✕, scroll, foot with Play; ✕, Play, Escape and a tap outside
+close it, Tab is trapped) and `openRunIntro()` fills it with Gold run / Relics run at a fresh run's level 1 (`runToShow`
+in `start`; through the tutorial's onClose on a device's first game; never on a resume, a retry, a replay or level 2);
+the "Relics run · beat a level" strip line is gone. Stats: All games is Daily + Single only (`kindOk` drops 'levels'),
+Top level shows under Multi alone; `#freeplay-live` is gone from the Free Play sheet. The rulebook runs Twists,
+Challenges, Gold runs, Relics runs (chapters 9-12; the challenges borrow twists, the two runs sit together) and the
+tutorial's last page is titled Gold run / Relics run / Twists. A played day's board (`openDaily`) shows Replay in the
+foot (`#btn-lb-replay`, `showReplay`; `#leaderboard .sheet-foot.three` with Join beside it) → `ctx.replayDay(day)` →
+ui.js `replayDay`: closes the archive and goes through `chooseMode('free', { replayDay })` so a saved Single or Multi
+Round is asked about first ("Start a replay of Dec 11's grid instead"); `startMode` deals `dailySpec(day)` as a free
+replay with `twist` / `twistDay`, so nothing is counted and the twist lands where the day put it. The round-3 review's
+one confirmed finding (look B's 24px figures and 22px gap pushing the Home button off a phone under 400px) is fixed by a
+nested `@media (max-width: 399px)` rule. New probe `.scratch/thirdlist.cjs`; `stats.cjs`, `multiround.cjs`, `relics.cjs`,
+`freetwist.cjs`, `rulebook.cjs`, `endpops.cjs` and `daily-twist.cjs` were updated to the sheet and the picker.
 
 17 Dec (Twists under Free Play; the perk modes hidden; superseded above where the two differ): `SHOW_PERK_MODES` (false, top of js/ui.js) hid the Base / Advanced
 switch (`#opt-perks-seg`), the Relics row (`#opt-relics-row`), help chapters `#help-ch-perks` / `#help-ch-relics` (the

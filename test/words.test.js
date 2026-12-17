@@ -91,7 +91,7 @@ test('findWords reads forward and backward on rows, columns and diagonals, score
   assert.ok(findWords(full, dict).find((w) => w.word === 'USE'));
 });
 
-test('swap: orthogonal neighbours only, unless the Diagonal Swap card is in play, which adds the corner neighbours', () => {
+test('swap: orthogonal neighbours only, unless the Corner Cutter card is in play, which adds the corner neighbours', () => {
   const s0 = createWordState(boardFrom(['ABCDE', 'FGHIJ', 'KLMNO', 'PQRST', 'UVWXY']), { A: 1 }, 5);
   assert.equal(applyWordAction(s0, { type: 'swap', r: 1, c: 1, r2: 1, c2: 2 }).board[idx(1, 1)], 'H');
   assert.throws(() => applyWordAction(s0, { type: 'swap', r: 0, c: 0, r2: 1, c2: 1 }), /orthogonal/);

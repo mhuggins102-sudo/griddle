@@ -209,7 +209,6 @@ svg { display: block; }
 .cal-day { position: relative; }
 .cal-day.twisted::after { content: ''; position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .cal-day.played.twisted::after { background: var(--ok); }
-.freeplay-live { text-align: center; font-size: 13px; }
 .freeplay-note { text-align: center; font-size: 12.5px; margin: -4px 0 0; }
 .freeplay-foot { display: grid; grid-template-columns: 1fr; gap: 10px; }
 .freeplay-foot.two { grid-template-columns: 1fr 1fr; } /* Continue beside Play while a game is in progress */
@@ -516,7 +515,7 @@ svg { display: block; }
 /* the stats filters */
 .stats-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
 .stats-filters .seg span { white-space: nowrap; }
-.stats-filters .stats-twist { flex-basis: 100%; width: 100%; } /* the twist, on its own line under the switches */
+.stats-filters .stats-twist { flex-basis: 100%; width: 100%; text-align: left; font: inherit; font-weight: 700; color: inherit; cursor: pointer; } /* the twist shown, on its own line under the switches; a tap opens the picker */
 .stats-empty { color: var(--muted); font-size: 14px; margin: 8px 0; }
 .stat-summary > .wide { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between; padding: 6px 10px; } /* Cards used, across the row under the tiles */
 .stat-summary button:disabled { cursor: default; }
@@ -781,7 +780,7 @@ div.ch-row:active { transform: none; }
 .ch-marathon .btn { flex: 0 0 auto; }
 /* the marathon tracker: the attempts along a line past the bronze count, the wins inside them, a mark per tier */
 .mar-track { position: relative; height: 10px; margin: 8px 0 20px; border-radius: 5px; background: var(--line); }
-.mar-track:not(.tight) { margin-bottom: 32px; } /* room for the name over the figure */
+.mar-track:not(.tight) { margin-top: 24px; } /* room for the tier names over the line */
 .mar-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; }
 .mar-fill.attempts { background: color-mix(in srgb, var(--accent) 35%, transparent); }
 .mar-fill.wins { background: var(--accent); }
@@ -789,9 +788,10 @@ div.ch-row:active { transform: none; }
 .mar-tick.gold { background: #bf9315; }
 .mar-tick.silver { background: #8e929c; }
 .mar-tick.bronze { background: #a3602a; }
-.mar-tick small { position: absolute; top: 17px; left: 50%; transform: translateX(-50%); font-size: 10px; line-height: 1; white-space: nowrap; font-weight: 700; color: var(--muted); }
-.mar-tick small i { display: block; font-style: normal; font-weight: 600; margin-bottom: 2px; } /* the tier's name over its figure, so the marks keep narrow */
-.mar-track.tight .mar-tick small i { display: none; } /* the marks crowded: the figures alone */
+.mar-tick i, .mar-tick small { position: absolute; left: 50%; transform: translateX(-50%); font-size: 10px; line-height: 1; white-space: nowrap; font-weight: 700; color: var(--muted); }
+.mar-tick i { bottom: 19px; font-style: normal; font-weight: 600; } /* the tier's name over the line, centred on its mark */
+.mar-tick small { top: 17px; } /* its figure under the line */
+.mar-track.tight .mar-tick i { display: none; } /* the marks crowded: the figures alone */
 .ch-row .medal.won { box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.12); }
 .goalbar-text .medal { width: 15px; height: 15px; vertical-align: -1.5px; } /* centred on the digits, not the line box */
 .rs-badge .medal { width: 13px; height: 13px; vertical-align: -2px; margin-right: 5px; }
@@ -1083,6 +1083,34 @@ div.ch-row:active { transform: none; }
   100% { transform: scale(1) rotate(360deg); filter: brightness(1); }
 }
 
+/* Top bar looks on trial (Settings > Top bar; `settings.topLayout` → data-top on the root). Classic is the rules above. A lines the
+   figures, the track and the rule line up on one left edge; B is A with a tighter bar and larger figures; C puts the rule line under
+   the figures and runs the track as a divider across the card. Portrait only: the wide layout lays the card out as grid areas of its own. */
+@media (orientation: portrait), (max-width: 639px) {
+  :root[data-top="a"] .word-hud .hud-item, :root[data-top="b"] .word-hud .hud-item, :root[data-top="c"] .word-hud .hud-item { align-items: flex-start; text-align: left; }
+  :root[data-top="a"] .topcard .rule-line { padding: 5px 12px; }
+  :root[data-top="b"] .topcard .hud { padding: 9px 12px 7px; }
+  :root[data-top="b"] .word-hud { gap: 22px; }
+  :root[data-top="b"] .word-hud .hud-item { gap: 1px; }
+  :root[data-top="b"] .word-hud .hud-label { font-size: 10.5px; letter-spacing: 0.09em; }
+  :root[data-top="b"] .word-hud .hud-value { font-size: 24px; }
+  :root[data-top="b"] .turntrack { height: 5px; gap: 3px; margin: 0 12px 9px; }
+  :root[data-top="b"] .turntrack span { border-radius: 2.5px; }
+  :root[data-top="b"] .topcard .rule-line { padding: 6px 12px; font-size: 13.5px; gap: 7px; }
+  :root[data-top="b"] .topcard .locked-line { padding: 6px 12px; font-size: 13.5px; }
+  :root[data-top="c"] .topcard { display: flex; flex-direction: column; }
+  :root[data-top="c"] .topcard .hud { order: 0; padding: 8px 12px 4px; }
+  :root[data-top="c"] .topcard .rule-line { order: 1; border-top: 0; padding: 0 12px 7px; }
+  :root[data-top="c"] .topcard .goalbar { order: 2; }
+  :root[data-top="c"] .turntrack { order: 3; margin: 0; gap: 2px; height: 5px; }
+  :root[data-top="c"] .turntrack span { border-radius: 0; }
+  :root[data-top="c"] .topcard .locked-line { order: 4; border-top: 0; padding: 7px 12px 6px; }
+  @media (max-width: 399px) { /* B's wide gap and big figures would push the Home button off a narrow phone's card mid-run */
+    :root[data-top="b"] .word-hud { gap: 12px; }
+    :root[data-top="b"] .word-hud .hud-value { font-size: 22px; }
+  }
+}
+
 /* Short screens */
 @media (max-height: 700px) {
   .word-screen { gap: 6px; }
@@ -1184,6 +1212,7 @@ div.ch-row:active { transform: none; }
 #reset .sheet-scroll .hint { margin-bottom: 12px; } /* room between the warning and the switch */
 .lb-status:empty { display: none; }
 #leaderboard .sheet-foot { grid-template-columns: minmax(0, 3fr) 2fr; }
+#leaderboard .sheet-foot.three { grid-template-columns: minmax(0, 3fr) 2fr 2fr; } /* a played day's board: Join (or the name), Replay, Close */
 #btn-lb-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ===========================================================================
@@ -1460,11 +1489,19 @@ button.rs-tile:active { background: var(--line); }
 .card-dialog-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 4px; }
 .card-dialog-foot .mk-why { font-size: 12.5px; color: var(--muted); }
 .card-dialog-foot .btn { margin-left: auto; }
-.twist-dialog h3 { padding-right: 0; }
-/* the twist's card rises at the foot of the screen, where the game's other popups sit, over the board it explains */
-#w-twist.perkpick { place-items: end center; padding: 16px 12px max(12px, env(safe-area-inset-bottom)); }
-#w-twist .perkpick-card { animation: sheetUp 220ms ease-out; }
-@keyframes sheetUp { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+/* The intro sheet (a twist explained over the fresh board, or a new Gold / Relics run): a bottom sheet like the others, the kind over its title */
+.intro-sheet .sheet-head .mk-fam { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.intro-text { margin: 4px 0 8px; font-size: 15.5px; line-height: 1.45; }
+.intro-where { margin: 0 0 6px; }
+.intro-where:empty { display: none; }
+@media (max-height: 700px) { /* a short phone: the sheet keeps clear of a 5×5 board's last row, which it may be pointing at */
+  .intro-sheet .sheet-head { padding: 10px 16px 6px; }
+  .intro-sheet .sheet-head h2 { font-size: 19px; }
+  .intro-sheet .sheet-scroll { padding: 6px 16px; }
+  .intro-text { margin: 0 0 4px; font-size: 14.5px; line-height: 1.35; }
+  .intro-where { margin: 0 0 2px; font-size: 13px; min-height: 0; }
+  .intro-sheet .sheet-foot { padding: 8px 16px max(10px, env(safe-area-inset-bottom)); }
+}
 /* The twist picker over the Free Play sheet: Random, then each twist with its rule; the choice outlined */
 .twistpick { width: min(100%, 400px); }
 .twistpick-list { display: flex; flex-direction: column; gap: 6px; overflow: auto; min-height: 0; padding: 2px; margin: -2px; }
@@ -1473,7 +1510,6 @@ button.rs-tile:active { background: var(--line); }
 .tw-row .tw-tag { font-size: 12.5px; color: var(--muted); line-height: 1.3; }
 .tw-row.chosen { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .tw-row:focus-visible { outline: 3px solid var(--select); outline-offset: 2px; }
-.twist-dialog .card-dialog-foot .mk-why { flex: 1; }
 
 /* ===========================================================================
    Playful looks chosen in the settings: Candy, Neon and Sky. Each sets every colour token the dark

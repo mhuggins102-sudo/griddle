@@ -220,7 +220,7 @@ test('Open Field pays +5 and Crossroads +3 under their challenges, more than the
   const cross = challengeState(CHALLENGE_BY_ID.crossroads, 1, 1);
   cross.locked = [0];
   assert.deepEqual(perkExtras(cross, [0, 1, 2]), [{ card: 'crossroads', pts: 3 }]);
-  assert.deepEqual(perkExtras(challengeState(CHALLENGE_BY_ID['small-change'], 1, 1), [0, 1, 2]), [{ card: 'short-stack', pts: 5 }], 'Small Change pays +5 for a 3-letter word');
+  assert.deepEqual(perkExtras(challengeState(CHALLENGE_BY_ID['small-change'], 1, 1), [0, 1, 2]), [{ card: 'short-stack', pts: 5 }], 'Short Stack pays +5 for a 3-letter word');
 });
 
 test('the marathon: tiers by plays with no limit; plays counted, passes beaten, the run complete', () => {

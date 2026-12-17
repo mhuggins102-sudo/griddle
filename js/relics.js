@@ -32,7 +32,7 @@ export const RELICS = [
   { id: 'peek', name: 'Peek', kind: 'passive', from: 1, text: 'See which letter the bag will give before you Draw. With Choice Draw, all three.' },
   { id: 'lock-tile', name: 'Lock', kind: 'active', from: 1, text: 'Lock one tile where it stands. It counts for the tile bonus like any locked tile.' },
   { id: 'unlock', name: 'Unlock', kind: 'active', from: 1, text: 'Free a locked tile so it can move again. Its word keeps its points.' },
-  { id: 'diagonal-swap', name: 'Diagonal Swap', kind: 'passive', from: 1, text: 'A tile can also swap with a diagonal neighbour: drag it corner to corner.' },
+  { id: 'diagonal-swap', name: 'Corner Cutter', kind: 'passive', from: 1, text: 'A tile can also swap with a diagonal neighbour: drag it corner to corner.' },
   { id: 'short-stack', name: 'Short Stack', kind: 'passive', from: 1, text: 'Every 3-letter word scores +3.' },
   { id: 'head-start', name: 'Head Start', kind: 'passive', from: 1, text: 'The tile bonus ladder starts one tile earlier on every board.' },
   { id: 'fresh-line', name: 'Fresh Line', kind: 'active', from: 1, text: 'Redraw every unlocked tile in one row or column from the bag.' },
