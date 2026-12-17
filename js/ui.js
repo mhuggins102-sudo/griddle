@@ -13,7 +13,7 @@ import { initLeaderboard, bestReachedBySize, seedReached } from './leaderboard.j
 import { dailyKey, shiftDay, dailyRecords, dailyTarget, dayPlayed, dayPossessive, archiveMonths, calendarWeeks, dayState, dailySpec, dailyTwist, TWISTS, TWIST_BY_ID, pickTwist } from './daily.js';
 import { gameSlot } from './game.js';
 import { CHALLENGES, CHALLENGE_BY_ID, GROUPS, challengeRecords, challengePassed, passCount, marathonState, marathonBeaten, marathonPlay, startMarathon, endMarathon, settleMarathon, MARATHON, TIER_NAMES } from './challenges.js';
-import { openSheet, closeSheet } from './sheet.js';
+import { openSheet, closeSheet, trapTab } from './sheet.js';
 import { setSoundEnabled, setSoundStyle, audioState } from './sound.js';
 import { turnLimit } from './words.js';
 import { CARDS, CARD_BY_ID, FAMILIES, cardText, cardCost } from './perks.js';
@@ -288,7 +288,14 @@ function openFreePlay() {
   $('#btn-freeplay-continue').hidden = !live;
   $('#freeplay-foot').classList.toggle('two', live);
   syncPerksSeg();
+  syncTwistSeg(); // the switch follows the setting (a reset clears it)
   openSheet($('#freeplay'));
+}
+
+/** The Free Play sheet closed, its twist picker with it. */
+function closeFreePlay() {
+  closeTwistPicker();
+  closeSheet($('#freeplay'));
 }
 
 /** The word-list switch belongs to practice mode: shown only while practice mode is on. */
@@ -1299,6 +1306,7 @@ function resetData() {
   $('#opt-perks-base').checked = true;
   $('#opt-mode-free').checked = true;
   syncPerksSeg();
+  syncTwistSeg(); // Base again
   $('#opt-sound').checked = true;
   $('#opt-size-5').checked = true;
   $('#opt-theme').value = 'system';
@@ -1342,18 +1350,18 @@ function wireEvents() {
   });
   $('#btn-continue').addEventListener('click', continueGame);
   $('#btn-freeplay').addEventListener('click', openFreePlay);
-  $('#btn-freeplay-close').addEventListener('click', () => closeSheet($('#freeplay')));
+  $('#btn-freeplay-close').addEventListener('click', closeFreePlay);
   $('#btn-freeplay-go').addEventListener('click', () => {
-    closeSheet($('#freeplay'));
+    closeFreePlay();
     const mode = document.querySelector('input[name="opt-mode"]:checked').value;
     startMode(mode); // Play starts afresh (over a Single or Multi Round in progress too: Continue sits beside it); a challenge or a daily in progress is untouched, in its own slot
   });
   $('#btn-freeplay-continue').addEventListener('click', () => {
-    closeSheet($('#freeplay'));
+    closeFreePlay();
     ui.word.start(true, { mode: 'free' });
   });
   $('#freeplay').addEventListener('click', (e) => {
-    if (e.target === $('#freeplay')) closeSheet($('#freeplay'));
+    if (e.target === $('#freeplay')) closeFreePlay();
   });
   $('#btn-daily').addEventListener('click', pressDaily);
   $('#btn-archive-close').addEventListener('click', () => closeSheet($('#daily-archive')));
@@ -1436,6 +1444,11 @@ function wireEvents() {
   });
   for (const r of document.querySelectorAll('input[name="stats-cards-sort"]')) r.addEventListener('change', () => { stats.cardsSort = r.value; renderStatsCards(); });
   document.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab') { // the dialogs hold the focus
+      if (!$('#twistpick').hidden) trapTab(e, $('#twistpick'));
+      else if (!$('#stats-cards').hidden) trapTab(e, $('#stats-cards'));
+      return;
+    }
     if (e.key === 'Escape' && !$('#stats-cards').hidden) closeStatsCards();
     if (e.key === 'Escape' && !$('#twistpick').hidden) closeTwistPicker();
   });

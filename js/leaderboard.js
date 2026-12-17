@@ -6,7 +6,7 @@
 // nothing. Replays never count.
 
 import { SUPABASE_URL, SUPABASE_KEY } from './leaderboard-config.js';
-import { openSheet, closeSheet } from './sheet.js';
+import { openSheet, closeSheet, trapTab } from './sheet.js';
 import { dailyKey, shiftDay, dailySpec, isDailyKey, dailyRecords, dayPossessive, dayLabel as dayName, dayPlayed, archiveMonths, calendarWeeks, DAILY_FIRST, TWISTS, TWIST_BY_ID } from './daily.js';
 
 export const NAME_MAX = 16;
@@ -806,7 +806,9 @@ export function initLeaderboard(ctx) {
   $('#lb-daypick-prev').addEventListener('click', () => stepPickMonth(-1));
   $('#lb-daypick-next').addEventListener('click', () => stepPickMonth(1));
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !$('#lb-daypick').hidden) closeDayPicker();
+    if ($('#lb-daypick').hidden) return;
+    if (e.key === 'Tab') trapTab(e, $('#lb-daypick')); // the picker holds the focus
+    else if (e.key === 'Escape') closeDayPicker();
   });
   $('#btn-lb-name-close').addEventListener('click', closeNameSheet);
   nameSheet.addEventListener('click', (e) => {
