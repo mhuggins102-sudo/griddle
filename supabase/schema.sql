@@ -16,10 +16,10 @@
 --
 -- The daily grid has a table of its own, one row per player and day (the day as the player's local date,
 -- YYYY-MM-DD; the grid's size is hashed from the day in the game and stored here for display).
--- A board is a size, a kind and a mode: size is 5 or 6, kind is 'score' (best single-board score) or 'level'
--- (highest level reached), perks is false for the base game; on the 'level' boards true marks runs with perk
--- cards (Advanced), and on the 'score' boards true marks boards played with a twist (Twist: a daily grid's twist
--- or one chosen under Free Play; a perk run posts no score). A Twist row also names its twist (the id from
+-- A board is a size, a kind and a mode: size is 5 or 6, kind is 'score' (best single-board score; 'level', the
+-- highest level reached, is history: the level boards went in Dec 2026 and submit_score refuses the kind, though
+-- old rows may sit in the table until deleted), perks is false for the base game and true for boards played with
+-- a twist (Twist: a daily grid's twist or one chosen under Free Play; a run posts nothing). A Twist row also names its twist (the id from
 -- js/daily.js TWISTS, such as 'long-haul'; '' on every other row), so a player has a row per twist, and the
 -- Twist board can be read for one twist or across all of them (each player's best). player is a random id the
 -- game makes up on the device; name is what the player typed (1 to 16 characters). hidden is for moderation:
@@ -136,13 +136,13 @@ set search_path = ''
 as $$
 declare
   v_name text := public.clean_name(p_name);
-  v_max integer := case p_kind when 'score' then 5000 when 'level' then 1000 else -1 end;
+  v_max integer := case p_kind when 'score' then 5000 else -1 end; -- the level boards are gone (Dec 2026): a Multi Round run stays on its device
   v_twist text := case when p_kind = 'score' and coalesce(p_perks, false) then p_twist else '' end;
 begin
   if p_player is null then raise exception 'player required'; end if;
   if v_name is null then raise exception 'name required'; end if;
   if p_size is null or p_size not in (5, 6) then raise exception 'size must be 5 or 6'; end if;
-  if p_kind is null or p_kind not in ('score', 'level') then raise exception 'kind must be score or level'; end if;
+  if p_kind is null or p_kind <> 'score' then raise exception 'kind must be score'; end if; -- no level posts, even from an old build
   if p_value is null or p_value < 0 or p_value > v_max then raise exception 'value out of range'; end if;
   if v_twist is null or (v_twist <> '' and v_twist !~ '^[a-z][a-z0-9-]{0,31}$') or (p_kind = 'score' and coalesce(p_perks, false) and v_twist = '') then raise exception 'twist required on the Twist board'; end if;
   insert into public.leaderboard as l (player_id, size, kind, perks, twist, name, value)
