@@ -99,11 +99,11 @@ export function reachedKey(size, perks = false) {
   return `bestReached${perks ? 'Perks' : ''}${size}`;
 }
 
-/** The highest level reached per board size, from the per-size counters and the recent history; the plain runs and the perk runs each keep their own ladder. */
+/** The highest level reached per board size, from the per-size counters and the recent history; the plain runs and the perk runs each keep their own ladder (a Relics run's boards belong to neither: bestReachedRelics5/6 is kept at the finish). */
 export function bestReachedBySize(word, perks = false) {
   const out = { 5: word?.[reachedKey(5, perks)] || 0, 6: word?.[reachedKey(6, perks)] || 0 };
   for (const g of word?.history || []) {
-    if (g.mode !== 'levels' || !!g.perks !== perks) continue;
+    if (g.mode !== 'levels' || g.relics || !!g.perks !== perks) continue;
     const size = g.size === 6 ? 6 : 5;
     out[size] = Math.max(out[size], g.passed ? g.level + 1 : g.level);
   }
@@ -165,10 +165,7 @@ export function localBests(word) {
     const [size, twist] = k.split(':');
     out.push({ size: Number(size), kind: 'score', perks: true, twist, value: best });
   }
-  for (const perks of [false, true]) {
-    const reached = bestReachedBySize(word, perks);
-    for (const size of [5, 6]) if (reached[size] > 0) out.push({ size, kind: 'level', perks, value: reached[size] });
-  }
+  // the levels reached in Multi Round stay on the device: no level board
   // every daily grid played, back to the first (an archive day joins its day's board); a grid given up has no score
   const recs = dailyRecords(word);
   const floor = DAILY_FIRST;
@@ -212,7 +209,7 @@ function randomId() {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
-/** The leaderboard sheet, the name sheet and the outbox. ctx: { store, saveStore, showToast, boardSize, perksOn, levelBoards }; levelBoards false hides the Top level boards (perk cards hidden). */
+/** The leaderboard sheet, the name sheet and the outbox. ctx: { store, saveStore, showToast, boardSize, perksOn, levelBoards }; levelBoards false hides the Top level boards (Multi Round runs stay on the device). */
 export function initLeaderboard(ctx) {
   const $ = (sel) => document.querySelector(sel);
   const sheet = $('#leaderboard');
@@ -349,21 +346,18 @@ export function initLeaderboard(ctx) {
   }
 
   /**
-   * A board just finished. score is its final score; levelReached is the level the run stands at after this
-   * board (the next level if it was passed, this one if not), or 0 outside a run; perks marks a run with perk
-   * cards, which has a level board of its own and posts no score; twist is the id of the twist the board was
-   * played with (a daily grid's or one chosen under Free Play), whose score goes to the Twist board (the perks flag
-   * of the score boards), under that twist, instead of Base; daily is the day key of a daily grid, which goes to
-   * that day's board as well; replay marks a replay or retry, which never counts. The first time, the player is
-   * asked for a name (prompt false defers that question, for a board scored while leaving the screen); after that
-   * results go out.
+   * A board just finished (a Single Round or a daily grid: a Multi Round run's boards are never scored here, they
+   * stay on the device). score is its final score; twist is the id of the twist the board was played with (a daily
+   * grid's or one chosen under Free Play), whose score goes to the Twist board (the perks flag of the score boards),
+   * under that twist, instead of Base; daily is the day key of a daily grid, which goes to that day's board as well;
+   * replay marks a replay or retry, which never counts. The first time, the player is asked for a name (prompt false
+   * defers that question, for a board scored while leaving the screen); after that results go out.
    */
-  function afterBoard({ size, score, levelReached = 0, perks = false, twist = null, daily = null, replay = false, prompt = true }) {
+  function afterBoard({ size, score, twist = null, daily = null, replay = false, prompt = true }) {
     if (replay || !configured) return; // replays never count; without a project there is nothing to post to
     const id = identity();
     if (id.status === 'anonymous') return;
-    let changed = !perks && queueResult(id.pending, { size, kind: 'score', perks: !!twist, twist: twist || undefined, value: score }); // Base, or the Twist board under the board's twist; a perk run's score goes nowhere
-    if (levelReached > 0) changed = queueResult(id.pending, { size, kind: 'level', perks: !!perks, value: levelReached }) || changed;
+    let changed = queueResult(id.pending, { size, kind: 'score', perks: !!twist, twist: twist || undefined, value: score }); // Base, or the Twist board under the board's twist
     if (daily) changed = queueResult(id.pending, { kind: 'daily', day: daily, size, value: score }) || changed;
     if (changed) ctx.saveStore(ctx.store);
     if (id.status === 'unasked') {

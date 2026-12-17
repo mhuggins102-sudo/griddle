@@ -225,12 +225,12 @@ test('Open Field pays +5 and Crossroads +3 under their challenges, more than the
 
 test('the marathon: tiers by plays with no limit; plays counted, passes beaten, the run complete', () => {
   assert.equal(marathonTier(32), 'gold');
-  assert.equal(marathonTier(50), 'gold');
-  assert.equal(marathonTier(51), 'silver');
-  assert.equal(marathonTier(75), 'silver');
-  assert.equal(marathonTier(76), 'bronze');
-  assert.equal(marathonTier(100), 'bronze');
-  assert.equal(marathonTier(101), 'completed');
+  assert.equal(marathonTier(75), 'gold');
+  assert.equal(marathonTier(76), 'silver');
+  assert.equal(marathonTier(100), 'silver');
+  assert.equal(marathonTier(101), 'bronze');
+  assert.equal(marathonTier(150), 'bronze');
+  assert.equal(marathonTier(151), 'completed');
   assert.equal(marathonTier(1000), 'completed');
   const word = { challenges: {} };
   assert.equal(marathonState(word), null);
@@ -287,17 +287,17 @@ test('the marathon: tiers by plays with no limit; plays counted, passes beaten, 
   assert.equal(word.marathons.runs, 4);
   assert.equal(endMarathon(word), null);
   // the ribbon ranks below a bronze; a faster run of the same tier replaces the best
-  const w2 = { marathons: { runs: 0, best: { tier: 'bronze', plays: 90 } } };
+  const w2 = { marathons: { runs: 0, best: { tier: 'bronze', plays: 140 } } };
   startMarathon(w2);
-  w2.marathon.plays = 80;
+  w2.marathon.plays = 160;
   for (const c of CHALLENGES) s = marathonPlay(w2, c, c.target);
   assert.equal(s.tier, 'completed');
   assert.equal(w2.marathons.best.tier, 'bronze');
   startMarathon(w2);
-  w2.marathon.plays = 50;
+  w2.marathon.plays = 100;
   for (const c of CHALLENGES) s = marathonPlay(w2, c, c.target);
   assert.equal(s.tier, 'bronze');
-  assert.equal(w2.marathons.best.plays, 81);
+  assert.equal(w2.marathons.best.plays, 131);
 });
 
 test('the challenge bot keeps to each challenge\'s rules', () => {

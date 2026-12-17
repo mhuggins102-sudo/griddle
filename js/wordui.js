@@ -134,13 +134,14 @@ export function initWordMode(ctx) {
   }
   const isLevels = () => w.game && w.game.mode === 'levels';
   const perks = () => (w.game && w.game.perks) || null; // the run's perk record (gold, deck, hand), or null
-  const perksEnabled = () => !!(ctx.store.settings && ctx.store.settings.perks && !ctx.store.settings.practice); // Advanced under Free Play; never in practice mode
+  const runKind = () => (ctx.store.settings && !ctx.store.settings.practice ? (ctx.store.settings.run === 'relics' ? 'relics' : 'gold') : null); // what a new Multi Round run earns (the Free Play switch): gold for perk cards, or relics; nothing in practice mode, when a run plays plain
+  const perksEnabled = () => runKind() === 'gold';
   /** A run earning gold and shopping between levels (a retry carries a hand but earns nothing). */
   const perkRun = () => !!(w.game && w.game.perks && !w.game.perks.retry);
   const relics = () => (w.game && w.game.relics) || null; // the Relics run record (what is kept, what is used this level), or null
   const dailyTwist = () => (w.game && w.game.twist && TWIST_BY_ID[w.game.twist]) || null; // the board's twist (a daily grid's, or one chosen under Free Play), from the catalogue, or null
   const extrasLabel = () => (isChallenge() || dailyTwist() ? 'twist' : 'perks'); // what the extra points are called on the tally and the result card
-  const relicsEnabled = () => perksEnabled() && !!ctx.store.settings.relics; // the experimental toggle: Advanced plays Relics instead of perk cards
+  const relicsEnabled = () => runKind() === 'relics';
   const nameOf = (id) => (CARD_BY_ID[id] && CARD_BY_ID[id].name) || (RELIC_BY_ID[id] && RELIC_BY_ID[id].name) || 'A card';
   const offerPending = () => relicOfferPending(relics()); // a passed level still waiting for its relic to be chosen
   const reduceMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -351,7 +352,7 @@ export function initWordMode(ctx) {
       const levelsMode = (opts.mode || 'free') === 'levels';
       // the board's twist: the day's on a daily grid; otherwise the one chosen under Free Play (Twists), carried on by a replay, a retry, a shared link or the next level of a run
       const twistId = daily ? daily.twist : !ch && TWIST_BY_ID[opts.twist] ? opts.twist : null;
-      // Relics: a new run starts one when the toggle is on (under Advanced); the next level carries the run on. Its boards are dealt at random. A twist and a run do not mix.
+      // Relics: a new run starts one when Relics is chosen under Multi Round; the next level carries the run on. Its boards are dealt at random. A twist and a run do not mix.
       let relicRun = null;
       if (opts.relics) relicRun = opts.relics;
       else if (levelsMode && !opts.retry && level === 1 && opts.seed === undefined && !twistId && relicsEnabled()) relicRun = newRelicRun(size);
@@ -370,7 +371,7 @@ export function initWordMode(ctx) {
         }
         if (twistId) applyDailyTwist(state, { key: twistKey, size, twist: twistId }); // the twist: its flag on, its squares, stickers, tile or line laid where the key puts them (a replay lays them on the same cells)
       }
-      // perk cards: a new run starts one when the setting is on; the next level carries the run on; a
+      // perk cards: a new run starts one when Gold is chosen under Multi Round (the default); the next level carries the run on; a
       // retry of a lost board gets the gold and the shop it had going in, but earns nothing
       let run = null;
       if (opts.perks) run = opts.perks;
@@ -471,7 +472,7 @@ export function initWordMode(ctx) {
     else if (opts.replay) say('Replaying this board · not counted in your stats', '', 3000);
     else if (w.game.shared && !resume && !w.game.practice) say(`A shared board${beat} · counts in your stats, not on the leaderboard`, '', 3500); // under practice mode the practice line below says what counts
     else if (w.game.mode === 'daily') say(`${dayPossessive(w.game.daily)} Daily Grid${beat || ' · the same board for everyone'} · one try`, '', 3500);
-    else if (w.game.relics && !resume && w.game.level === 1) say('Relics run · beat a level to choose a relic · not counted in stats', '', 3500);
+    else if (w.game.relics && !resume && w.game.level === 1) say('Relics run · beat a level to choose a relic', '', 3000);
     else if (challenge()) { /* the rule line over the board says the twist; nothing under the board */ }
     else if (practiceLive()) say(`Practice board${beat} · Undo on${wordsOption() ? ' · words shown' : ''} · not counted in stats`, '', 3500);
     else if (w.game.practice && w.game.mode !== 'daily') say(`Practice board${beat} · not counted in stats`, '', 3500); // marked practice earlier, the setting since switched off
@@ -2876,7 +2877,7 @@ export function initWordMode(ctx) {
     }
     w.over = true;
     const perkGame = !!(g.perks && !g.perks.retry); // a run with perk cards: its own best level and its own leaderboard boards
-    const relicGame = !!rr; // a Relics run (experimental): nothing recorded, nowhere posted, no retry
+    const relicGame = !!rr; // a Relics run: its own ladder and best in the stats, no leaderboard (no run has one), no retry
     const handSnap = perkGame ? { gold: g.perks.levelStart.gold, deck: (g.perks.levelStart.deck || g.perks.deck).slice() } : g.retry && g.retry.perks ? g.retry.perks : null;
     w.lastBoard = { seed: g.seed, drawSeed: g.drawSeed, size: g.size, startBoard: g.startBoard || null, challenge: g.challenge || null, practice: !!g.practice, daily: g.mode === 'daily' ? g.daily : g.ofDay || null, twist: g.twist || null, twistPick: g.twistPick || null, retry: g.mode === 'levels' && !relicGame ? { level: g.level, goal: g.goal, botScore: g.botScore, perks: handSnap } : g.retry ? { ...g.retry, botScore: g.botScore } : null };
     w.pending = null;
@@ -2903,8 +2904,8 @@ export function initWordMode(ctx) {
     const passed = g.mode === 'levels' && (total >= g.goal || !!g.netPass);
     let isBest = false;
     let twistBest = false; // a twisted board's own best: per size and twist
-    if (!g.replay && !g.practice && !relicGame) {
-      isBest = !perkGame && !ch && !g.twist && (store.word[bestKey] == null || total > store.word[bestKey]); // the personal best is the base game's: no cards, no twist
+    if (!g.replay && !g.practice) {
+      isBest = !perkGame && !relicGame && !ch && !g.twist && (store.word[bestKey] == null || total > store.word[bestKey]); // the personal best is the base game's: no cards, no relics, no twist
       if (isBest) store.word[bestKey] = total;
       store.word.gamesPlayed++;
       if (ch) {
@@ -2926,9 +2927,13 @@ export function initWordMode(ctx) {
         store.word.dailies[g.daily] = rec; // every day is kept: the archive shows them all
         store.word.daily = { day: g.daily, ...rec };
       }
-      if (passed && !perkGame) store.word.bestLevel = Math.max(store.word.bestLevel || 0, g.level);
+      if (passed && !perkGame && !relicGame) store.word.bestLevel = Math.max(store.word.bestLevel || 0, g.level);
       if (perkGame) {
         const key = `bestPerks${g.size}`; // the best score with perk cards per size, for the stats; not a personal best
+        store.word[key] = Math.max(store.word[key] || 0, total);
+      }
+      if (relicGame) {
+        const key = `bestRelics${g.size}`; // the best score in a Relics run per size, for the stats; not a personal best
         store.word[key] = Math.max(store.word[key] || 0, total);
       }
       if (g.twist) {
@@ -2941,7 +2946,10 @@ export function initWordMode(ctx) {
           store.word.twistBests[tk] = Math.max(store.word.twistBests[tk] || 0, total);
         }
       }
-      if (g.mode === 'levels' && perkGame) {
+      if (g.mode === 'levels' && relicGame) {
+        const key = `bestReachedRelics${g.size}`; // a Relics run's own ladder (its goals climb by a fixed step)
+        store.word[key] = Math.max(store.word[key] || 0, passed ? g.level + 1 : g.level);
+      } else if (g.mode === 'levels' && perkGame) {
         const key = `bestReachedPerks${g.size}`; // a perk run's own ladder, kept apart from the plain runs
         store.word[key] = Math.max(store.word[key] || 0, passed ? g.level + 1 : g.level);
       } else if (g.mode === 'levels') {
@@ -2955,7 +2963,10 @@ export function initWordMode(ctx) {
       };
       if (g.runId) entry.runId = g.runId;
       if (g.daily) entry.daily = g.daily;
-      if (g.twist) entry.twist = g.twist; // the board's twist: the stats keep such boards out of the base game, the leaderboard puts them on the Twist board
+      if (g.twist) {
+        entry.twist = g.twist; // the board's twist: the stats keep such boards out of the base game, the leaderboard puts them on the Twist board
+        entry.twistPts = perkSummary(st).reduce((a, x) => a + x.pts, 0); // what the twist itself scored on this board (the stats average it per game)
+      }
       if (g.shared) entry.shared = true; // a board from a link: in the stats, never on the leaderboard
       if (ch) {
         entry.challenge = ch.id;
@@ -2968,20 +2979,22 @@ export function initWordMode(ctx) {
         for (const x of perkSummary(st)) pts[x.card] = x.pts;
         entry.cards = (g.perks.played || []).map((id) => (pts[id] ? { id, pts: pts[id] } : { id }));
       }
+      if (relicGame) {
+        entry.relics = true; // a Relics run's board: the stats keep it under Multi Round, Relics
+        entry.relicPts = perkSummary(st).reduce((a, x) => a + x.pts, 0); // what the relics scored on this board
+      }
       store.word.history.unshift(entry);
       store.word.history = store.word.history.slice(0, 200);
     }
     store[gameSlot(g.mode)] = null;
     ctx.saveStore(store);
-    // the leaderboard hears about every finished board; replays, retries and practice never count, a perk run
-    // goes to the perk boards, a daily grid to its day's board as well, and the name question waits for a
-    // board whose result is on screen
-    if (ctx.leaderboard && !ch && !relicGame) {
+    // the leaderboard hears about every finished Single Round and daily grid; replays, retries and practice never
+    // count, a Multi Round run stays on the device (its levels and scores are the stats' alone), a daily grid goes
+    // to its day's board as well, and the name question waits for a board whose result is on screen
+    if (ctx.leaderboard && !ch && g.mode !== 'levels') {
       ctx.leaderboard.afterBoard({
         size: g.size,
         score: total,
-        levelReached: g.mode === 'levels' ? store.word[perkGame ? `bestReachedPerks${g.size}` : `bestReached${g.size}`] : 0,
-        perks: perkGame,
         twist: g.twist || null, // a board played with a twist scores on the Twist board, under its twist, not Base
         daily: g.mode === 'daily' ? g.daily : null, // an archive day joins its day's board like any other
         replay: !!g.replay || !!g.practice || !!g.shared, // a shared board is known in advance to whoever shared it
@@ -3002,11 +3015,12 @@ export function initWordMode(ctx) {
     if (levelsRun && relicGame) {
       const n = rr.kept.length;
       title = passed ? `Level ${g.level} passed!` : 'Run over';
-      line = passed ? `Goal ${g.goal} reached` : `Reached level ${g.level} · ${n} relic${n === 1 ? '' : 's'} kept · Relics is not counted in stats`;
+      const bestReached = Math.max(store.word[`bestReachedRelics${g.size}`] || 0, g.level); // per board size, like Stats
+      line = passed ? `Goal ${g.goal} reached` : `Reached level ${g.level} · ${n} relic${n === 1 ? '' : 's'} kept · best with relics ${bestReached}`;
     } else if (levelsRun) {
       const bestReached = Math.max(store.word[perkGame ? `bestReachedPerks${g.size}` : `bestReached${g.size}`] || 0, g.level); // per board size, like Stats and the leaderboard
       title = passed ? `Level ${g.level} passed!` : 'Game over';
-      line = passed ? `Goal ${g.goal} reached` : `Reached level ${g.level} · ${perkGame ? 'best with perks' : 'best level'} ${bestReached}`;
+      line = passed ? `Goal ${g.goal} reached` : `Reached level ${g.level} · ${perkGame ? 'best with gold' : 'best level'} ${bestReached}`;
     } else if (g.retry) {
       const won = total >= g.goal;
       title = won ? 'Goal reached!' : 'Game over';
@@ -3834,7 +3848,7 @@ export function initWordMode(ctx) {
     const size = g ? g.size : 5;
     const tw = nextTwist(g);
     if (g && g.mode === 'challenge') start(false, { mode: 'challenge', challenge: w.nextChallenge || g.challenge }); // under a marathon, the next challenge to beat
-    else if (g && (g.mode === 'levels' || g.retry)) start(false, { mode: 'levels', level: 1, size, ...tw });
+    else if (g && (g.mode === 'levels' || g.retry)) start(false, { mode: 'levels', level: 1, size }); // a run never carries a twist, whatever an older save had
     else start(false, { mode: 'free', size, ...tw });
   });
   $('#w-replay').addEventListener('click', () => {

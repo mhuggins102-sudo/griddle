@@ -1,9 +1,34 @@
 # Handoff notes (session of 15 Nov 2026, updated 18 Nov)
 
-17 Dec (Twists under Free Play; the perk modes hidden): `SHOW_PERK_MODES` (false, top of js/ui.js) hides the Base / Advanced
+17 Dec, later (Gold / Relics runs back; the second list): `SHOW_PERK_MODES` is gone from js/ui.js. Under Free Play, Single
+Round keeps the Base / Twists switch (`#opt-twist-seg`) and Multi Round shows Gold / Relics instead (`#opt-run-seg`,
+radios `#opt-run-gold` / `#opt-run-relics`, `settings.run` 'gold' | 'relics'; `syncPerksSeg` swaps the two and dims the
+run switch in practice mode with `#freeplay-perknote`); a saved `settings.perks` / `relics` migrates to `settings.run` at
+boot. js/wordui.js `runKind()` (null in practice) drives `perksEnabled` / `relicsEnabled`; `freeTwistOpts()` returns
+nothing unless the mode radio is Single Round, so a run never carries a twist. No run posts to the leaderboard (the
+finish calls `afterBoard` only for a non-levels board; `initLeaderboard({ perksOn: () => false, levelBoards: false })`,
+`localBests` without the level kinds, `bestReachedBySize` skips relic entries; `LB_EPOCH` 4: `migrateScoreBoards` also
+drops a pending level post and the `level:` cache keys, once); the finish records every non-practice
+board in the history (`entry.twistPts`, the twist's points on the board, from `perkSummary`; `relics: true` + `relicPts`),
+keeps `bestRelics5/6` and `bestReachedRelics5/6` beside `bestPerks*` / `bestReached*`. Stats (js/ui.js `renderStats`)
+builds its filters once and redraws `#stats-results`: kinds All games / Daily / Single / Multi (`stats.kind`), then
+Base | Twist (`stats.twist` 'base' | 'all' | id; the Twist radio shows `#stats-twist`, a select with All twists + each
+twist, and calls `showPicker()` where supported) or, under Multi, Gold | Relics (`stats.run`); `statsEntries` /
+`statsSummary` / `tilesHtml({ top, cards })`: Top level appears under All games + Base (the max of the three ladders)
+and under Multi; the "Twist / game" tile (`+N`, the average `twistPts` of the games shown; boards from before 17 Dec
+have none and are left out) under Daily / Single Base ('–') and under any Twist view; Cards used is a wide row under
+Multi + Gold. The twist dialog `#w-twist.perkpick` sits at the foot of the screen (`sheetUp`); the tutorial's mini
+board uses the game's own container-query tile rules (`.board.plain` no longer excludes `.mini`), so its tiles are
+the game's. Marathon tiers Gold 75 / Silver 100 / Bronze 150 (`MARATHON.tiers`); the tracker stacks each tier's name
+over its figure (`.mar-tick small i` block) so the marks fit on a phone, and drops the names from 150 tries. The
+twist picker's hint paragraph is gone. Probes: `.scratch/multiround.cjs` (the switch, a Gold and a Relics run, no
+posts, the Stats ladders), `stats.cjs` (the new filters), `relics.cjs`, `freetwist.cjs`, `rulebook.cjs`, `wordpop.cjs`,
+`challenges.cjs` (the new tiers) all pass against `node tools/serve.js 8080`.
+
+17 Dec (Twists under Free Play; the perk modes hidden; superseded above where the two differ): `SHOW_PERK_MODES` (false, top of js/ui.js) hid the Base / Advanced
 switch (`#opt-perks-seg`), the Relics row (`#opt-relics-row`), help chapters `#help-ch-perks` / `#help-ch-relics` (the
 visible chapters renumbered at boot), the leaderboard's Top level tab (`levelBoards: false` → `#lb-kind-level-row`), the
-Stats' Top level and Cards used tiles and its Base / Advanced kinds; a saved `settings.perks` / `relics` is cleared at boot.
+Stats' Top level and Cards used tiles and its Base / Advanced kinds; a saved `settings.perks` / `relics` was cleared at boot.
 The Free Play sheet's second switch is Base / Twists (`#opt-twist-seg`, `syncTwistSeg`): Twists opens the picker
 `#twistpick` (`openTwistPicker`, Random first then `TWISTS`; Escape or ✕ without a choice → Base; the label reopens it
 once a twist is chosen, after a `setTimeout` so the label's own click has given the radio the focus); `settings.freeTwist`
