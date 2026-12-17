@@ -71,20 +71,29 @@ test('a save already on the daily epoch but from before the Twist board was kept
   const done = loadStore(storageOf({ ...old, lbEpoch: LB_EPOCH }));
   assert.equal(done.leaderboard.pending.length, 3);
   assert.equal(Object.keys(done.lbCache).length, 5);
-  // the twist bests the stats keep (stored, or in the history) are posted again, one per size and twist, above a post already queued for the twist; the posts naming a twist stay
+  // the twist bests are rebuilt from the boards that may post (a Free Play board and a daily grid with a twist, at their best per size and
+  // twist), leaving out a run's board (the 17 Dec build let a run carry a twist), a board from a link and a reopened day, and a stored best the
+  // history does not support; every Twist post waiting goes and the rebuilt bests are queued again, one per size and twist; the plain post stays
   const twisted = migrateScoreBoards({
-    word: { twistBests: { '6:heavy': 170, '5:sticker': 0 }, history: [{ mode: 'free', size: 5, score: 90, twist: 'long-haul' }] },
-    leaderboard: { status: 'named', pending: [{ kind: 'score', size: 6, perks: true, value: 150 }, { kind: 'score', size: 5, perks: false, value: 140 }, { kind: 'score', size: 5, perks: true, twist: 'long-haul', value: 60 }] },
+    word: {
+      twistBests: { '6:heavy': 170, '5:sticker': 0, '5:long-haul': 300 },
+      history: [
+        { mode: 'free', size: 5, score: 90, twist: 'long-haul' }, { mode: 'daily', size: 5, score: 120, twist: 'long-haul', daily: '2026-12-14' }, { mode: 'daily', size: 6, score: 130, twist: 'heavy', daily: '2026-12-16' },
+        { mode: 'levels', size: 5, level: 2, score: 300, twist: 'long-haul' }, { mode: 'free', size: 5, score: 200, twist: 'sticker', shared: true }, { mode: 'daily', size: 6, score: 500, twist: 'heavy', daily: '2026-12-11', reopened: true },
+      ],
+    },
+    leaderboard: { status: 'named', pending: [{ kind: 'score', size: 6, perks: true, value: 150 }, { kind: 'score', size: 5, perks: false, value: 140 }, { kind: 'score', size: 5, perks: true, twist: 'long-haul', value: 300 }] },
     lbCache: {},
   });
+  assert.deepEqual(twisted.word.twistBests, { '5:long-haul': 120, '6:heavy': 130 });
   assert.deepEqual(twisted.leaderboard.pending, [
     { kind: 'score', size: 5, perks: false, value: 140 },
-    { size: 5, kind: 'score', perks: true, twist: 'long-haul', value: 90 },
-    { size: 5, kind: 'score', perks: true, twist: 'sticker', value: 0 },
-    { size: 6, kind: 'score', perks: true, twist: 'heavy', value: 170 },
+    { size: 5, kind: 'score', perks: true, twist: 'long-haul', value: 120 },
+    { size: 6, kind: 'score', perks: true, twist: 'heavy', value: 130 },
   ]);
-  const anon = migrateScoreBoards({ word: { twistBests: { '6:heavy': 170 } }, leaderboard: { status: 'anonymous', pending: [{ kind: 'score', size: 6, perks: true, value: 150 }] }, lbCache: {} });
+  const anon = migrateScoreBoards({ word: { twistBests: { '6:heavy': 170 }, history: [{ mode: 'free', size: 6, score: 170, twist: 'heavy' }] }, leaderboard: { status: 'anonymous', pending: [{ kind: 'score', size: 6, perks: true, value: 150 }] }, lbCache: {} });
   assert.deepEqual(anon.leaderboard.pending, [], 'a player without a name posts nothing');
+  assert.deepEqual(anon.word.twistBests, { '6:heavy': 170 }, 'the bests are rebuilt all the same');
   // the helper alone, on a bare store
   const bare = migrateScoreBoards({ leaderboard: {}, lbCache: null });
   assert.equal(bare.lbEpoch, LB_EPOCH);

@@ -23,10 +23,13 @@ Multi + Gold. The twist dialog `#w-twist` is a `.sheet` at the foot of the scree
 board uses the game's own container-query tile rules (`.board.plain` no longer excludes `.mini`), so its tiles are
 the game's. Marathon tiers Gold 75 / Silver 100 / Bronze 150 (`MARATHON.tiers`); the tracker stacked each tier's name
 over its figure so the marks fit on a phone (superseded by the third list below: name above the line, figure under it), and drops the names from 150 tries. The
-twist picker's hint paragraph is gone. Later the same day: Settings > Top bar (`#opt-top-seg`, radios `opt-top`,
-`settings.topLayout` 'classic' | 'a' | 'b' | 'c', `applyTopLook` → `data-top` on the root; the A / B / C rules sit under
-`:root[data-top]` in a portrait-only media block before the short-screen rules) puts four looks of the word screen's top
-card on trial, one to stay once the owner has chosen; and the names were aligned: challenges slant-bonus / small-change /
+twist picker's hint paragraph is gone. Later the same day: four top-bar looks went on trial under
+Settings > Top bar, and on 18 Dec the owner chose A with Score moved 18px right: that is now the stylesheet's only
+portrait layout of the top card (`.word-hud .hud-item` left-aligned; the HUD grid `auto minmax(20px, 38px) auto 20px 1fr`,
+whose spacer column is the 18px and gives way first on a narrow phone so the Home button stays on the card, which the
+trial's plain `margin-left: 18px` did not; the rule line's 5px 12px padding, 10px with the track under the short-screen
+rules; all in the portrait media block); the Settings row, `settings.topLayout`
+and `applyTopLook` are gone (a saved `topLayout` is simply ignored); and the names were aligned: challenges slant-bonus / small-change /
 pick-of-three are now Diagonal Dividend / Short Stack / Choice Draw (ids unchanged, so saved progress keeps), and the
 Diagonal Swap card and relic are Corner Cutter after the challenge of that name; Clairvoyant / Peek, Hot Spots / Gold
 Sticker, Heavy Metal / Heavy Hitters and Fresh Tiles / Open Field stay apart on purpose. Probes: `.scratch/multiround.cjs` (the switch, a Gold and a Relics run, no
@@ -50,11 +53,25 @@ foot (`#btn-lb-replay`, `showReplay`; `#leaderboard .sheet-foot.three` with Join
 ui.js `replayDay`: closes the archive and goes through `chooseMode('free', { replayDay })` so a saved Single or Multi
 Round is asked about first ("Start a replay of Dec 11's grid instead"); `startMode` deals `dailySpec(day)` as a free
 replay with `twist` / `twistDay`, so nothing is counted and the twist lands where the day put it. The round-3 review's
-one confirmed finding (look B's 24px figures and 22px gap pushing the Home button off a phone under 400px) is fixed by a
-nested `@media (max-width: 399px)` rule. New probe `.scratch/thirdlist.cjs`; `stats.cjs`, `multiround.cjs`, `relics.cjs`,
+one confirmed finding (look B's 24px figures and 22px gap pushing the Home button off a phone under 400px) was fixed by a
+nested `@media (max-width: 399px)` rule (gone with look B on 18 Dec). New probe `.scratch/thirdlist.cjs`; `stats.cjs`, `multiround.cjs`, `relics.cjs`,
 `freetwist.cjs`, `rulebook.cjs`, `endpops.cjs` and `daily-twist.cjs` were updated to the sheet and the picker. The turn
 track's spent segments are `var(--ok)` (green in every look) rather than the accent, which is vermilion in Ink and coral
 in Sky and made every spent bar look like the three-turn warning (`.last`, `var(--danger)`).
+
+18 Dec: Reset device data gained "Open the daily grids again" (`#reset-dailies`, on by default, hidden until a day has
+been played): `resetData` then drops `word.dailies` / `word.daily` and, for a named player, writes `word.dailyPosted`
+(day → score, `postedDays`) so those days are never posted twice: `finish` passes `replay: true` to `afterBoard` for a
+day in it (`onBoardAlready`), the second try sets no posted best (`isBest`, `twistBests`; the history entry is marked
+`reopened` and `bestTwistScores` skips it), the result card says "Played again · your first score stays on the
+leaderboard", and `localBests` skips the day on a join or rename. Without the switch the days stay played as before,
+whether or not the name goes with the reset (an existing `dailyPosted` is carried over with a kept name). A forgotten name
+removes the rows, so no days are marked; a name kept keeps the outbox's daily posts through the reset (the rest of the
+outbox goes), so a day scored offline still reaches its board and its mark holds. The same review found that the 17 Dec
+build before 8c44772 let a Multi Round run carry the Free Play twist, and such boards had set `word.twistBests` (posted on a
+join or rename): `finish` and `bestTwistScores` now leave a run's board out of the twist bests, and `LB_EPOCH` 5 rebuilds
+`word.twistBests` from the history without them (the Twist posts waiting are dropped and queued again from the rebuilt
+bests). The schema's `submit_score` accepts kind 'score' only now. Probe `.scratch/resetdaily.cjs`.
 
 17 Dec (Twists under Free Play; the perk modes hidden; superseded above where the two differ): `SHOW_PERK_MODES` (false, top of js/ui.js) hid the Base / Advanced
 switch (`#opt-perks-seg`), the Relics row (`#opt-relics-row`), help chapters `#help-ch-perks` / `#help-ch-relics` (the

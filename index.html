@@ -375,14 +375,6 @@
                 <option value="ink">Ink</option>
               </select>
             </label>
-            <div class="toggle" id="opt-top-row"><span>Top bar <small>Four looks on trial</small></span>
-              <div class="seg seg-small" id="opt-top-seg" role="radiogroup" aria-label="Top bar look">
-                <label><input type="radio" name="opt-top" value="classic" checked><span>Classic</span></label>
-                <label><input type="radio" name="opt-top" value="a"><span>A</span></label>
-                <label><input type="radio" name="opt-top" value="b"><span>B</span></label>
-                <label><input type="radio" name="opt-top" value="c"><span>C</span></label>
-              </div>
-            </div>
             <label class="toggle"><span>Practice mode <small>Unlimited undos; no stats/leaderboard</small></span><input type="checkbox" class="switch" role="switch" id="opt-practice"></label>
             <label class="toggle toggle-sub" id="opt-show-words-row" hidden><span>Show available words</span><input type="checkbox" class="switch" role="switch" id="opt-show-words" disabled></label>
             <label class="toggle toggle-sub" id="opt-mamacita-row" hidden><span>Mamacita mode <small>Reuse locked • Plurals ok • Boggle redraws</small></span><input type="checkbox" class="switch" role="switch" id="opt-mamacita" disabled></label>
@@ -479,6 +471,7 @@
         <div class="sheet-scroll">
           <p class="hint">Erases the history, best scores, settings and any game in progress on this device.</p>
           <label class="toggle" id="reset-forget-row"><span><span id="reset-forget-label">Also forget my leaderboard name</span><small id="reset-forget-sub"></small></span><input type="checkbox" class="switch" role="switch" id="reset-forget"></label>
+          <label class="toggle" id="reset-dailies-row"><span><span>Open the daily grids again</span><small>Every day can be played once more. The scores already on the leaderboard stay as they are; a day played again never replaces them</small></span><input type="checkbox" class="switch" role="switch" id="reset-dailies" checked></label>
         </div>
         <div class="sheet-foot btn-row">
           <button id="btn-reset-cancel" class="btn btn-quiet">Cancel</button>
@@ -553,7 +546,7 @@
             <div class="chapter-body">
               <p>You get a grid of letter tiles and a fixed number of turns: a <strong>5×5</strong> board with <strong>20 turns</strong>, or a <strong>6×6</strong> board with <strong>25 turns</strong> (pick under Free Play on the home screen). Every move costs one turn (Wild costs two).</p>
               <p>Rearrange the grid into words, <strong>lock</strong> the words in to bank their points, and lock as many tiles as you can before the turns run out. The score counts at the end of the board; the header always shows it as it stands.</p>
-              <p><strong>Multi Round</strong> is a run of levels, each with a goal score to reach: the moment your score reaches it the level is passed and play on that board stops; every run earns as it goes, <strong>gold</strong> to spend on perk cards or <strong>relics</strong> to keep (their chapters). <strong>Single Round</strong> is one board with no goal. The <strong>Daily Grid</strong> is one board a day, the same for everyone, 5×5 or 6×6 as the month's plan decides (about half of each), with one try at it and a leaderboard of its own. Most days carry a <strong>twist</strong>, one extra rule on for the whole board (the Twists chapter lists them): the grid explains it when it opens and names it over the board; the archive marks such days with a dot. Under Free Play (Single Round) you can practise any twist, or a random one on every board. Once today's and yesterday's grids are done, the button opens the <strong>archive</strong>: a calendar of every day since the first grid, each showing your score or waiting to be played; a grid played from the archive posts to that day's leaderboard like any other.</p>
+              <p><strong>Multi Round</strong> is a run of levels, each with a goal score to reach: the moment your score reaches it the level is passed and play on that board stops; every run earns as it goes, <strong>gold</strong> to spend on perk cards or <strong>relics</strong> to keep (their chapters). <strong>Single Round</strong> is one board with no goal. The <strong>Daily Grid</strong> is one board a day, the same for everyone, 5×5 or 6×6 as the month's plan decides (about half of each), with one try at it and a leaderboard of its own (Reset device data, at the foot of Stats, can open every day again; the scores already on the leaderboard stay as they are). Most days carry a <strong>twist</strong>, one extra rule on for the whole board (the Twists chapter lists them): the grid explains it when it opens and names it over the board; the archive marks such days with a dot. Under Free Play (Single Round) you can practise any twist, or a random one on every board. Once today's and yesterday's grids are done, the button opens the <strong>archive</strong>: a calendar of every day since the first grid, each showing your score or waiting to be played; a grid played from the archive posts to that day's leaderboard like any other.</p>
             </div>
           </details>
           <details class="chapter">
@@ -629,7 +622,7 @@
           <details class="chapter">
             <summary><span class="chapter-num">8</span><span class="chapter-title">Leaderboard</span></summary>
             <div class="chapter-body">
-              <p>The trophy button shows the public top tens: the <strong>Daily Grid</strong>'s own board for today, yesterday or any earlier day (<strong>Earlier</strong> opens a calendar), and the best single-board scores for 5×5 and for 6×6: <strong>Base</strong> (free play and daily grids without a twist) and <strong>Twist</strong> (boards played with a twist: every twist together, each player at their best, or one twist at a time). The first time a board you played for real ends with its result on screen (a Single Round, a Daily Grid, a lost level or the board that ends a run) the game asks for a name; post under it, or stay anonymous and nothing leaves your device. If you stayed anonymous you can join later from the leaderboard sheet. Replays never count. You can change or remove your name from the leaderboard sheet, and Reset device data lets you keep or forget it.</p>
+              <p>The trophy button shows the public top tens: the <strong>Daily Grid</strong>'s own board for today, yesterday or any earlier day (<strong>Earlier</strong> opens a calendar), and the best single-board scores for 5×5 and for 6×6: <strong>Base</strong> (free play and daily grids without a twist) and <strong>Twist</strong> (boards played with a twist: every twist together, each player at their best, or one twist at a time). The first time a board you played for real ends with its result on screen (a Single Round, a Daily Grid, a lost level or the board that ends a run) the game asks for a name; post under it, or stay anonymous and nothing leaves your device. If you stayed anonymous you can join later from the leaderboard sheet. Replays never count. You can change or remove your name from the leaderboard sheet, and Reset device data lets you keep or forget it (its other switch opens every daily grid again: the scores already on the board stay as they are, and a day played again never replaces them).</p>
             </div>
           </details>
           <details class="chapter">

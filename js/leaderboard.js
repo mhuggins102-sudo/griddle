@@ -137,7 +137,7 @@ export function bestTwistScores(word) {
     const [size, twist] = String(k).split(':');
     take(Number(size), twist, v);
   }
-  for (const g of word?.history || []) if (g && g.twist && !g.shared) take(g.size, g.twist, g.score); // a board from a link never posts
+  for (const g of word?.history || []) if (g && g.twist && !g.shared && !g.reopened && g.mode !== 'levels') take(g.size, g.twist, g.score); // a board from a link never posts, nor a reopened day's second try, nor a run's board (an older build let a run carry a twist)
   return Object.fromEntries(Object.keys(out).sort().map((k) => [k, out[k]]));
 }
 
@@ -169,9 +169,10 @@ export function localBests(word) {
   // every daily grid played, back to the first (an archive day joins its day's board); a grid given up has no score
   const recs = dailyRecords(word);
   const floor = DAILY_FIRST;
+  const posted = word?.dailyPosted || {}; // days scored before a reset that opened them again: their first score is on the board, a later one stays home
   for (const day of Object.keys(recs).sort()) {
     const d = recs[day];
-    if (day >= floor && typeof d.score === 'number' && d.score >= 0) out.push({ kind: 'daily', day, size: d.size === 6 ? 6 : 5, value: d.score });
+    if (day >= floor && typeof d.score === 'number' && d.score >= 0 && posted[day] == null) out.push({ kind: 'daily', day, size: d.size === 6 ? 6 : 5, value: d.score });
   }
   return out;
 }

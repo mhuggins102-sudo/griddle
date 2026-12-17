@@ -9,8 +9,8 @@ export const STORAGE_KEY = 'gridbid.v1'; // kept through the rename so saved pro
 
 /** The daily grids' generation: raised when every day's grid is redrawn, so the days played under the old grids open again (the scores stay in the history). */
 export const DAILY_EPOCH = 2;
-/** Bumped when the boards changed meaning (3: the score boards' second mode is Twist, not perk runs; 4: no level boards): a save from before has its perk-run and level posts and their cached rows dropped once. */
-export const LB_EPOCH = 4;
+/** Bumped when the boards changed meaning (3: the score boards' second mode is Twist, not perk runs; 4: no level boards; 5: the twist bests rebuilt without a run's boards): a save from before has its perk-run and level posts and their cached rows dropped once, and its twist bests posted again. */
+export const LB_EPOCH = 5;
 
 /**
  * A word game in progress is saved in a slot of its own kind, so a Single or Multi Round, a challenge and a
@@ -30,7 +30,7 @@ export function defaultStore() {
     bestTotal: null,
     history: [],
     beatPar: [],
-    settings: { numerals: false, practice: false, showWords: false, sound: true, topLayout: 'classic' }, // practice: Undo on, nothing counted; showWords: its word list; topLayout: the top bar look on trial
+    settings: { numerals: false, practice: false, showWords: false, sound: true }, // practice: Undo on, nothing counted; showWords: its word list
     currentGame: null,
     word: { gamesPlayed: 0, best: null, history: [], dailyEpoch: DAILY_EPOCH },
     wordGame: null, // a Single or Multi Round in progress
@@ -80,13 +80,24 @@ export function migrateDailies(store, today = dailyKey()) {
  * The score boards' second mode changed meaning with the twists (perk runs before, boards played with a twist now,
  * kept per twist): a post to it without a twist id would land nowhere it belongs, and the cached rows of those boards
  * would open under the wrong label. Both go, once; the twist bests the stats keep are posted again, per twist. The
- * level boards went with the runs' public boards (17 Dec 2026): a level post and its cached rows go the same way.
+ * level boards went with the runs' public boards (17 Dec 2026): a level post and its cached rows go the same way. The
+ * stored twist bests are rebuilt from the boards that may post (a build of 17 Dec let a Multi Round run carry a twist, and
+ * its boards had set them): the history holds the last 200 boards and the twists are younger than that, so nothing is lost.
  */
 export function migrateScoreBoards(store) {
+  if (store.word) {
+    const tb = {};
+    for (const g of store.word.history || []) {
+      if (!g || !g.twist || g.shared || g.reopened || g.mode === 'levels' || typeof g.score !== 'number') continue; // a board from a link, a reopened day's second try and a run's board never post
+      const k = `${g.size === 6 ? 6 : 5}:${g.twist}`;
+      if (tb[k] == null || g.score > tb[k]) tb[k] = g.score;
+    }
+    store.word.twistBests = tb;
+  }
   if (store.leaderboard && Array.isArray(store.leaderboard.pending)) {
-    // a Twist post without a twist id (a perk run's score under the old meaning, or a twisted daily's from before the
-    // board was kept per twist) goes; the twist bests the stats keep are queued again, one per size and twist
-    store.leaderboard.pending = store.leaderboard.pending.filter((p) => !p || !(p.kind === 'level' || (p.kind === 'score' && p.perks && !p.twist)));
+    // every Twist post waiting goes (a perk run's score under the old meaning, a twisted daily's from before the board was
+    // kept per twist, or a run's twisted board), as does a level post; the twist bests as rebuilt are queued again, one per size and twist
+    store.leaderboard.pending = store.leaderboard.pending.filter((p) => !p || !(p.kind === 'level' || (p.kind === 'score' && p.perks)));
     if (store.leaderboard.status === 'named') {
       for (const [k, best] of Object.entries(bestTwistScores(store.word))) {
         const [size, twist] = k.split(':');

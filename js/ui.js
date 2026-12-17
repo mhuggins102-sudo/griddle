@@ -74,14 +74,6 @@ async function boot() {
     applyTheme(ui.store.settings.theme);
     saveStore(ui.store);
   });
-  applyTopLook(ui.store.settings.topLayout);
-  $(`input[name="opt-top"][value="${TOP_LOOKS.includes(ui.store.settings.topLayout) ? ui.store.settings.topLayout : 'classic'}"]`).checked = true;
-  document.querySelectorAll('input[name="opt-top"]').forEach((r) => r.addEventListener('change', (e) => {
-    if (!e.target.checked) return;
-    ui.store.settings.topLayout = e.target.value;
-    applyTopLook(e.target.value);
-    saveStore(ui.store);
-  }));
   $('#opt-size-6').checked = ui.store.settings.boardSize === 6;
   $('#opt-size-5').checked = ui.store.settings.boardSize !== 6;
   for (const r of document.querySelectorAll('input[name="opt-size"]')) {
@@ -611,6 +603,13 @@ function replayDay(day) {
   chooseMode('free', { replayDay: day });
 }
 
+/** The days whose score is on the public board already (the records kept so far plus the ones a player scored before an earlier reset): day → score. */
+function postedDays(word) {
+  const out = { ...(word.dailyPosted || {}) };
+  for (const [day, r] of Object.entries(dailyRecords(word))) if (typeof r.score === 'number' && out[day] == null) out[day] = r.score; // a day marked already keeps the score that went up, not a later try's
+  return out;
+}
+
 /** Start a fresh game of a mode; the saved game, if any, is gone by now. The daily is today's grid, or yesterday's once today's is done; `beat` is a link's score to beat. */
 function startMode(mode, id = null, beat = null) {
   ui.store[gameSlot(mode)] = null;
@@ -717,15 +716,6 @@ const THEME_FONTS = {
 };
 /** Names earlier builds saved for a look that was renamed or replaced. */
 const THEME_ALIASES = { wild: 'candy', citrus: 'sky' };
-/** The word screen's top bar looks on trial (Settings > Top bar): classic is the stylesheet as it stands, the rest `:root[data-top]` variants. */
-const TOP_LOOKS = ['classic', 'a', 'b', 'c'];
-
-function applyTopLook(look) {
-  const root = document.documentElement;
-  if (TOP_LOOKS.includes(look) && look !== 'classic') root.dataset.top = look;
-  else delete root.dataset.top;
-}
-
 function applyTheme(theme) {
   const root = document.documentElement;
   theme = THEME_ALIASES[theme] || theme;
@@ -1341,6 +1331,8 @@ function openReset() {
   const id = ui.leaderboard.identity();
   $('#reset-forget-row').hidden = id.status === 'unasked';
   $('#reset-forget').checked = false;
+  $('#reset-dailies-row').hidden = !Object.keys(dailyRecords(ui.store.word)).length; // nothing to open again until a day has been played
+  $('#reset-dailies').checked = true;
   $('#reset-forget-label').textContent = id.status === 'named' ? `Also forget my leaderboard name (${id.name})` : 'Ask me about the leaderboard again';
   $('#reset-forget-sub').textContent = id.status === 'named' ? 'Your entries come off the leaderboard and you’ll be asked for a name after your next game' : 'You chose to stay anonymous';
   closeSheet($('#stats'));
@@ -1349,13 +1341,20 @@ function openReset() {
 
 function resetData() {
   const forget = $('#reset-forget').checked;
-  const kept = forget ? ui.leaderboard.forgetIdentity() : { ...ui.leaderboard.identity(), pending: [] };
+  const reopen = !$('#reset-dailies-row').hidden && $('#reset-dailies').checked; // the daily grids open again
+  const live = ui.leaderboard.identity();
+  const kept = forget ? ui.leaderboard.forgetIdentity() : { ...live, pending: live.pending.filter((e) => e && e.kind === 'daily') }; // a daily grid's post still waiting to go out stays with the name, so the day's first score reaches its board (the flush below sends it)
   const fresh = defaultStore();
   fresh.settings.tutorialSeen = true; // a player clearing their data already knows the game
   fresh.leaderboard = kept; // the name and player id stay, or only the removals still owed to the server
-  if (!forget && ui.store.word) { // a reset that keeps the name keeps the daily grids played: one try stays one try
-    if (ui.store.word.dailies) fresh.word.dailies = ui.store.word.dailies;
-    if (ui.store.word.daily) fresh.word.daily = ui.store.word.daily;
+  if (ui.store.word) {
+    if (!reopen) { // the daily grids stay played, whatever becomes of the name: one try stays one try
+      if (ui.store.word.dailies) fresh.word.dailies = ui.store.word.dailies;
+      if (ui.store.word.daily) fresh.word.daily = ui.store.word.daily;
+      if (!forget && ui.store.word.dailyPosted) fresh.word.dailyPosted = ui.store.word.dailyPosted; // a forgotten name's rows come down, so no day is on the board any more
+    } else if (!forget && kept.status === 'named') { // the days are open again; a named player's scores stay on the board, and those days are never posted twice (a forgotten name takes its rows with it, so the days start afresh)
+      fresh.word.dailyPosted = postedDays(ui.store.word);
+    }
   }
   for (const k of Object.keys(ui.store)) delete ui.store[k];
   Object.assign(ui.store, fresh);
@@ -1367,8 +1366,6 @@ function resetData() {
   $('#opt-mamacita').checked = false;
   syncPracticeSub();
   $('#opt-run-gold').checked = true;
-  applyTopLook('classic');
-  $('input[name="opt-top"][value="classic"]').checked = true;
   $('#opt-mode-free').checked = true;
   syncPerksSeg();
   syncTwistSeg(); // Base again

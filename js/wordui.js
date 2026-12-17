@@ -2910,6 +2910,7 @@ export function initWordMode(ctx) {
     store.word.boards ||= {};
     const boardKey = `${g.seed}:${g.drawSeed}`;
     const previousOnBoard = store.word.boards[boardKey];
+    const onBoardAlready = g.mode === 'daily' && !!(store.word.dailyPosted && store.word.dailyPosted[g.daily] != null); // a day opened again by a reset: the first score stays on the board, this one counts at home and goes nowhere else
     const beatBoard = previousOnBoard !== undefined && total > previousOnBoard;
     const ch = challenge(); // a challenge keeps its own record (best score, plays) and sets no personal best
     const chPassed = ch ? passes(ch, total) : false;
@@ -2921,7 +2922,7 @@ export function initWordMode(ctx) {
     let isBest = false;
     let twistBest = false; // a twisted board's own best: per size and twist
     if (!g.replay && !g.practice) {
-      isBest = !perkGame && !relicGame && !ch && !g.twist && g.mode !== 'levels' && (store.word[bestKey] == null || total > store.word[bestKey]); // the personal best is the base game's: no cards, no relics, no twist, and no run (a run started in practice mode plays plain; Multi Round keeps its boards to itself)
+      isBest = !perkGame && !relicGame && !ch && !g.twist && g.mode !== 'levels' && !onBoardAlready && (store.word[bestKey] == null || total > store.word[bestKey]); // the personal best is the base game's: no cards, no relics, no twist, no run (a run started in practice mode plays plain; Multi Round keeps its boards to itself) and no reopened day (the best is what a join posts)
       if (isBest) store.word[bestKey] = total;
       store.word.gamesPlayed++;
       if (ch) {
@@ -2952,10 +2953,10 @@ export function initWordMode(ctx) {
         const key = `bestRelics${g.size}`; // the best score in a Relics run per size, for the stats; not a personal best
         store.word[key] = Math.max(store.word[key] || 0, total);
       }
-      if (g.twist) {
+      if (g.twist && g.mode !== 'levels') { // a run's board with a twist (an older build could start one) stays out of the twist figures: nothing of a run reaches a board
         const key = `bestTwist${g.size}`; // the best score with any twist, per size, for the stats; not a personal best
         store.word[key] = Math.max(store.word[key] || 0, total);
-        if (!g.shared) { // a board from a link stays off the leaderboard, and these bests are what the boards get later
+        if (!g.shared && !onBoardAlready) { // a board from a link stays off the leaderboard, as does a reopened day's second try, and these bests are what the boards get later
           store.word.twistBests ||= {}; // per size and twist: the Twist leaderboard's rows and the result card's line
           const tk = `${g.size}:${g.twist}`;
           twistBest = store.word.twistBests[tk] == null || total > store.word.twistBests[tk];
@@ -2984,6 +2985,7 @@ export function initWordMode(ctx) {
         entry.twistPts = perkSummary(st).reduce((a, x) => a + x.pts, 0); // what the twist itself scored on this board (the stats average it per game)
       }
       if (g.shared) entry.shared = true; // a board from a link: in the stats, never on the leaderboard
+      if (onBoardAlready) entry.reopened = true; // a day played again after a reset: in the stats, never on a board (its first score is there)
       if (ch) {
         entry.challenge = ch.id;
         entry.passed = chPassed;
@@ -3013,7 +3015,7 @@ export function initWordMode(ctx) {
         score: total,
         twist: g.twist || null, // a board played with a twist scores on the Twist board, under its twist, not Base
         daily: g.mode === 'daily' ? g.daily : null, // an archive day joins its day's board like any other
-        replay: !!g.replay || !!g.practice || !!g.shared, // a shared board is known in advance to whoever shared it
+        replay: !!g.replay || !!g.practice || !!g.shared || onBoardAlready, // a shared board is known in advance to whoever shared it; a reopened day was scored once already
         prompt: !silent,
       });
       if (g.mode === 'daily' && !g.replay) ctx.leaderboard.prefetchDays([g.daily]); // the result card's trophy button opens that day's board at once
@@ -3048,7 +3050,8 @@ export function initWordMode(ctx) {
       const twisted = !!(g.twist && TWIST_BY_ID[g.twist]); // a board with a twist is measured against that twist's own best, not the personal best
       const best = twisted ? (store.word.twistBests || {})[`${g.size}:${g.twist}`] : store.word[bestKey];
       const what = twisted ? `${TWIST_BY_ID[g.twist].name} best` : 'personal best';
-      line = (twisted ? twistBest : isBest) ? `New ${what}!` : total === best ? `Ties your ${what}` : `${what[0].toUpperCase()}${what.slice(1)}: ${best}`;
+      if (onBoardAlready) line = 'Played again · your first score stays on the leaderboard'; // a day opened again by a reset: this try counts at home only
+      else line = (twisted ? twistBest : isBest) ? `New ${what}!` : best == null ? '' : total === best ? `Ties your ${what}` : `${what[0].toUpperCase()}${what.slice(1)}: ${best}`;
       if (g.mode === 'daily') title = 'Daily Grid';
     }
     if (g.practice) line = `${levelsRun ? (passed ? `Goal ${g.goal} reached` : `Reached level ${g.level}`) + ' · ' : ''}Practice board · not counted in stats`;
