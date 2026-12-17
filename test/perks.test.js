@@ -120,6 +120,8 @@ test('extras: squares pay once, stickers every word, word bonuses wait for a qua
   const locked = lock(st, 0, 2);
   assert.equal(locked.words[0].score, scoreWord(st.board, [0, 1, 2]) + 17);
   assert.deepEqual(locked.words[0].extras, ex);
+  assert.equal(locked.words[0].letters, 'CAT', 'the letters as scored travel with the word');
+  assert.deepEqual(locked.words[0].marks, { 0: '×3', 1: '×2' }, 'the square each cell paid with (a square outranks a sticker on the same cell)');
   assert.equal(locked.perkPoints, 17);
   assert.deepEqual(locked.perk.squares, {}, 'a square pays once');
   assert.deepEqual(locked.perk.stickers, { 1: 5 }, 'a sticker stays');

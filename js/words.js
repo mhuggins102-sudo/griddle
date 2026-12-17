@@ -578,8 +578,22 @@ export function lockWord(state, candidate) {
   const base = scoreWord(state.board, candidate.cells);
   const score = base + extrasTotal(extras);
   for (const c of candidate.cells) if (!next.locked.includes(c)) next.locked.push(c);
-  const entry = { word: candidate.word, cells: candidate.cells.slice(), key: candidate.key, score };
+  const entry = { word: candidate.word, cells: candidate.cells.slice(), key: candidate.key, score, letters: candidate.cells.map((c) => state.board[c]).join('') }; // the letters as scored (a wild as WILD): the word's card draws these, whatever its cells hold later
   if (extras.length) entry.extras = extras;
+  if (state.perk) {
+    // the square, sticker or word tile each cell paid with, for the card (a sticker laid on a freed cell later is not the word's)
+    const p0 = state.perk;
+    const marks = {};
+    for (const c of candidate.cells) {
+      const sq = p0.squares && p0.squares[c];
+      const st = p0.stickers && p0.stickers[c];
+      if (sq) marks[c] = `×${sq}`;
+      else if (st) marks[c] = `+${st}`;
+      else if (p0.doubleWord !== null && p0.doubleWord !== undefined && Number(p0.doubleWord) === c) marks[c] = 'W×2';
+      else if (p0.tripleWord !== null && p0.tripleWord !== undefined && Number(p0.tripleWord) === c) marks[c] = 'W×3';
+    }
+    entry.marks = marks;
+  }
   next.words.push(entry);
   next.score = state.score + score;
   if (state.perk) {

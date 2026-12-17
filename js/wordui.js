@@ -3331,13 +3331,17 @@ export function initWordMode(ctx) {
     const p = pop.getBoundingClientRect();
     const below = pop.classList.contains('below');
     const left = Math.max(8, Math.min(window.innerWidth - p.width - 8, a.left + a.width / 2 - p.width / 2));
+    const top = Math.max(8, below ? Math.min(window.innerHeight - p.height - 8, a.bottom + 12) : a.top - p.height - 12);
     pop.style.left = `${Math.round(left)}px`;
-    pop.style.top = `${Math.round(Math.max(8, below ? Math.min(window.innerHeight - p.height - 8, a.bottom + 12) : a.top - p.height - 12))}px`;
-    pop.style.setProperty('--arrow-x', `${Math.round(a.left + a.width / 2 - left)}px`);
+    pop.style.top = `${Math.round(top)}px`;
+    pop.style.setProperty('--arrow-x', `${Math.round(Math.max(12, Math.min(p.width - 12, a.left + a.width / 2 - left)))}px`); // on the box, whatever is left of the anchor on the screen
+    pop.classList.toggle('noarrow', below ? top < a.bottom : top + p.height > a.top); // pushed over its anchor: nothing for an arrow to point at
   }
 
   function closeTilePop() {
     const pop = $('#w-tilepop');
+    const anchor = tilePopAnchor;
+    if (anchor && anchor.isConnected && typeof anchor.focus === 'function' && pop.contains(document.activeElement)) anchor.focus({ preventScroll: true }); // the keyboard's place comes back to the chip that opened it
     pop.hidden = true;
     tilePopAnchor = null;
   }
@@ -3440,16 +3444,25 @@ export function initWordMode(ctx) {
     const cells = entry.cells || [];
     const pk = st.perk || null;
     const { rowOf, colOf } = gridOfState(st);
-    const tiles = cells.map((c, i) => {
-      const wild = st.board[c] === WILD;
-      const letter = entry.word[i] || '';
+    // what the word was scored with, as lockWord recorded it; a word locked by an older build is read off the board as it is now
+    const scored = typeof entry.letters === 'string' && entry.letters.length === cells.length ? [...entry.letters] : cells.map((c) => st.board[c]);
+    const liveMark = (c) => {
       const sq = pk && pk.squares && pk.squares[c];
       const stick = pk && pk.stickers && pk.stickers[c];
-      const dw = !!pk && pk.doubleWord !== null && pk.doubleWord !== undefined && Number(pk.doubleWord) === c;
-      const tw = !!pk && pk.tripleWord !== null && pk.tripleWord !== undefined && Number(pk.tripleWord) === c;
-      const badge = sq ? `<span class="pbadge sq${sq}" aria-hidden="true">×${sq}</span>` : stick ? `<span class="pbadge sticker" aria-hidden="true">+${stick}</span>` : dw ? '<span class="pbadge dw" aria-hidden="true">W×2</span>' : tw ? '<span class="pbadge dw" aria-hidden="true">W×3</span>' : '';
+      if (sq) return `×${sq}`;
+      if (stick) return `+${stick}`;
+      if (!!pk && pk.doubleWord !== null && pk.doubleWord !== undefined && Number(pk.doubleWord) === c) return 'W×2';
+      if (!!pk && pk.tripleWord !== null && pk.tripleWord !== undefined && Number(pk.tripleWord) === c) return 'W×3';
+      return '';
+    };
+    const tiles = cells.map((c, i) => {
+      const wild = scored[i] === WILD;
+      const letter = entry.word[i] || '';
+      const mark = entry.marks ? entry.marks[c] || '' : liveMark(c);
+      const badge = mark ? `<span class="pbadge ${mark.startsWith('×') ? `sq${mark.slice(1)}` : mark.startsWith('+') ? 'sticker' : 'dw'}" aria-hidden="true">${mark}</span>` : '';
       const bline = !!pk && !!pk.bonusLine && (pk.bonusLine.axis === 'row' ? rowOf(c) : colOf(c)) === pk.bonusLine.index;
-      return `<span class="tile locked${wild ? ' wild' : ''}${bline ? ' bline' : ''}" role="img" aria-label="${wild ? `wild tile as ${letter}` : `${letter}, ${letterValue(letter)}`}"><span class="face letter${wild ? ' wild' : ''}"><span class="ch">${letter}</span><span class="val">${wild ? '★' : letterValue(letter)}</span></span>${badge}</span>`;
+      const locked = st.locked.includes(c); // as the grid shows it: a cell freed since (Unlock) is a plain tile again
+      return `<span class="tile${locked ? ' locked' : ''}${wild ? ' wild' : ''}${bline ? ' bline' : ''}" role="img" aria-label="${wild ? `wild tile as ${letter}` : `${letter}, ${letterValue(letter)}`}"><span class="face letter${wild ? ' wild' : ''}"><span class="ch">${letter}</span><span class="val">${wild ? '★' : letterValue(letter)}</span></span>${badge}</span>`;
     }).join('');
     const extras = entry.extras || [];
     const bonus = LENGTH_BONUS[cells.length] || 0;
@@ -3460,7 +3473,7 @@ export function initWordMode(ctx) {
     if (bonus) html += row(`${cells.length}-letter bonus`, `+${bonus}`);
     for (const x of extras) html += row(perkLabel(x.card), `+${x.pts}`, 'perk');
     html += row('Total', entry.score, 'total');
-    html += `<div class="wp-def" data-word="${escapeText(entry.word)}"><button type="button" class="wp-def-btn">Show definition</button></div>`; // folded on every open; a word looked up before comes back at once
+    html += `<div class="wp-def" data-word="${escapeText(entry.word)}" tabindex="-1"><button type="button" class="wp-def-btn">Show definition</button></div>`; // folded on every open; a word looked up before comes back at once
     return html;
   }
 
@@ -3477,7 +3490,9 @@ export function initWordMode(ctx) {
   /** Show definition pressed: the word looked up (once a page), the first senses written into the card. */
   async function showDefinition(box) {
     const word = box.dataset.word;
+    const hadFocus = box.contains(document.activeElement); // the link pressed from the keyboard: the focus stays on the card as the link goes
     box.innerHTML = '<span class="wp-def-note">Looking it up…</span>';
+    if (hadFocus) box.focus({ preventScroll: true });
     placePop();
     let found = definitions.get(word);
     if (!found) {
@@ -3487,7 +3502,8 @@ export function initWordMode(ctx) {
         else if (!r.ok) found = 'error';
         else {
           const data = await r.json();
-          const meanings = Array.isArray(data) ? data.flatMap((d) => (d && Array.isArray(d.meanings) ? d.meanings : [])) : [];
+          // only the shape the card reads: meanings that are objects with a list of definitions
+          const meanings = Array.isArray(data) ? data.flatMap((d) => (d && Array.isArray(d.meanings) ? d.meanings : [])).filter((m) => m && typeof m === 'object' && Array.isArray(m.definitions)) : [];
           found = meanings.length ? { meanings } : 'none';
         }
       } catch {
@@ -3496,7 +3512,14 @@ export function initWordMode(ctx) {
       if (found !== 'error') definitions.set(word, found);
     }
     if (!box.isConnected) return; // the card closed meanwhile
-    box.innerHTML = definitionHtml(word, found);
+    let html;
+    try {
+      html = definitionHtml(word, found);
+    } catch {
+      definitions.delete(word); // an entry the card cannot read is not kept
+      html = definitionHtml(word, 'error');
+    }
+    box.innerHTML = html;
     placePop(); // taller now, maybe wider: kept on the screen
   }
 

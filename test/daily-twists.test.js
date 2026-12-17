@@ -48,8 +48,9 @@ test('the month plan: half the days each size, four in fifteen of each size plai
   assert.equal(Object.keys(feb).length, 28);
   assert.equal(count(feb, (d) => d.size === 6), 14);
   for (const size of [5, 6]) assert.equal(new Set(byTwist(feb, size)).size, 10, `${size}x${size}: ten different twists`);
-  // deterministic, and not the same every month
-  assert.deepEqual(monthPlan('2026-12'), dec);
+  // deterministic (pinned days, since the memo would hand back the same object), and not the same every month
+  assert.deepEqual([dec['2026-12-01'], dec['2026-12-03'], dec['2026-12-31']].map((d) => `${d.size}:${d.twist}`), ['6:null', '5:short-stack', '6:open-field']);
+  assert.equal(`${monthPlan('2027-01')['2027-01-01'].size}:${monthPlan('2027-01')['2027-01-01'].twist}`, '5:diagonal');
   assert.notDeepEqual(Object.values(monthPlan('2027-01')).map((d) => `${d.size}${d.twist}`), Object.values(dec).map((d) => `${d.size}${d.twist}`));
   // a month before the first daily has no plan; nor does a month that does not exist
   assert.deepEqual(monthPlan('2026-10'), {});

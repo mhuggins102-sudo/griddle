@@ -34,6 +34,17 @@ cannot also close the twist dialog it opens; the callback re-checks the game, `t
 now) and the `score:N:perks` cache keys, and the boards walk's cap is 20000 days (a wild clock only); the leaderboard's
 score boards keep their own second mode (`view.twist`, Base on open) apart from the level boards' `view.perks` (the perk
 cards setting): `second()`, `syncControls` re-checks the radio for the kind, `defaultBoards` prefetches `score:N:plain`.
+The second review's fixes: `lockWord` records `entry.letters` (the letters as scored, a wild as `*`) and, under a perk
+record, `entry.marks` (cell → `×2`/`×3`/`+5`/`W×2`/`W×3`), and the card draws those (an older entry: the board as it is
+now), with `.locked` only while the cell is still locked; the popup's padding moved onto `.tp-scroll` so a tile's glow
+above the row is inside the clip; `placePop` clamps `--arrow-x` onto the box and sets `.noarrow` when the popup had to
+cover its anchor; `showDefinition` keeps only meanings that are objects with a definitions array, renders in a
+try/catch (an unreadable entry is dropped from the cache and shown as an error), parks the focus on the `.wp-def` box
+(tabindex -1) when the link it held goes, and `closeTilePop` hands the focus back to the anchor when it was inside; the
+score boards' cleanup is under its own marker `store.lbEpoch` / `LB_EPOCH` (`migrateScoreBoards`, run from `loadStore`
+on a save without it, since a save could reach daily epoch 2 before the boards' meaning changed), `migrateDailies` is
+daily-only again; `archiveMonths` always lists the first daily's month (a clock behind it crashed the archive);
+test/daily-twists.test.js pins plan entries instead of comparing the memoized plan with itself.
 
 14 Dec (Daily Grid twists): js/daily.js plans each month (`monthPlan(month)`, memoized, hashed from `gridlock-daily-month:`):
 half the days each size (an odd one either way), per size `round(n*4/15)` plain days and the rest one twist each from `TWISTS`

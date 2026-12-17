@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { loadStore, defaultStore, migrateDailies, DAILY_EPOCH, STORAGE_KEY } from '../js/game.js';
+import { loadStore, defaultStore, migrateDailies, migrateScoreBoards, DAILY_EPOCH, LB_EPOCH, STORAGE_KEY } from '../js/game.js';
 import { dailySpec } from '../js/daily.js';
 
 const storageOf = (obj) => ({ getItem: (k) => (k === STORAGE_KEY ? JSON.stringify(obj) : null), setItem() {} });
@@ -21,6 +21,7 @@ test('a fresh store is on the current daily epoch; an old save\'s daily days ope
   assert.equal(s.word.dailyEpoch, DAILY_EPOCH);
   assert.deepEqual(s.leaderboard.pending, [{ kind: 'score', size: 5, perks: false, value: 140 }, { kind: 'level', size: 5, perks: true, value: 9 }]); // a perk run's score would read as a twisted daily's on the Twist board now
   assert.deepEqual(Object.keys(s.lbCache), ['score:5:plain', 'level:5:perks']);
+  assert.equal(s.lbEpoch, LB_EPOCH);
   // untouched: the history, the stats, the other games, the identity
   assert.equal(s.word.history.length, 1);
   assert.equal(s.word.gamesPlayed, 9);
@@ -46,4 +47,25 @@ test('a fresh store is on the current daily epoch; an old save\'s daily days ope
   const d21 = dailySpec('2026-11-21');
   const withBoards = migrateDailies({ word: { boards: { [`${d20.seed}:${d20.drawSeed}`]: 80, [`${d21.seed}:${d21.drawSeed}`]: 70, '12345:6789': 50 } }, leaderboard: {}, lbCache: {} }, '2026-11-20');
   assert.deepEqual(withBoards.word.boards, { [`${d21.seed}:${d21.drawSeed}`]: 70, '12345:6789': 50 }, 'the days up to today are dropped, a later day and a free board stay');
+});
+
+test('a save already on the daily epoch but from before the score boards changed meaning drops its perk-run posts and caches once, keeping its days', () => {
+  assert.equal(defaultStore().lbEpoch, LB_EPOCH);
+  const old = {
+    word: { gamesPlayed: 2, best: 100, history: [], dailies: { '2026-12-14': { size: 5, score: 58, at: 'x' } }, dailyEpoch: DAILY_EPOCH },
+    leaderboard: { playerId: 'p1', name: 'Ann', status: 'named', pending: [{ kind: 'score', size: 6, perks: true, value: 170 }, { kind: 'daily', day: '2026-12-14', size: 5, value: 58 }, { kind: 'level', size: 6, perks: true, value: 7 }], removals: [], rename: null },
+    lbCache: { 'score:6:perks': { rows: [1] }, 'daily:2026-12-14': { rows: [2] }, 'level:6:perks': { rows: [3] } },
+  };
+  const s = loadStore(storageOf(old));
+  assert.deepEqual(s.word.dailies, { '2026-12-14': { size: 5, score: 58, at: 'x' } }, 'the daily migration does not run again');
+  assert.deepEqual(s.leaderboard.pending, [{ kind: 'daily', day: '2026-12-14', size: 5, value: 58 }, { kind: 'level', size: 6, perks: true, value: 7 }]);
+  assert.deepEqual(Object.keys(s.lbCache), ['daily:2026-12-14', 'level:6:perks']);
+  assert.equal(s.lbEpoch, LB_EPOCH);
+  // a save on both epochs is left alone
+  const done = loadStore(storageOf({ ...old, lbEpoch: LB_EPOCH }));
+  assert.equal(done.leaderboard.pending.length, 3);
+  assert.equal(Object.keys(done.lbCache).length, 3);
+  // the helper alone, on a bare store
+  const bare = migrateScoreBoards({ leaderboard: {}, lbCache: null });
+  assert.equal(bare.lbEpoch, LB_EPOCH);
 });
