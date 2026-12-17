@@ -3330,11 +3330,17 @@ export function initWordMode(ctx) {
     const a = anchor.getBoundingClientRect();
     const p = pop.getBoundingClientRect();
     const below = pop.classList.contains('below');
-    const left = Math.max(8, Math.min(window.innerWidth - p.width - 8, a.left + a.width / 2 - p.width / 2));
+    // centred on its anchor, within the box the anchor sits in (the top container, a sheet); as wide as that box, centred on the box, so its edges line up with it
+    const host = anchor.closest('.topcard, .sheet-body');
+    const hb = host ? host.getBoundingClientRect() : { left: 0, right: window.innerWidth };
+    const lo = Math.max(8, hb.left);
+    const hi = Math.min(window.innerWidth - 8, hb.right);
+    let left = p.width >= hi - lo - 1 ? (lo + hi) / 2 - p.width / 2 : Math.max(lo, Math.min(hi - p.width, a.left + a.width / 2 - p.width / 2));
+    left = Math.max(8, Math.min(window.innerWidth - p.width - 8, left)); // and on the screen whatever the box
     const top = Math.max(8, below ? Math.min(window.innerHeight - p.height - 8, a.bottom + 12) : a.top - p.height - 12);
     pop.style.left = `${Math.round(left)}px`;
     pop.style.top = `${Math.round(top)}px`;
-    pop.style.setProperty('--arrow-x', `${Math.round(Math.max(12, Math.min(p.width - 12, a.left + a.width / 2 - left)))}px`); // on the box, whatever is left of the anchor on the screen
+    pop.style.setProperty('--arrow-x', `${Math.round(Math.max(20, Math.min(p.width - 20, a.left + a.width / 2 - left)))}px`); // on the box, clear of its rounded corners, whatever is left of the anchor on the screen
     pop.classList.toggle('noarrow', below ? top < a.bottom : top + p.height > a.top); // pushed over its anchor: nothing for an arrow to point at
   }
 
@@ -3433,7 +3439,8 @@ export function initWordMode(ctx) {
 
   // ---- a locked word's card: its tiles, its points, and its definition on request ------------------------
   const definitions = new Map(); // word → { meanings } or 'none', as looked up this page
-  const DICT_API = 'https://api.dictionaryapi.dev/api/v2/entries/en/'; // the free dictionary API (Wiktionary's entries)
+  const DICT_API = 'https://api.dictionaryapi.dev/api/v2/entries/en/'; // the free dictionary API (a part of Wiktionary's entries)
+  const WIKT_API = 'https://en.wiktionary.org/api/rest_v1/page/definition/'; // Wiktionary itself, for the words the first lacks (most of the word list's rare tier)
   const escapeText = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
   /**
@@ -3496,19 +3503,8 @@ export function initWordMode(ctx) {
     placePop();
     let found = definitions.get(word);
     if (!found) {
-      try {
-        const r = await fetch(`${DICT_API}${encodeURIComponent(word.toLowerCase())}`);
-        if (r.status === 404) found = 'none';
-        else if (!r.ok) found = 'error';
-        else {
-          const data = await r.json();
-          // only the shape the card reads: meanings that are objects with a list of definitions
-          const meanings = Array.isArray(data) ? data.flatMap((d) => (d && Array.isArray(d.meanings) ? d.meanings : [])).filter((m) => m && typeof m === 'object' && Array.isArray(m.definitions)) : [];
-          found = meanings.length ? { meanings } : 'none';
-        }
-      } catch {
-        found = 'error';
-      }
+      found = await lookUp(DICT_API, word, fromDictionaryApi);
+      if (found === 'none') found = await lookUp(WIKT_API, word, fromWiktionary); // not in the first dictionary: Wiktionary has nearly every word on the list
       if (found !== 'error') definitions.set(word, found);
     }
     if (!box.isConnected) return; // the card closed meanwhile
@@ -3523,16 +3519,47 @@ export function initWordMode(ctx) {
     placePop(); // taller now, maybe wider: kept on the screen
   }
 
+  /** One dictionary asked for a word: its entry read by `parse` into { meanings }, 'none' when it has no page, 'error' when it could not be reached or read. */
+  async function lookUp(api, word, parse) {
+    try {
+      const r = await fetch(`${api}${encodeURIComponent(word.toLowerCase())}`);
+      if (r.status === 404) return 'none';
+      if (!r.ok) return 'error';
+      const meanings = parse(await r.json());
+      return meanings.length ? { meanings } : 'none';
+    } catch {
+      return 'error';
+    }
+  }
+
+  /** The free dictionary API's entries: a list of { meanings: [{ partOfSpeech, definitions: [{ definition }] }] }; only the shape the card reads is kept. */
+  function fromDictionaryApi(data) {
+    return Array.isArray(data) ? data.flatMap((d) => (d && Array.isArray(d.meanings) ? d.meanings : [])).filter((m) => m && typeof m === 'object' && Array.isArray(m.definitions)) : [];
+  }
+
+  /** Wiktionary's REST entry: { en: [{ partOfSpeech, definitions: [{ definition: html }] }] }; the English senses with their markup stripped (an inert parse: nothing loads or runs). */
+  function fromWiktionary(data) {
+    const en = data && Array.isArray(data.en) ? data.en : [];
+    const text = (html) => {
+      if (typeof html !== 'string') return '';
+      return new DOMParser().parseFromString(html, 'text/html').body.textContent.replace(/\s+/g, ' ').trim();
+    };
+    return en
+      .filter((m) => m && typeof m === 'object' && Array.isArray(m.definitions))
+      .map((m) => ({ partOfSpeech: typeof m.partOfSpeech === 'string' ? m.partOfSpeech.toLowerCase() : '', definitions: m.definitions.map((d) => ({ definition: text(d && d.definition) })).filter((d) => d.definition) }))
+      .filter((m) => m.definitions.length);
+  }
+
   /** The senses as the card shows them: up to three parts of speech, two definitions each; or why there are none. */
   function definitionHtml(word, found) {
     if (found === 'error') return '<span class="wp-def-note">The dictionary could not be reached</span><button type="button" class="wp-def-btn">Try again</button>';
-    if (found === 'none' || !found || !found.meanings) return `<span class="wp-def-note">${escapeText(word)} is on the game's word list, but the dictionary we look up has no entry for it</span>`;
+    if (found === 'none' || !found || !found.meanings) return `<span class="wp-def-note">${escapeText(word)} is on the game's word list, but neither dictionary we look up has an entry for it</span>`;
     const parts = [];
     for (const m of found.meanings.slice(0, 3)) {
       const defs = (m.definitions || []).filter((d) => d && d.definition).slice(0, 2).map((d, n) => `<li><span class="wp-n" aria-hidden="true">${n + 1}.</span><span>${escapeText(d.definition)}</span></li>`).join('');
       if (defs) parts.push(`<p class="wp-pos">${escapeText(m.partOfSpeech || '')}</p><ol role="list">${defs}</ol>`); // numbered by the card: a browser's own markers hang outside the list, where the popup would clip them
     }
-    return parts.join('') || `<span class="wp-def-note">${escapeText(word)} is on the game's word list, but the dictionary we look up has no entry for it</span>`;
+    return parts.join('') || `<span class="wp-def-note">${escapeText(word)} is on the game's word list, but neither dictionary we look up has an entry for it</span>`;
   }
 
   /** The score breakdown so far, in the result card's popup, under the score or the level bar that was tapped; a second tap closes it. */

@@ -21,7 +21,6 @@ test('a fresh store is on the current daily epoch; an old save\'s daily days ope
   assert.equal(s.word.dailyEpoch, DAILY_EPOCH);
   assert.deepEqual(s.leaderboard.pending, [{ kind: 'score', size: 5, perks: false, value: 140 }, { kind: 'level', size: 5, perks: true, value: 9 }]); // a perk run's score would read as a twisted daily's on the Twist board now
   assert.deepEqual(Object.keys(s.lbCache), ['score:5:plain', 'level:5:perks']);
-  assert.equal(s.lbEpoch, LB_EPOCH);
   // untouched: the history, the stats, the other games, the identity
   assert.equal(s.word.history.length, 1);
   assert.equal(s.word.gamesPlayed, 9);
@@ -60,11 +59,19 @@ test('a save already on the daily epoch but from before the score boards changed
   assert.deepEqual(s.word.dailies, { '2026-12-14': { size: 5, score: 58, at: 'x' } }, 'the daily migration does not run again');
   assert.deepEqual(s.leaderboard.pending, [{ kind: 'daily', day: '2026-12-14', size: 5, value: 58 }, { kind: 'level', size: 6, perks: true, value: 7 }]);
   assert.deepEqual(Object.keys(s.lbCache), ['daily:2026-12-14', 'level:6:perks']);
-  assert.equal(s.lbEpoch, LB_EPOCH);
+  // a save that carried an older marker is migrated too, and gets the current one
+  const older = loadStore(storageOf({ ...old, lbEpoch: 1 }));
+  assert.equal(older.leaderboard.pending.length, 2);
+  assert.equal(older.lbEpoch, LB_EPOCH);
   // a save on both epochs is left alone
   const done = loadStore(storageOf({ ...old, lbEpoch: LB_EPOCH }));
   assert.equal(done.leaderboard.pending.length, 3);
   assert.equal(Object.keys(done.lbCache).length, 3);
+  // a post of that shape made after the change is a twisted daily's: the twist best the stats keep tells, and it is queued again at that best
+  const twisted = migrateScoreBoards({ word: { bestTwist6: 170, bestTwist5: 0 }, leaderboard: { pending: [{ kind: 'score', size: 6, perks: true, value: 150 }, { kind: 'score', size: 5, perks: true, value: 90 }, { kind: 'score', size: 5, perks: false, value: 140 }] }, lbCache: {} });
+  assert.deepEqual(twisted.leaderboard.pending, [{ kind: 'score', size: 5, perks: false, value: 140 }, { kind: 'score', size: 6, perks: true, value: 170 }, { kind: 'score', size: 5, perks: true, value: 0 }]);
+  const perkRun = migrateScoreBoards({ word: { best: 120 }, leaderboard: { pending: [{ kind: 'score', size: 6, perks: true, value: 150 }] }, lbCache: {} });
+  assert.deepEqual(perkRun.leaderboard.pending, [], 'no twist best: the post was a perk run\'s and goes');
   // the helper alone, on a bare store
   const bare = migrateScoreBoards({ leaderboard: {}, lbCache: null });
   assert.equal(bare.lbEpoch, LB_EPOCH);

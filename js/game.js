@@ -81,7 +81,15 @@ export function migrateDailies(store, today = dailyKey()) {
  * label. Both go, once.
  */
 export function migrateScoreBoards(store) {
-  if (store.leaderboard && Array.isArray(store.leaderboard.pending)) store.leaderboard.pending = store.leaderboard.pending.filter((p) => !p || !(p.kind === 'score' && p.perks));
+  if (store.leaderboard && Array.isArray(store.leaderboard.pending)) {
+    // a post of that shape made since the change is a twisted daily's, told apart by the twist best the stats keep: that one is queued again at its best
+    const dropped = store.leaderboard.pending.filter((p) => p && p.kind === 'score' && p.perks);
+    store.leaderboard.pending = store.leaderboard.pending.filter((p) => !p || !(p.kind === 'score' && p.perks));
+    for (const size of new Set(dropped.map((p) => p.size))) {
+      const best = store.word && store.word[`bestTwist${size}`];
+      if (typeof best === 'number' && best >= 0) store.leaderboard.pending.push({ size, kind: 'score', perks: true, value: best });
+    }
+  }
   for (const k of Object.keys(store.lbCache || {})) if (/^score:\d+:perks$/.test(k)) delete store.lbCache[k];
   store.lbEpoch = LB_EPOCH;
   return store;
