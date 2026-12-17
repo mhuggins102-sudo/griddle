@@ -41,6 +41,8 @@ test('a share link names the day of a daily grid, else the letters and the draw 
   assert.equal(shareLink(base, { daily: '2026-11-29', board, drawSeed: 5, twist: 'long-haul' }), 'https://example.test/play/?daily=2026-11-29', 'a day carries its own twist');
   assert.deepEqual(parseShareLink('?grid=QUIETPLAZAJOKERZEBRAMANGO&draw=5&twist=long-haul&score=50'), { board, drawSeed: 5, size: 5, twist: 'long-haul', score: 50 });
   assert.deepEqual(parseShareLink('?grid=QUIETPLAZAJOKERZEBRAMANGO&draw=5&twist=nonesuch'), { error: 'twist' }, 'a twist this version does not know would make another game');
+  for (const bad of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) assert.deepEqual(parseShareLink(`?grid=QUIETPLAZAJOKERZEBRAMANGO&draw=5&twist=${bad}`), { error: 'twist' }, `${bad} is no twist`);
+  assert.equal(shareLink(base, { board, drawSeed: 5, twist: 'constructor' }), 'https://example.test/play/?grid=QUIETPLAZAJOKERZEBRAMANGO&draw=5', 'nor on the way out');
   assert.deepEqual(parseShareLink('?daily=2026-11-29', '2026-12-10'), { daily: '2026-11-29' });
   assert.deepEqual(parseShareLink('?daily=2030-01-01', '2026-12-10'), { error: 'day' }, 'a day to come');
   assert.deepEqual(parseShareLink('?daily=2026-11-01', '2026-12-10'), { error: 'day' }, 'before the first grid');

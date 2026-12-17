@@ -623,23 +623,29 @@ export function initLeaderboard(ctx) {
     renderDayPicker();
   }
 
-  /** A day chosen: the daily view shows its board under Earlier. */
+  /** A day chosen: the daily view shows its board, under Earlier (today's and yesterday's cells are their own switches). */
   function pickDay(key) {
     if (!isDailyKey(key)) return;
-    view.pickedDay = key;
-    view.day = 'earlier';
+    const today = dailyKey();
+    if (key === today) view.day = 'today';
+    else if (key === shiftDay(today, -1)) view.day = 'yesterday';
+    else {
+      view.pickedDay = key;
+      view.day = 'earlier';
+    }
     closeDayPicker();
-    load();
   }
 
-  /** The picker closed, with or without a choice: without a day under Earlier, the switch goes back to Today. */
-  function closeDayPicker() {
+  /** The picker closed, with or without a choice: without a day under Earlier, the switch goes back to Today; the board on show follows the switch. quiet: the sheet is closing too. */
+  function closeDayPicker(quiet = false) {
     const dlg = $('#lb-daypick');
     if (dlg.hidden) return;
     dlg.hidden = true;
     if (view.day === 'earlier' && !view.pickedDay) view.day = 'today';
     syncControls();
-    if (!sheet.hidden) document.querySelector('input[name="lb-day"]:checked').focus();
+    if (quiet || sheet.hidden) return;
+    document.querySelector('input[name="lb-day"]:checked').focus();
+    if (view.kind === 'daily' && boardKey({ kind: 'daily', day: viewDay() }) !== view.loadedKey) load(); // the day under the switch changed: a day picked, or Today again
   }
 
   /** Show the board the sheet is on: the rows it remembers at once, if any, then the server's when they arrive (no redraw when they are the same). */
@@ -656,6 +662,7 @@ export function initLeaderboard(ctx) {
     const player = id.status === 'named' ? id.playerId : null;
     const dayKey = viewDay();
     const key = boardKey({ kind: view.kind, size: view.size, perks: second(), day: dayKey, twist: view.kind === 'score' ? view.twistId : null });
+    view.loadedKey = key; // the board asked for last
     const had = cached(key, player);
     if (had) show(had.rows, id, dayKey);
     else {
@@ -739,7 +746,7 @@ export function initLeaderboard(ctx) {
   }
 
   function close() {
-    closeDayPicker();
+    closeDayPicker(true);
     closeSheet(sheet);
   }
 
@@ -792,7 +799,7 @@ export function initLeaderboard(ctx) {
   $('#lb-day-earlier-row').addEventListener('click', () => {
     if ($('#lb-day-earlier').checked) setTimeout(openDayPicker, 0); // a day chosen already: the label opens the calendar again, once the label has given its radio the focus
   });
-  $('#lb-daypick-close').addEventListener('click', closeDayPicker);
+  $('#lb-daypick-close').addEventListener('click', () => closeDayPicker());
   $('#lb-daypick').addEventListener('click', (e) => {
     if (e.target === $('#lb-daypick')) closeDayPicker();
   });

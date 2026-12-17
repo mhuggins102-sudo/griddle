@@ -10,6 +10,11 @@ const dict = parseDictionary(readFileSync(new URL('../data/words.txt', import.me
 const count = (plan, pred) => Object.values(plan).filter(pred).length;
 const byTwist = (plan, size) => Object.values(plan).filter((d) => d.size === size && d.twist).map((d) => d.twist);
 
+test('the catalogue has no prototype: an object property name is no twist', () => {
+  for (const k of ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf']) assert.equal(TWIST_BY_ID[k], undefined, k);
+  assert.equal(TWIST_BY_ID['long-haul'].name, 'Long Haul');
+});
+
 test('the catalogue: eleven twists, each with a name, a tag and a text by board size', () => {
   assert.equal(TWISTS.length, 11);
   assert.deepEqual(TWISTS.map((t) => t.id).sort(), ['bonus-line', 'crossroads', 'diagonal', 'double-word', 'heavy', 'long-haul', 'open-field', 'power-pair', 'premium-squares', 'short-stack', 'sticker']);

@@ -226,7 +226,7 @@ function syncPerksSeg() {
   $('#opt-perks-seg').classList.toggle('disabled', off);
   for (const r of document.querySelectorAll('input[name="opt-perks"]')) r.disabled = off;
   $('#opt-perks-advanced-sub').textContent = ui.store.settings.relics ? 'relics (experimental)' : 'gold and perk cards';
-  $('#freeplay-perknote').hidden = !(practice && !single);
+  $('#freeplay-perknote').hidden = !SHOW_PERK_MODES || !(practice && !single); // the note explains the hidden switch
 }
 
 /** The Twists switch under Free Play: Base, or Twists with the sub-line naming the twist chosen (or Random) and inviting a change. */
@@ -1216,7 +1216,12 @@ function renderStats() {
   html += tilesHtml(sum, withCards);
   if (stats.twist === 'all') html += twistsHtml(twists); // each twist's own figures, when every twist is on show
   html += recentHtml(entries);
+  const had = document.activeElement && body.contains(document.activeElement) ? { id: document.activeElement.id, name: document.activeElement.name, value: document.activeElement.value } : null; // the filter control in use, to focus again once rebuilt
   body.innerHTML = html;
+  if (had) {
+    const again = had.id ? body.querySelector(`#${had.id}`) : had.name ? body.querySelector(`input[name="${had.name}"][value="${had.value}"]`) : null;
+    if (again) again.focus();
+  }
   for (const r of body.querySelectorAll('input[name="stats-size"]')) r.addEventListener('change', () => { stats.size = r.value === 'all' ? 'all' : Number(r.value); renderStats(); });
   for (const r of body.querySelectorAll('input[name="stats-kind"]')) r.addEventListener('change', () => { stats.kind = r.value; renderStats(); });
   const twistSel = body.querySelector('#stats-twist');

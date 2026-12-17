@@ -41,7 +41,7 @@ export const TWISTS = [
   { id: 'double-word', name: 'Double Word', tag: (n) => (n === 6 ? 'the first word through W×2 scores its letters twice, through W×3 three times' : 'W×2: the first word through it scores its letters twice'), text: (n) => (n === 6 ? 'One tile is marked W×2 and another W×3: the first word through each scores its letters twice, or three times.' : 'One tile is marked W×2: the first word through it scores its letters twice.') },
   { id: 'heavy', name: 'Heavy Hitters', tag: () => 'Letters worth 4 or more score double', text: () => 'Letters worth 4 or more (F H V W Y K J X Q Z) score double in every word.' },
 ];
-export const TWIST_BY_ID = Object.fromEntries(TWISTS.map((t) => [t.id, t]));
+export const TWIST_BY_ID = Object.assign(Object.create(null), Object.fromEntries(TWISTS.map((t) => [t.id, t]))); // no prototype: a link's or a save's twist id is looked up here, and 'constructor' is no twist
 
 /** A twist at random for a Free Play board, never `exclude` (under Random, the one just played); rnd is for tests. */
 export function pickTwist(exclude = null, rnd = Math.random) {

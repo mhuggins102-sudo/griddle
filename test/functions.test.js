@@ -11,6 +11,7 @@ test('a share link with a score previews as "Can you beat my N?", with the grid 
   assert.deepEqual(previewMeta('?grid=QUIETPLAZAJOKERZEBRAMANGO&draw=5&score=120'), { title: 'Can you beat my 120?', description: 'The same GridLock grid for you: play it and beat the score.' });
   assert.deepEqual(previewMeta('?grid=QUIETPLAZAJOKERZEBRAMANGO&draw=5&twist=long-haul&score=120'), { title: 'Can you beat my 120?', description: 'The same GridLock grid for you, with the Long Haul twist: play it and beat the score.' });
   assert.equal(previewMeta('?grid=QUIETPLAZAJOKERZEBRAMANGO&draw=5&twist=nonesuch&score=120'), null, 'a twist the game would turn away gets no promise');
+  assert.equal(previewMeta('?grid=QUIETPLAZAJOKERZEBRAMANGO&draw=5&twist=constructor&score=120'), null, 'nor an object property that is no twist');
   assert.equal(previewMeta('?grid=QUIETPLAZAJO_ERZEBRAMANGO&score=3').title, 'Can you beat my 3?', 'a wild tile');
   assert.equal(previewMeta(`?grid=${'A'.repeat(36)}&score=3`).title, 'Can you beat my 3?', 'a 6x6 grid');
   assert.equal(previewMeta('?daily=2026-12-10&score=007', now).title, 'Can you beat my 7?');
