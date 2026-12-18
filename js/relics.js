@@ -141,6 +141,14 @@ export function pickRelic(run, id) {
   run.offer.picked = id;
 }
 
+/** Take the pick back while the pass is still on its result card: the relic leaves the kept ones and the offer stands open again (nothing of it has played yet: a level starts on the relics it finds kept). */
+export function unpickRelic(run) {
+  if (!run.offer || !run.offer.picked) return;
+  const i = run.kept.indexOf(run.offer.picked);
+  if (i >= 0) run.kept.splice(i, 1);
+  run.offer.picked = null;
+}
+
 /** Turns Time Bank carries out of a passed level: the turns to spare, capped. */
 export function timeBankAfterPass(state) {
   return Math.min(TIME_BANK_CAP, Math.max(0, turnLimit(state) - state.turns));

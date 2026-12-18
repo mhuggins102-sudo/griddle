@@ -72,14 +72,14 @@ test('a save already on the daily epoch but from before the Twist board was kept
   assert.equal(done.leaderboard.pending.length, 3);
   assert.equal(Object.keys(done.lbCache).length, 5);
   // the twist bests are rebuilt from the boards that may post (a Free Play board and a daily grid with a twist, at their best per size and
-  // twist), leaving out a run's board (the 17 Dec build let a run carry a twist), a board from a link and a reopened day, and a stored best the
-  // history does not support; every Twist post waiting goes and the rebuilt bests are queued again, one per size and twist; the plain post stays
+  // twist), leaving out a run's board (the 17 Dec build let a run carry a twist), a board from a link and a stored best the history does not
+  // support; every Twist post waiting goes and the rebuilt bests are queued again, one per size and twist; the plain post stays
   const twisted = migrateScoreBoards({
     word: {
       twistBests: { '6:heavy': 170, '5:sticker': 0, '5:long-haul': 300 },
       history: [
         { mode: 'free', size: 5, score: 90, twist: 'long-haul' }, { mode: 'daily', size: 5, score: 120, twist: 'long-haul', daily: '2026-12-14' }, { mode: 'daily', size: 6, score: 130, twist: 'heavy', daily: '2026-12-16' },
-        { mode: 'levels', size: 5, level: 2, score: 300, twist: 'long-haul' }, { mode: 'free', size: 5, score: 200, twist: 'sticker', shared: true }, { mode: 'daily', size: 6, score: 500, twist: 'heavy', daily: '2026-12-11', reopened: true },
+        { mode: 'levels', size: 5, level: 2, score: 300, twist: 'long-haul' }, { mode: 'free', size: 5, score: 200, twist: 'sticker', shared: true },
       ],
     },
     leaderboard: { status: 'named', pending: [{ kind: 'score', size: 6, perks: true, value: 150 }, { kind: 'score', size: 5, perks: false, value: 140 }, { kind: 'score', size: 5, perks: true, twist: 'long-haul', value: 300 }] },
@@ -94,6 +94,20 @@ test('a save already on the daily epoch but from before the Twist board was kept
   const anon = migrateScoreBoards({ word: { twistBests: { '6:heavy': 170 }, history: [{ mode: 'free', size: 6, score: 170, twist: 'heavy' }] }, leaderboard: { status: 'anonymous', pending: [{ kind: 'score', size: 6, perks: true, value: 150 }] }, lbCache: {} });
   assert.deepEqual(anon.leaderboard.pending, [], 'a player without a name posts nothing');
   assert.deepEqual(anon.word.twistBests, { '6:heavy': 170 }, 'the bests are rebuilt all the same');
+  // the 18 Dec build's marks of days opened again by a reset: the days with a record are queued again (the server keeps the greater score) and the marks go
+  const reopened = migrateScoreBoards({ word: { dailies: { '2026-12-12': { size: 6, score: 70, at: 'x' }, '2026-12-14': { size: 5, score: null, abandoned: true } }, dailyPosted: { '2026-12-12': 50, '2026-12-13': 70, '2026-12-14': 40 } }, leaderboard: { status: 'named', pending: [] }, lbCache: {} });
+  assert.deepEqual(reopened.leaderboard.pending, [{ kind: 'daily', day: '2026-12-12', size: 6, value: 70 }], 'only a day with a score is posted again');
+  assert.equal(reopened.word.dailyPosted, undefined);
+  const reopenedAnon = migrateScoreBoards({ word: { dailies: { '2026-12-12': { size: 6, score: 70, at: 'x' } }, dailyPosted: { '2026-12-12': 50 } }, leaderboard: { status: 'anonymous', pending: [] }, lbCache: {} });
+  assert.deepEqual([reopenedAnon.leaderboard.pending, reopenedAnon.word.dailyPosted], [[], undefined]);
+  assert.equal(reopenedAnon.word.best6, undefined, 'a twisted day (12 Dec is Short Stack) leaves the personal best alone: its twist best is rebuilt from the history');
+  // a plain day (13 Dec) played again under that build never raised the personal best nor reached the Base board: the migration does both
+  const plainUp = migrateScoreBoards({ word: { best: 60, dailies: { '2026-12-13': { size: 5, score: 70, at: 'x' } }, dailyPosted: { '2026-12-13': 50 } }, leaderboard: { status: 'named', pending: [] }, lbCache: {} });
+  assert.equal(plainUp.word.best, 70);
+  assert.deepEqual(plainUp.leaderboard.pending, [{ kind: 'daily', day: '2026-12-13', size: 5, value: 70 }, { size: 5, kind: 'score', perks: false, value: 70 }]);
+  const plainUnder = migrateScoreBoards({ word: { best: 90, dailies: { '2026-12-13': { size: 5, score: 70, at: 'x' } }, dailyPosted: { '2026-12-13': 50 } }, leaderboard: { status: 'named', pending: [] }, lbCache: {} });
+  assert.equal(plainUnder.word.best, 90, 'a day under the personal best leaves it');
+  assert.deepEqual(plainUnder.leaderboard.pending, [{ kind: 'daily', day: '2026-12-13', size: 5, value: 70 }]);
   // the helper alone, on a bare store
   const bare = migrateScoreBoards({ leaderboard: {}, lbCache: null });
   assert.equal(bare.lbEpoch, LB_EPOCH);

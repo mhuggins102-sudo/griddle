@@ -60,18 +60,50 @@ track's spent segments are `var(--ok)` (green in every look) rather than the acc
 in Sky and made every spent bar look like the three-turn warning (`.last`, `var(--danger)`).
 
 18 Dec: Reset device data gained "Open the daily grids again" (`#reset-dailies`, on by default, hidden until a day has
-been played): `resetData` then drops `word.dailies` / `word.daily` and, for a named player, writes `word.dailyPosted`
-(day → score, `postedDays`) so those days are never posted twice: `finish` passes `replay: true` to `afterBoard` for a
-day in it (`onBoardAlready`), the second try sets no posted best (`isBest`, `twistBests`; the history entry is marked
-`reopened` and `bestTwistScores` skips it), the result card says "Played again · your first score stays on the
-leaderboard", and `localBests` skips the day on a join or rename. Without the switch the days stay played as before,
-whether or not the name goes with the reset (an existing `dailyPosted` is carried over with a kept name). A forgotten name
-removes the rows, so no days are marked; a name kept keeps the outbox's daily posts through the reset (the rest of the
-outbox goes), so a day scored offline still reaches its board and its mark holds. The same review found that the 17 Dec
+been played): `resetData` then drops `word.dailies` / `word.daily`, and every day's next play counts like a first one, on
+the boards too (the server keeps the greater score, so a better try replaces the first; the owner's call, the morning's
+build having kept such days off the boards with `word.dailyPosted` marks, which `LB_EPOCH` 6 now posts again and drops,
+a plain day raising the personal best and reaching the Base board as a first play would have).
+Without the switch the days stay played as before, whether or not the name goes with the reset. A forgotten name removes
+the rows; a name kept keeps the outbox's daily posts through the reset (the rest of the outbox goes), so a day scored
+offline still reaches its board. The same review found that the 17 Dec
 build before 8c44772 let a Multi Round run carry the Free Play twist, and such boards had set `word.twistBests` (posted on a
 join or rename): `finish` and `bestTwistScores` now leave a run's board out of the twist bests, and `LB_EPOCH` 5 rebuilds
 `word.twistBests` from the history without them (the Twist posts waiting are dropped and queued again from the rebuilt
 bests). The schema's `submit_score` accepts kind 'score' only now. Probe `.scratch/resetdaily.cjs`.
+
+18 Dec, later: the owner's next list. Nothing is said under the board as it opens any more (the mode, replay, shared and
+practice lines went; a link's "Score to beat: N" is the one line left, said nowhere else). The result card's title never
+wraps (`white-space: nowrap`; a long note wraps on the right instead). Starting a marathon drops a challenge in progress
+(`ui.store.challengeGame = null` in `pressMarathon`), so that board never counts as the marathon's first try. Stats: the
+Base / Twist switch (Gold / Relics under Multi) sits beside the size switch and the kind switch under them; the `#stats-twist`
+box is gone, every tap on Twist opening the picker and a line over the tiles (`.stats-scope`) naming the twist chosen (the
+switch's label stays Twist: a twist's name there pushed the switch off the row on a 390px phone, and the row's segments
+have 10px side padding so it holds at 360px). Relics: the ✦ is drawn
+larger than its count (`.relic-glyph`, 1.6em in the HUD button, 1.35em in the sheet's chip); the relic offer makes the
+result card a bottom sheet like the others (`#w-result.offer-up`: full width, on the bottom edge, square bottom corners)
+rather than the floating card; and the pick can be changed until Next level (`unpickRelic` in `js/relics.js`: the first
+relic leaves `kept`, the other goes in; the cards are never disabled, their "Kept" / "Not taken" labels unchanged). New
+probe `.scratch/hudfit.cjs` measures the top card on a Gold run at 320-390px wide (the Home button inside the card, the
+Turn→Score spacer 20-38px), the check the 18 Dec review left unverified when the usage limit cut it off. It found two
+things: the `@media (max-width: 374px)` rule's `gap: 8px` re-added gaps under the five-column grid (now `gap: 0` with the
+gaps as columns, `auto minmax(8px, 26px) auto 8px 1fr`), and a plain Gold run at turn 25 of a 6×6 with two-figure gold
+clipped the Home button by 21px on a 375px phone under the old layout too: on phones up to 420px a run's bar
+(`.word-hud.run-bar`, set by the HUD render so the bar stays tight at the end, when the gold button hides) now draws its
+figures at 20px (18px on a short screen) and its buttons at 36px (18px / 34px under 375px), the gold pill keeping its own
+width (`:not(.hand-btn)`: forced to the icon size its count spilled into the Bag button), which fits at 320-390px. A bar
+with five tool buttons (Boggle and Undo together, a Mamacita practice board: `.five-tools`, set the same way) takes the
+tightest sizes (18px figures, 34px buttons, 3px gaps) on phones up to 420px: the Home button was clipped by 17-32px at
+375-390px before, unreachable on a 375×812. In the landscape phone's 300px panel (`(min-width: 640px) and (max-height:
+480px)`) a run's bar closes its gaps to 6px / 3px and the gold pill's padding to 8px, so the Home button no longer runs
+past the panel at turn 25 with two-figure gold (14px before; a three-figure count reaches 6px into the padding and no
+further). A practice run at 320px still overfills the bar by a few px, as it always did. The review of this round also had:
+the result title "Marathon complete!" was the one title too wide to stay on one line beside its badge on a 320px phone
+and in the landscape panel, so it reads "Marathon done!" now; the docked relic offer keeps the home-indicator inset on its
+foot (`.offer-up .sheet-foot`) and square bottom corners under Chrome and Ink (their result-card radius outweighed
+`.offer-up`); the restart of a challenge still says that the run given up counted as a try (the one note `start()` says;
+a plain restart and the level-passed / relic-kept lines say nothing); a link's score to beat is said on a day's grid already
+under way too; and `LB_EPOCH` 6 raises the personal best and posts to Base for a plain day the morning build had marked.
 
 17 Dec (Twists under Free Play; the perk modes hidden; superseded above where the two differ): `SHOW_PERK_MODES` (false, top of js/ui.js) hid the Base / Advanced
 switch (`#opt-perks-seg`), the Relics row (`#opt-relics-row`), help chapters `#help-ch-perks` / `#help-ch-relics` (the

@@ -281,8 +281,8 @@ function openStatsTwistPicker() {
       renderStats();
     },
     onClose: () => {
-      const b = $('#stats-twist');
-      if (b && !b.hidden && !$('#stats').hidden) b.focus();
+      const r = $('#stats input[name="stats-twisted"][value="twist"]');
+      if (r && !$('#stats').hidden) r.focus();
     },
   });
 }
@@ -552,6 +552,7 @@ function pressMarathon() {
   const word = ui.store.word;
   const m = marathonState(word);
   if (!m) {
+    ui.store.challengeGame = null; // a challenge in progress from before the marathon is dropped, uncounted: the marathon starts clean
     startMarathon(word);
     saveStore(ui.store);
     renderChallenges();
@@ -601,13 +602,6 @@ function describeSaved(g) {
 function replayDay(day) {
   closeSheet($('#daily-archive'));
   chooseMode('free', { replayDay: day });
-}
-
-/** The days whose score is on the public board already (the records kept so far plus the ones a player scored before an earlier reset): day → score. */
-function postedDays(word) {
-  const out = { ...(word.dailyPosted || {}) };
-  for (const [day, r] of Object.entries(dailyRecords(word))) if (typeof r.score === 'number' && out[day] == null) out[day] = r.score; // a day marked already keeps the score that went up, not a later try's
-  return out;
 }
 
 /** Start a fresh game of a mode; the saved game, if any, is gone by now. The daily is today's grid, or yesterday's once today's is done; `beat` is a link's score to beat. */
@@ -1260,28 +1254,25 @@ function renderStats() {
   if (stats.twist !== 'base' && stats.twist !== 'all' && !TWIST_BY_ID[stats.twist]) stats.twist = 'base';
   // the filters are built once and stay through every re-render: a control keeps its place and its state, so the twist list does not open again after a choice
   if (!body.querySelector('.stats-filters')) {
-    body.innerHTML = `<div class="stats-filters">${seg('stats-size', stats.size, [['all', 'All sizes'], [5, '5×5'], [6, '6×6']], 'Board size')}${seg('stats-kind', stats.kind, kinds, 'Kind of game')}${seg('stats-twisted', stats.twist === 'base' ? 'base' : 'twist', [['base', 'Base'], ['twist', 'Twist']], 'Base game or boards with a twist')}${seg('stats-run', stats.run, [['gold', 'Gold'], ['relics', 'Relics']], 'Gold or Relics runs')}<button type="button" id="stats-twist" class="select stats-twist" aria-haspopup="dialog" title="Tap to choose which twist is shown">All twists</button></div><div id="stats-results"></div>`;
+    body.innerHTML = `<div class="stats-filters">${seg('stats-size', stats.size, [['all', 'All sizes'], [5, '5×5'], [6, '6×6']], 'Board size')}${seg('stats-twisted', stats.twist === 'base' ? 'base' : 'twist', [['base', 'Base'], ['twist', 'Twist']], 'Base game or boards with a twist')}${seg('stats-run', stats.run, [['gold', 'Gold'], ['relics', 'Relics']], 'Gold or Relics runs')}${seg('stats-kind', stats.kind, kinds, 'Kind of game')}</div><div id="stats-results"></div>`; // the sizes with Base / Twist (or Gold / Relics) beside them, the kind of game under
     for (const r of body.querySelectorAll('input[name="stats-size"]')) r.addEventListener('change', () => { stats.size = r.value === 'all' ? 'all' : Number(r.value); renderStats(); });
     for (const r of body.querySelectorAll('input[name="stats-kind"]')) r.addEventListener('change', () => { stats.kind = r.value; renderStats(); });
     for (const r of body.querySelectorAll('input[name="stats-twisted"]')) r.addEventListener('change', () => {
       stats.twist = r.value === 'base' ? 'base' : TWIST_BY_ID[stats.lastTwist] ? stats.lastTwist : 'all'; // Twist shows the twist chosen last (every twist at first)
       renderStats();
     });
-    // a tap on Twist, chosen already or not, brings the list out (once the radio has its state); so does the button naming the twist shown
+    // a tap on Twist, chosen already or not, brings the list out (once the radio has its state); the label names the twist chosen
     body.querySelector('input[name="stats-twisted"][value="twist"]').closest('label').addEventListener('click', () => setTimeout(openStatsTwistPicker, 0));
-    body.querySelector('#stats-twist').addEventListener('click', openStatsTwistPicker);
     for (const r of body.querySelectorAll('input[name="stats-run"]')) r.addEventListener('change', () => { stats.run = r.value === 'relics' ? 'relics' : 'gold'; renderStats(); });
   }
   const multi = stats.kind === 'multi';
   body.querySelector('input[name="stats-twisted"]').closest('.seg').hidden = multi;
   body.querySelector('input[name="stats-run"]').closest('.seg').hidden = !multi;
-  const twistBtn = body.querySelector('#stats-twist');
-  twistBtn.hidden = multi || stats.twist === 'base';
-  twistBtn.textContent = TWIST_BY_ID[stats.twist] ? TWIST_BY_ID[stats.twist].name : 'All twists';
   const entries = statsEntries();
   const sum = statsSummary(entries.filter((g) => g.mode !== 'challenge'), stats); // challenges keep their own records; they stay in the recent list
   const gold = multi && stats.run !== 'relics';
-  let html = tilesHtml(sum, { top: multi, cards: gold ? entries.some((g) => g.perks) : null });
+  let html = !multi && TWIST_BY_ID[stats.twist] ? `<p class="stats-scope">${escapeHtml(TWIST_BY_ID[stats.twist].name)} boards · tap Twist for another</p>` : ''; // the twist chosen is named here, not on the switch (a long name would push the switch off the size switch's row)
+  html += tilesHtml(sum, { top: multi, cards: gold ? entries.some((g) => g.perks) : null });
   if (!multi && stats.twist === 'all') html += twistsHtml(twistRows()); // each twist's own figures, when every twist is on show
   html += recentHtml(entries);
   const results = body.querySelector('#stats-results');
@@ -1347,15 +1338,10 @@ function resetData() {
   const fresh = defaultStore();
   fresh.settings.tutorialSeen = true; // a player clearing their data already knows the game
   fresh.leaderboard = kept; // the name and player id stay, or only the removals still owed to the server
-  if (ui.store.word) {
-    if (!reopen) { // the daily grids stay played, whatever becomes of the name: one try stays one try
-      if (ui.store.word.dailies) fresh.word.dailies = ui.store.word.dailies;
-      if (ui.store.word.daily) fresh.word.daily = ui.store.word.daily;
-      if (!forget && ui.store.word.dailyPosted) fresh.word.dailyPosted = ui.store.word.dailyPosted; // a forgotten name's rows come down, so no day is on the board any more
-    } else if (!forget && kept.status === 'named') { // the days are open again; a named player's scores stay on the board, and those days are never posted twice (a forgotten name takes its rows with it, so the days start afresh)
-      fresh.word.dailyPosted = postedDays(ui.store.word);
-    }
-  }
+  if (ui.store.word && !reopen) { // the daily grids stay played, whatever becomes of the name: one try stays one try
+    if (ui.store.word.dailies) fresh.word.dailies = ui.store.word.dailies;
+    if (ui.store.word.daily) fresh.word.daily = ui.store.word.daily;
+  } // with the switch on every day is open again and its next play counts like a first one, on the boards too: the server keeps each player's greater score, so a better try replaces the first and a worse one changes nothing
   for (const k of Object.keys(ui.store)) delete ui.store[k];
   Object.assign(ui.store, fresh);
   saveStore(ui.store);
