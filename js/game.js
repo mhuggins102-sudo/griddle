@@ -30,7 +30,7 @@ export function defaultStore() {
     bestTotal: null,
     history: [],
     beatPar: [],
-    settings: { numerals: false, practice: false, showWords: false, sound: true }, // practice: Undo on, nothing counted; showWords: its word list
+    settings: { numerals: false, practice: false, showWords: false, sound: true, gridBot: true }, // practice: Undo on, nothing counted; showWords: its word list; gridBot: the computer's line on each daily grid
     currentGame: null,
     word: { gamesPlayed: 0, best: null, history: [], dailyEpoch: DAILY_EPOCH },
     wordGame: null, // a Single or Multi Round in progress
@@ -65,6 +65,7 @@ export function loadStore(storage = globalThis.localStorage) {
 export function migrateDailies(store, today = dailyKey()) {
   store.word.dailies = {};
   delete store.word.daily;
+  delete store.word.gridBot; // GridBot's lines were for the old grids
   if (store.word.boards) for (let key = DAILY_FIRST, n = 0; key <= today && n < 20000; key = shiftDay(key, 1), n++) { // the per-board bests of the old grids: the seeds stay, the boards do not (the cap only guards a wild clock)
     const spec = dailySpec(key);
     delete store.word.boards[`${spec.seed}:${spec.drawSeed}`];

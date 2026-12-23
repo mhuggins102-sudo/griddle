@@ -220,6 +220,13 @@
       </div>
 
       <div id="w-strip" class="strip">
+        <div id="w-dpad" class="dpad idle" role="group" aria-label="Slide the tapped tile's row or column" hidden>
+          <button type="button" class="dp up" data-axis="col" data-dir="-1" aria-label="Slide the column up"></button>
+          <button type="button" class="dp right" data-axis="row" data-dir="1" aria-label="Slide the row right"></button>
+          <button type="button" class="dp down" data-axis="col" data-dir="1" aria-label="Slide the column down"></button>
+          <button type="button" class="dp left" data-axis="row" data-dir="-1" aria-label="Slide the row left"></button>
+          <i class="dp-hub" aria-hidden="true"></i>
+        </div>
         <div id="w-legend" class="legend" aria-label="Controls">
           <span class="lg"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7h10m-3-3 3 3-3 3M17 13H7m3-3-3 3 3 3"/></svg><span>Drag<small>swap</small></span></span>
           <span class="lg"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 10h11m-3.5-3.5L17 10l-3.5 3.5M2 7h2M2 13h2"/></svg><span id="w-legend-slide">Flick<small>slide</small></span></span>
@@ -265,6 +272,7 @@
         <div class="sheet-scroll result-scroll">
           <div id="w-offer" class="offer" role="group" aria-label="Choose a relic" hidden></div>
           <div id="w-tally" class="rs-tiles" aria-label="Score breakdown"></div>
+          <button id="w-result-bot" class="rs-bot" type="button" hidden></button>
         </div>
         <div class="sheet-foot">
           <button id="w-next" class="btn btn-primary btn-wide" hidden>Next level</button>
@@ -301,6 +309,23 @@
         <div class="sheet-head"><div><span id="w-twist-fam" class="mk-fam">Today's twist</span><h2 id="w-twist-title">Twist</h2></div><button id="w-twist-close" class="btn btn-icon" aria-label="Close">✕</button></div>
         <div class="sheet-scroll"><p id="w-twist-text" class="intro-text"></p><p id="w-twist-where" class="hint intro-where"></p></div>
         <div class="sheet-foot"><button id="w-twist-play" class="btn btn-primary btn-wide">Play</button></div>
+      </div>
+    </div>
+
+    <!-- GridBot's walk-through: a day's line, step by step, on a small board -->
+    <div id="w-botsheet" class="sheet intro-sheet bot-sheet" role="dialog" aria-modal="true" aria-labelledby="w-bot-title" hidden>
+      <div class="sheet-body">
+        <div class="sheet-head"><div><span id="w-bot-fam" class="mk-fam">GridBot</span><h2 id="w-bot-title">Today's grid</h2></div><button id="w-bot-close" class="btn btn-icon" aria-label="Close">✕</button></div>
+        <div class="sheet-scroll bot-scroll">
+          <div class="bot-boardwrap"><div id="w-bot-board" class="board plain mini" aria-label="GridBot's board"></div><p id="w-bot-noboard" class="hint" hidden></p></div>
+          <div class="bot-step" aria-live="polite">
+            <div class="bot-step-head"><span id="w-bot-count" class="bot-count">The start</span><span id="w-bot-score" class="bot-score">Score 0</span></div>
+            <p id="w-bot-text" class="bot-text"></p>
+            <p id="w-bot-why" class="bot-why"></p>
+            <p id="w-bot-end" class="bot-end" hidden></p>
+          </div>
+        </div>
+        <div class="sheet-foot bot-foot"><button id="w-bot-prev" class="btn">◀ Prev</button><button id="w-bot-next" class="btn btn-primary">Next ▶</button></div>
       </div>
     </div>
 
@@ -383,6 +408,8 @@
                 <option value="flick">Default</option>
                 <option value="arrows">A</option>
                 <option value="tap">B</option>
+                <option value="two">C</option>
+                <option value="pad">D</option>
               </select>
             </label>
             <label class="toggle"><span>Tile menu<small id="opt-menu-note">Letters with the words</small></span>
@@ -392,6 +419,7 @@
                 <option value="beside">B</option>
               </select>
             </label>
+            <label class="toggle"><span>GridBot<small>A computer's line on each Daily Grid, step by step</small></span><input type="checkbox" class="switch" role="switch" id="opt-gridbot" checked></label>
             <label class="toggle"><span>Practice mode <small>Unlimited undos; no stats/leaderboard</small></span><input type="checkbox" class="switch" role="switch" id="opt-practice"></label>
             <label class="toggle toggle-sub" id="opt-show-words-row" hidden><span>Show available words</span><input type="checkbox" class="switch" role="switch" id="opt-show-words" disabled></label>
             <label class="toggle toggle-sub" id="opt-mamacita-row" hidden><span>Mamacita mode <small>Reuse locked • Plurals ok • Boggle redraws</small></span><input type="checkbox" class="switch" role="switch" id="opt-mamacita" disabled></label>
@@ -563,7 +591,7 @@
             <div class="chapter-body">
               <p>You get a grid of letter tiles and a fixed number of turns: a <strong>5×5</strong> board with <strong>20 turns</strong>, or a <strong>6×6</strong> board with <strong>25 turns</strong> (pick under Free Play on the home screen). Every move costs one turn (Wild costs two).</p>
               <p>Rearrange the grid into words, <strong>lock</strong> the words in to bank their points, and lock as many tiles as you can before the turns run out. The score counts at the end of the board; the header always shows it as it stands.</p>
-              <p><strong>Multi Round</strong> is a run of levels, each with a goal score to reach: the moment your score reaches it the level is passed and play on that board stops; every run earns as it goes, <strong>gold</strong> to spend on perk cards or <strong>relics</strong> to keep (their chapters). <strong>Single Round</strong> is one board with no goal. The <strong>Daily Grid</strong> is one board a day, the same for everyone, 5×5 or 6×6 as the month's plan decides (about half of each), with one try at it and a leaderboard of its own (Reset device data, at the foot of Stats, can open every day again: a day played again counts, and a better score replaces yours on its board). Most days carry a <strong>twist</strong>, one extra rule on for the whole board (the Twists chapter lists them): the grid explains it when it opens and names it over the board; the archive marks such days with a dot. Under Free Play (Single Round) you can practise any twist, or a random one on every board. Once today's and yesterday's grids are done, the button opens the <strong>archive</strong>: a calendar of every day since the first grid, each showing your score or waiting to be played; a grid played from the archive posts to that day's leaderboard like any other.</p>
+              <p><strong>Multi Round</strong> is a run of levels, each with a goal score to reach: the moment your score reaches it the level is passed and play on that board stops; every run earns as it goes, <strong>gold</strong> to spend on perk cards or <strong>relics</strong> to keep (their chapters). <strong>Single Round</strong> is one board with no goal. The <strong>Daily Grid</strong> is one board a day, the same for everyone, 5×5 or 6×6 as the month's plan decides (about half of each), with one try at it and a leaderboard of its own (Reset device data, at the foot of Stats, can open every day again: a day played again counts, and a better score replaces yours on its board). <strong>GridBot</strong>, a computer player that knows only everyday words (the 8,000 most common) and never draws, plays each day's grid too: its score is on your result card and, unranked, at the foot of the day's top ten, and either opens a walk-through of its line, move by move, with the reason for each (Settings can switch it off). Most days carry a <strong>twist</strong>, one extra rule on for the whole board (the Twists chapter lists them): the grid explains it when it opens and names it over the board; the archive marks such days with a dot. Under Free Play (Single Round) you can practise any twist, or a random one on every board. Once today's and yesterday's grids are done, the button opens the <strong>archive</strong>: a calendar of every day since the first grid, each showing your score or waiting to be played; a grid played from the archive posts to that day's leaderboard like any other.</p>
             </div>
           </details>
           <details class="chapter">
@@ -571,8 +599,8 @@
             <div class="chapter-body">
               <p>Everything happens on the board. Each move costs <strong>one turn</strong> (Wild costs two):</p>
               <ul class="controls">
-                <li><strong>Swap</strong>: drag a tile onto one of its four neighbours and let go. Locked tiles cannot move.</li>
-                <li><strong>Slide</strong>: flick any tile of a row or column, a quick swipe along the line. The whole line moves one step and the tile pushed off the edge wraps round to the other end. Locked tiles stay put and the rest slide around them. A slow drag is always a swap, however far it goes. Settings offers <strong>Slide controls</strong> A and B instead of the flick: arrow buttons round the board (A), or arrows that appear at the ends of a tapped tile's row and column, one step per press, then <em>Lock in</em> (B). With either, any drag is a swap.</li>
+                <li><strong>Swap</strong>: drag a tile onto one of its four neighbours and let go. Rest your finger on the tile a moment before you move it, or move at an easy pace: a quick swipe is a flick. Locked tiles cannot move.</li>
+                <li><strong>Slide</strong>: flick any tile of a row or column, a quick swipe along the line, letting go while your finger is still moving; the line lights up as the flick forms. The whole line moves one step and the tile pushed off the edge wraps round to the other end. Locked tiles stay put and the rest slide around them. A slow drag is always a swap, however far it goes, and so is a tile held a moment before it moves, or a finger that comes to rest on the neighbour before it lifts. Settings offers <strong>Slide controls</strong> A to D instead of the flick: arrow buttons round the board (A), arrows that appear at the ends of a tapped tile's row and column, one step per press, then <em>Lock in</em> (B), arrows at the right and the foot of the board only (C), or a four-way pad under the board for a tapped tile's row and column, with <em>Lock in</em> (D). With any of them, every drag is a swap.</li>
                 <li><strong>Nudge</strong>: press and hold a tile, then pick the letter before or after it in the alphabet (A and Z wrap round, so any letter is at most 13 nudges away, and the wrap can turn an A into a Z). Locked tiles can be nudged too. Settings can show this menu as tiles with the letter values instead of words (<strong>Tile menu</strong> A or B).</li>
                 <li><strong>Draw</strong>: press and hold a tile, then choose <em>draw</em> to replace it with a random letter from the bag. The old letter goes into the bag afterwards, so it cannot come straight back. Draw is the only random action and cannot be undone<span class="perk-only"> (except by the Rewind perk card or the Second Wind relic, which take the draw back and reroll the next one)</span>. The bag button in the header shows what is left.</li>
                 <li><strong>Lock</strong>: tap the first letter of a word, then its last letter. The word locks at once and its points are banked.</li>
