@@ -815,6 +815,45 @@ div.ch-row:active { transform: none; }
   max-width: min(100%, calc(100dvh - 300px));
 }
 .board.plain .tile { -webkit-touch-callout: none; }
+
+/* Slide controls A and B: an arrow button at each end of every row and column, in four gutters round the board.
+   Off, the frame is display: contents and the board sits in the wrap as before. The gutters share the board's
+   padding and gap, so each arrow is centred on its tile. */
+.arrow-frame { display: contents; }
+.arrow-frame.on {
+  --gut: 28px;
+  --fgap: 2px;
+  --bpad: 8px;
+  --bgap: 7px;
+  display: grid;
+  grid-template-columns: var(--gut) minmax(0, 1fr) var(--gut);
+  grid-template-rows: var(--gut) auto var(--gut);
+  gap: var(--fgap);
+  margin: 0 auto;
+  --fx: calc(2 * (var(--gut) + var(--fgap))); /* what the gutters add round the board: every height cap on .board.plain below has a frame twin with the same budget (the frame is this much taller than its board, so the strip or a panel under it stays on screen) and a floor of 230px + this, so the board inside never drops below the plain board's floor */
+  max-width: min(100%, max(calc(230px + var(--fx)), calc(100vh - 300px)));
+  max-width: min(100%, max(calc(230px + var(--fx)), calc(100dvh - 300px)));
+}
+.arrow-frame.on.n6 { --bpad: 7px; --bgap: 6px; }
+.arrow-frame.on > .board.plain { grid-area: 2 / 2; width: 100%; max-width: none !important; } /* the frame carries the cap; !important so the :has() caps below (two ids deep) cannot shrink the board inside its frame */
+.arrow-frame .gutter { display: none; }
+.arrow-frame.on .gutter { display: flex; box-sizing: border-box; gap: var(--bgap); }
+.arrow-frame .gutter.top { grid-area: 1 / 2; padding: 0 var(--bpad); }
+.arrow-frame .gutter.bottom { grid-area: 3 / 2; padding: 0 var(--bpad); }
+.arrow-frame .gutter.left { grid-area: 2 / 1; flex-direction: column; padding: var(--bpad) 0; }
+.arrow-frame .gutter.right { grid-area: 2 / 3; flex-direction: column; padding: var(--bpad) 0; }
+.arrow-frame .acell { flex: 1 1 0; min-width: 0; min-height: 0; display: grid; place-items: center; }
+.arrow-frame .arrow { visibility: visible; width: 26px; height: 26px; border-radius: 50%; background: var(--panel); border: 1px solid var(--line); color: var(--accent); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); transition: opacity 160ms ease; }
+.arrow-frame .arrow::before { border-width: 5px; }
+.arrow-frame .arrow.up::before { border-bottom-width: 8px; }
+.arrow-frame .arrow.down::before { border-top-width: 8px; }
+.arrow-frame .arrow.left::before { border-right-width: 8px; }
+.arrow-frame .arrow.right::before { border-left-width: 8px; }
+.arrow-frame .arrow:active { background: var(--accent); color: var(--accent-ink); }
+.arrow-frame .arrow.off, .arrow-frame .arrow:disabled { opacity: 0.3; }
+.arrow-frame .arrow:disabled { cursor: default; }
+.arrow-frame .arrow:focus-visible { outline: 3px solid var(--select); outline-offset: 1px; }
+.arrow-frame.tap .arrow:not(.live) { visibility: hidden; } /* B: only a tapped tile's row and column show their arrows */
 .board.plain[data-size="6"] { --gap: 6px; padding: 7px; }
 .board.plain[data-size="6"] .face.letter .ch { font-size: clamp(18px, 6.6vw, 27px); }
 .board.plain[data-size="6"] .face.letter .val { font-size: 10px; right: 4px; bottom: 2px; }
@@ -951,6 +990,29 @@ div.ch-row:active { transform: none; }
 .tm-arrow { width: 0; height: 0; border: 5px solid transparent; }
 .tm-arrow.left { border-right: 7px solid currentColor; border-left: 0; }
 .tm-arrow.right { border-left: 7px solid currentColor; border-right: 0; }
+.tm-words { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.tm-tile, .tm-note { display: none; }
+/* Tile menu A and B: the options as board tiles (the nudge letters with their values, ? for Draw, ★ for Wild), the
+   nudge's direction as a small arrow in the tile's top corner (A) or beside the tile (B); the words go to aria-labels */
+.tilemenu.tiles { gap: 6px; padding: 7px; }
+.tilemenu.tiles.noted { padding-bottom: 26px; min-width: 118px; justify-content: center; } /* room for the note under the tiles, and wide enough for 'Pick of 3 · A B C' under a lone Draw tile (a held wild tile) */
+.tilemenu.tiles .tm-words { display: none; }
+.tilemenu.tiles .tm-btn, .tilemenu.tiles .tm-btn.wild { width: auto; height: auto; border: 0; background: transparent; padding: 0; border-radius: 0; }
+.tilemenu.tiles .tm-btn:active { background: transparent; }
+.tilemenu.tiles .tm-tile { display: flex; align-items: center; position: relative; }
+.tilemenu.tiles .tm-tile .tile { width: 52px; height: 52px; flex: none; container-type: inline-size; transition: none; cursor: pointer; }
+.tilemenu.tiles .tm-tile .tile.wild { background: var(--wild); border-color: var(--wild-edge); }
+.tilemenu.tiles .tm-tile .face.letter .ch { font-size: 28px; }
+.tilemenu.tiles .tm-tile .face.letter .val { font-size: 11px; right: 5px; bottom: 3px; }
+.tilemenu.tiles .tm-btn:active .tile { transform: translateY(1px); box-shadow: 0 0 0 3px var(--select), inset 0 -3px 0 rgba(0, 0, 0, 0.08); }
+.tilemenu.tiles .tm-btn:disabled .tile { cursor: default; }
+.tilemenu.tiles .tm-chev { position: absolute; top: 4px; z-index: 2; width: 0; height: 0; border: 4px solid transparent; }
+.tilemenu.tiles .tm-chev.left { left: 5px; border-right: 6px solid var(--tile-val); border-left: 0; }
+.tilemenu.tiles .tm-chev.right { right: 5px; border-left: 6px solid var(--tile-val); border-right: 0; }
+.tilemenu.tiles.beside .tm-chev { position: static; border-width: 5px; }
+.tilemenu.tiles.beside .tm-chev.left { border-right: 7px solid var(--muted); border-left: 0; margin-right: 3px; }
+.tilemenu.tiles.beside .tm-chev.right { border-left: 7px solid var(--muted); border-right: 0; margin-left: 3px; }
+.tilemenu.tiles .tm-note:not([hidden]) { display: block; position: absolute; left: 0; right: 0; bottom: 7px; text-align: center; white-space: nowrap; font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 
 /* Strip under the board: legend, messages, pending actions */
 .strip { min-height: 48px; display: flex; align-items: center; justify-content: center; padding: 0 4px; }
@@ -1029,16 +1091,19 @@ div.ch-row:active { transform: none; }
 
 /* With the found-words list showing, the board gives up a little height; on short screens the list drops to one row instead */
 .word-screen:has(#w-found-wrap:not([hidden])) .board.plain { max-width: min(100%, max(230px, calc(100vh - 370px))); max-width: min(100%, max(230px, calc(100dvh - 370px))); } /* never below a readable size (a phone on its side) */
+.word-screen:has(#w-found-wrap:not([hidden])) .arrow-frame.on { max-width: min(100%, max(calc(230px + var(--fx)), calc(100vh - 370px))); max-width: min(100%, max(calc(230px + var(--fx)), calc(100dvh - 370px))); }
 @media (max-height: 700px) {
   .chips { grid-template-rows: auto; }
   .chip { min-height: 36px; }
   .word-screen:has(#w-found-wrap:not([hidden])) .board.plain { max-width: min(100%, max(230px, calc(100vh - 310px))); max-width: min(100%, max(230px, calc(100dvh - 310px))); }
+  .word-screen:has(#w-found-wrap:not([hidden])) .arrow-frame.on { max-width: min(100%, max(calc(230px + var(--fx)), calc(100vh - 310px))); max-width: min(100%, max(calc(230px + var(--fx)), calc(100dvh - 310px))); }
 }
 
 /* Board over: the board stays full size; only the strip goes */
 /* A challenge's rule line adds a row to the top card: in portrait, while a panel is open under the board (a Choice Draw, a preview), the board gives up height so the panel stays on screen; it is full size again once the panel closes */
 @media (orientation: portrait) {
   .word-screen:has(#w-rule:not([hidden])):has(#w-preview:not([hidden])) .board.plain { max-width: min(100%, max(230px, calc(100vh - 360px))); max-width: min(100%, max(230px, calc(100dvh - 360px))); }
+  .word-screen:has(#w-rule:not([hidden])):has(#w-preview:not([hidden])) .arrow-frame.on { max-width: min(100%, max(calc(230px + var(--fx)), calc(100vh - 360px))); max-width: min(100%, max(calc(230px + var(--fx)), calc(100dvh - 360px))); }
 }
 .word-screen.over .strip, .word-screen.sheet-up .strip { display: none; }
 .word-screen.sheet-up #w-found-wrap { display: none; } /* practice mode's word list never sits under a result sheet */
@@ -1110,6 +1175,7 @@ div.ch-row:active { transform: none; }
   .topcard .locked-line { padding: 4px 10px; font-size: 12px; }
   .strip { min-height: 40px; }
   .board.plain { max-width: min(100%, calc(100vh - 250px)); max-width: min(100%, calc(100dvh - 250px)); }
+  .arrow-frame.on { max-width: min(100%, max(calc(230px + var(--fx)), calc(100vh - 250px))); max-width: min(100%, max(calc(230px + var(--fx)), calc(100dvh - 250px))); }
   .result.compact { gap: 6px; padding: 8px; }
   .result-head h2 { font-size: 19px; }
   .tally { font-size: 14px; }
@@ -1148,6 +1214,8 @@ div.ch-row:active { transform: none; }
   .hud-tools .btn-icon { width: 36px; min-height: 36px; height: 36px; }
   .tm-btn { width: 54px; height: 54px; }
   .tm-btn.wild { width: 78px; }
+  .tilemenu.tiles .tm-tile .tile { width: 48px; height: 48px; }
+  .tilemenu.tiles .tm-tile .face.letter .ch { font-size: 26px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1325,6 +1393,7 @@ button.rs-tile:active { background: var(--line); }
   .word-board-wrap { grid-area: board; align-self: start; width: min(calc(100dvh - 40px), 680px, calc(100vw - var(--panel-w) - 64px)); }
   .topcard .hud { margin-top: 8px; } /* the panel starts level with the first row of letters (the board tray padding) */
   .board.plain { max-width: min(100%, calc(100dvh - 40px), 680px); }
+  .arrow-frame.on { max-width: 100%; } /* the wrap carries the cap here (above), so the frame fills it and the board takes what the gutters leave */
   .strip { grid-area: strip; margin-top: 12px; }
   #w-found-wrap { grid-area: found; margin-top: 12px; }
   #w-bag { grid-area: bag; margin-top: 12px; align-self: start; }
@@ -1358,6 +1427,7 @@ button.rs-tile:active { background: var(--line); }
     .app { padding: 8px 12px; }
     .word-screen { --panel-w: 300px; gap: 0 12px; height: calc(100dvh - 16px); }
     .board.plain { max-width: min(100%, calc(100dvh - 20px)); }
+    .arrow-frame.on { max-width: 100%; }
     .word-board-wrap { width: min(calc(100dvh - 20px), calc(100vw - var(--panel-w) - 48px)); }
     .strip { margin-top: 8px; min-height: 36px; }
     .legend .lg small { display: none; }

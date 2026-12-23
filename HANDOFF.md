@@ -412,6 +412,30 @@ player's outbox and is retried later (the plain scores and the daily grids still
   can lock any listed word. Rebuild with `node tools/build-words.js --sources .scratch/dict` (sources are
   downloaded with curl when missing).
 
+- 23 Dec: two control settings, both defaulting to what was there. Slide controls (`settings.slide`:
+  `flick` | `arrows` | `tap`): A puts an arrow button at each end of every row and column in four gutters
+  round the board (`#w-frame`, `display: contents` when off, so the board sits in its wrap as before;
+  `buildFrame` in js/wordui.js; `frameWanted` says when the gutters show: a live board, not under the
+  result sheet, where their room goes back to the board so a short phone still fits it above the card, a
+  relic offer excepted since that sheet lies over the board, and the landscape layout too, where the card
+  docks beside the board; every max-width cap on `.board.plain` has a frame twin in css/style.css with the
+  same height budget, since the frame is `--fx` (the gutters) taller than its board, and a floor of
+  230px + `--fx`, and the framed board's own cap is `none !important` so the `:has()` caps cannot shrink it
+  inside the frame); B shows
+  only a tapped tile's row and column arrows, and a press opens the cards' preview panel with the line
+  moved one step, each press one more (the other arrow one back), Lock in plays the slides one turn each
+  (`openSlidePreview`, `slideSteps`). With A or B the flick is off: `onPointerMove` latches a drag as soon
+  as a neighbour is reached, `onPointerUp` never slides. Long Flick accepts the arrows too (its arrows dim
+  for a line under three free tiles, as its tiles do). A refused press (a challenge without slides, a locked
+  line) first drops a tapped first letter, or the strip would keep the prompt over the message. Tile menu
+  (`settings.tileMenu`: `words` | `corner` | `beside`): the buttons carry both looks in the markup
+  (`.tm-words`, `.tm-tile`), the setting's class on `#w-tilemenu` picks one; `menuFaces` fills the tiles
+  (letter, value, ×3 for Choice Draw), the aria-labels (Wild and Rotate carry static ones in the markup)
+  and the `#tm-note` line (Peek, Pick of 3; the menu is at least 118px wide with a note, for a lone Draw
+  tile). The tutorial's Slide page (from a game or from Home) and the legend's slide item follow the
+  setting ('Arrows' for A and B: the row has no room for more). `MOVE_NAMES.slide` is 'Slides' and
+  Conveyor's tag says slides, since with A or B there is no flick. Probe: .scratch/controls.cjs.
+
 ## The background checks (all findings now verified)
 
 Two workflows read the rulebook, the tutorial and the daily-grid commit and raised findings; a third

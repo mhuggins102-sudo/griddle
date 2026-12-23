@@ -74,6 +74,22 @@ async function boot() {
     applyTheme(ui.store.settings.theme);
     saveStore(ui.store);
   });
+  // Controls: how a line slides (Default flick, A arrow buttons round the board, B a tapped tile's arrows and Lock in) and the hold menu's look (Default words, A and B tiles)
+  $('#opt-slide').value = slideSetting();
+  $('#opt-menu').value = menuSetting();
+  syncControlNotes();
+  $('#opt-slide').addEventListener('change', (e) => {
+    ui.store.settings.slide = Object.hasOwn(SLIDE_NOTES, e.target.value) ? e.target.value : 'flick';
+    saveStore(ui.store);
+    syncControlNotes();
+    if (ui.word) ui.word.syncControls();
+  });
+  $('#opt-menu').addEventListener('change', (e) => {
+    ui.store.settings.tileMenu = Object.hasOwn(MENU_NOTES, e.target.value) ? e.target.value : 'words';
+    saveStore(ui.store);
+    syncControlNotes();
+    if (ui.word) ui.word.syncControls();
+  });
   $('#opt-size-6').checked = ui.store.settings.boardSize === 6;
   $('#opt-size-5').checked = ui.store.settings.boardSize !== 6;
   for (const r of document.querySelectorAll('input[name="opt-size"]')) {
@@ -318,6 +334,16 @@ function closeFreePlay() {
 }
 
 /** The word-list switch belongs to practice mode: shown only while practice mode is on. */
+const SLIDE_NOTES = { flick: 'Flick a tile along its row or column', arrows: 'Arrow buttons round the board', tap: 'Tap a tile, press its arrow, then Lock in' };
+const MENU_NOTES = { words: 'Letters with the words', corner: 'Tiles, the arrow in the corner', beside: 'Tiles, the arrow beside' };
+/** The saved Slide controls / Tile menu choice, or the default for anything else (an unknown value, or a key inherited by every object). */
+const slideSetting = () => (Object.hasOwn(SLIDE_NOTES, ui.store.settings.slide) ? ui.store.settings.slide : 'flick');
+const menuSetting = () => (Object.hasOwn(MENU_NOTES, ui.store.settings.tileMenu) ? ui.store.settings.tileMenu : 'words');
+function syncControlNotes() {
+  $('#opt-slide-note').textContent = SLIDE_NOTES[$('#opt-slide').value] || '';
+  $('#opt-menu-note').textContent = MENU_NOTES[$('#opt-menu').value] || '';
+}
+
 function syncPracticeSub() {
   const on = !!ui.store.settings.practice;
   $('#opt-show-words-row').hidden = !on;
@@ -1359,6 +1385,10 @@ function resetData() {
   $('#opt-size-5').checked = true;
   $('#opt-theme').value = 'system';
   applyTheme('system');
+  $('#opt-slide').value = 'flick';
+  $('#opt-menu').value = 'words';
+  syncControlNotes();
+  if (ui.word) ui.word.syncControls();
   setSoundEnabled(true);
   closeSheet($('#reset'));
   showHome();
@@ -1448,7 +1478,8 @@ function wireEvents() {
     const saved = ui.store.wordGame; // the saved game's mode, if any, so page 1 names the right one
     const perks = saved ? !!(saved.perks && !saved.perks.retry) : ui.store.settings.freeMode === 'levels' && !relicsOn() && !ui.store.settings.practice; // the perk page for a saved run with cards, or when Multi Round (Gold) is what Play would start
     const relics = saved ? !!saved.relics : ui.store.settings.freeMode === 'levels' && relicsOn();
-    ui.tutorial.open(boardSize(), saved ? { mode: saved.mode, goal: saved.goal, perks, relics, twist: saved.twist || null } : { mode: ui.store.settings.freeMode === 'levels' ? 'levels' : 'free', perks, relics }); // no saved game: the mode Play would start
+    const slide = slideSetting(); // the Slide page describes the controls in use
+    ui.tutorial.open(boardSize(), saved ? { slide, mode: saved.mode, goal: saved.goal, perks, relics, twist: saved.twist || null } : { slide, mode: ui.store.settings.freeMode === 'levels' ? 'levels' : 'free', perks, relics }); // no saved game: the mode Play would start
   });
   // the rules read as chapters: opening one closes the others, and its title snaps to the top of the sheet
   const chapters = document.querySelectorAll('#help .chapter');

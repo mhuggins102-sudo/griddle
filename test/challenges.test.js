@@ -32,11 +32,11 @@ test('rules: a turn count of its own, free moves, a move allow-list', () => {
   assert.equal(lockAt(moved, 0, 2).turns, 1, 'a lock still costs one');
   const dip = base(['CATXX', 'DOGXX', 'XXXXX', 'XXXXX', 'XXXXX'], { rules: { moves: ['draw'] } });
   assert.match(moveRefusal(dip, 'swap'), /Swaps are off/);
-  assert.match(moveRefusal(dip, 'slide'), /Flicks are off/);
+  assert.match(moveRefusal(dip, 'slide'), /Slides are off/);
   assert.match(moveRefusal(dip, 'nudge'), /Nudges are off/);
   assert.equal(moveRefusal(dip, 'draw'), '');
   assert.throws(() => applyWordAction(dip, { type: 'swap', r: 0, c: 3, r2: 0, c2: 4 }), /Swaps are off in this challenge/);
-  assert.throws(() => applyWordAction(dip, { type: 'slide', axis: 'row', index: 4, dir: 1 }), /Flicks are off/);
+  assert.throws(() => applyWordAction(dip, { type: 'slide', axis: 'row', index: 4, dir: 1 }), /Slides are off/);
   assert.equal(applyWordAction(dip, { type: 'draw', r: 4, c: 4 }).turns, 1, 'a draw goes through');
   assert.equal(lockAt(dip, 0, 2).score, 5, 'locking is never a move');
   assert.equal(moveRefusal(base(['CATXX', 'DOGXX', 'XXXXX', 'XXXXX', 'XXXXX']), 'swap'), '', 'no rules: everything allowed');

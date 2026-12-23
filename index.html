@@ -204,22 +204,25 @@
       </div>
 
       <div class="board-wrap word-board-wrap">
-        <div id="wboard" class="board plain" role="grid" aria-label="Letter board"></div>
+        <div id="w-frame" class="arrow-frame">
+          <div id="wboard" class="board plain" role="grid" aria-label="Letter board"></div>
+        </div>
         <div id="w-float" class="float-layer" aria-hidden="true"></div>
         <div id="w-menu-backdrop" class="menu-backdrop" hidden></div>
         <div id="w-tilemenu" class="tilemenu" role="menu" aria-label="Tile actions" hidden>
-          <button class="tm-btn" data-act="nudge-down" role="menuitem"><span class="tm-letter"><i class="tm-arrow left"></i><b id="tm-prev">A</b></span><span class="tm-sub">Nudge</span></button>
-          <button class="tm-btn" data-act="nudge-up" role="menuitem"><span class="tm-letter"><b id="tm-next">C</b><i class="tm-arrow right"></i></span><span class="tm-sub">Nudge</span></button>
-          <button class="tm-btn" data-act="draw" role="menuitem"><span class="tm-letter"><b class="tm-q">?</b></span><span class="tm-sub" id="tm-draw-sub">Draw</span></button>
-          <button class="tm-btn wild" data-act="wild" role="menuitem" hidden><span class="tm-letter"><b>★</b></span><span class="tm-sub">Wild</span></button>
-          <button class="tm-btn" data-act="rotate" role="menuitem" hidden><span class="tm-letter"><b>↻</b></span><span class="tm-sub">Rotate</span></button>
+          <button class="tm-btn" data-act="nudge-down" role="menuitem"><span class="tm-words"><span class="tm-letter"><i class="tm-arrow left"></i><b id="tm-prev">A</b></span><span class="tm-sub">Nudge</span></span><span class="tm-tile"><i class="tm-chev left"></i><span class="tile"><span class="face letter"><span class="ch"></span><span class="val"></span></span></span></span></button>
+          <button class="tm-btn" data-act="nudge-up" role="menuitem"><span class="tm-words"><span class="tm-letter"><b id="tm-next">C</b><i class="tm-arrow right"></i></span><span class="tm-sub">Nudge</span></span><span class="tm-tile"><span class="tile"><span class="face letter"><span class="ch"></span><span class="val"></span></span></span><i class="tm-chev right"></i></span></button>
+          <button class="tm-btn" data-act="draw" role="menuitem"><span class="tm-words"><span class="tm-letter"><b class="tm-q">?</b></span><span class="tm-sub" id="tm-draw-sub">Draw</span></span><span class="tm-tile"><span class="tile"><span class="face letter"><span class="ch">?</span><span class="val"></span></span></span></span></button>
+          <button class="tm-btn wild" data-act="wild" role="menuitem" aria-label="Wild" hidden><span class="tm-words"><span class="tm-letter"><b>★</b></span><span class="tm-sub">Wild</span></span><span class="tm-tile"><span class="tile wild"><span class="face letter wild"><span class="ch">★</span><span class="val"></span></span></span></span></button>
+          <button class="tm-btn" data-act="rotate" role="menuitem" aria-label="Rotate" hidden><span class="tm-words"><span class="tm-letter"><b>↻</b></span><span class="tm-sub">Rotate</span></span><span class="tm-tile"><span class="tile"><span class="face letter"><span class="ch">↻</span><span class="val"></span></span></span></span></button>
+          <span id="tm-note" class="tm-note" hidden></span>
         </div>
       </div>
 
       <div id="w-strip" class="strip">
         <div id="w-legend" class="legend" aria-label="Controls">
           <span class="lg"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7h10m-3-3 3 3-3 3M17 13H7m3-3-3 3 3 3"/></svg><span>Drag<small>swap</small></span></span>
-          <span class="lg"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 10h11m-3.5-3.5L17 10l-3.5 3.5M2 7h2M2 13h2"/></svg><span>Flick<small>slide</small></span></span>
+          <span class="lg"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 10h11m-3.5-3.5L17 10l-3.5 3.5M2 7h2M2 13h2"/></svg><span id="w-legend-slide">Flick<small>slide</small></span></span>
           <span class="lg"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><circle cx="10" cy="10" r="2.2" fill="currentColor" stroke="none"/></svg><span>Hold<small>nudge · draw</small></span></span>
           <span class="lg"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="4.5" cy="10" r="2.2" fill="currentColor" stroke="none"/><circle cx="15.5" cy="10" r="2.2" fill="currentColor" stroke="none"/><path d="M7.5 10h5" stroke-dasharray="1.5 1.5"/></svg><span>Tap ends<small>lock word</small></span></span>
         </div>
@@ -373,6 +376,20 @@
                 <option value="sky">Sky</option>
                 <option value="chrome">Chrome</option>
                 <option value="ink">Ink</option>
+              </select>
+            </label>
+            <label class="toggle"><span>Slide controls<small id="opt-slide-note">Flick a tile along its row or column</small></span>
+              <select id="opt-slide" class="select" aria-label="Slide controls">
+                <option value="flick">Default</option>
+                <option value="arrows">A</option>
+                <option value="tap">B</option>
+              </select>
+            </label>
+            <label class="toggle"><span>Tile menu<small id="opt-menu-note">Letters with the words</small></span>
+              <select id="opt-menu" class="select" aria-label="Tile menu look">
+                <option value="words">Default</option>
+                <option value="corner">A</option>
+                <option value="beside">B</option>
               </select>
             </label>
             <label class="toggle"><span>Practice mode <small>Unlimited undos; no stats/leaderboard</small></span><input type="checkbox" class="switch" role="switch" id="opt-practice"></label>
@@ -555,8 +572,8 @@
               <p>Everything happens on the board. Each move costs <strong>one turn</strong> (Wild costs two):</p>
               <ul class="controls">
                 <li><strong>Swap</strong>: drag a tile onto one of its four neighbours and let go. Locked tiles cannot move.</li>
-                <li><strong>Slide</strong>: flick any tile of a row or column, a quick swipe along the line. The whole line moves one step and the tile pushed off the edge wraps round to the other end. Locked tiles stay put and the rest slide around them. A slow drag is always a swap, however far it goes.</li>
-                <li><strong>Nudge</strong>: press and hold a tile, then pick the letter before or after it in the alphabet (A and Z wrap round, so any letter is at most 13 nudges away, and the wrap can turn an A into a Z). Locked tiles can be nudged too.</li>
+                <li><strong>Slide</strong>: flick any tile of a row or column, a quick swipe along the line. The whole line moves one step and the tile pushed off the edge wraps round to the other end. Locked tiles stay put and the rest slide around them. A slow drag is always a swap, however far it goes. Settings offers <strong>Slide controls</strong> A and B instead of the flick: arrow buttons round the board (A), or arrows that appear at the ends of a tapped tile's row and column, one step per press, then <em>Lock in</em> (B). With either, any drag is a swap.</li>
+                <li><strong>Nudge</strong>: press and hold a tile, then pick the letter before or after it in the alphabet (A and Z wrap round, so any letter is at most 13 nudges away, and the wrap can turn an A into a Z). Locked tiles can be nudged too. Settings can show this menu as tiles with the letter values instead of words (<strong>Tile menu</strong> A or B).</li>
                 <li><strong>Draw</strong>: press and hold a tile, then choose <em>draw</em> to replace it with a random letter from the bag. The old letter goes into the bag afterwards, so it cannot come straight back. Draw is the only random action and cannot be undone<span class="perk-only"> (except by the Rewind perk card or the Second Wind relic, which take the draw back and reroll the next one)</span>. The bag button in the header shows what is left.</li>
                 <li><strong>Lock</strong>: tap the first letter of a word, then its last letter. The word locks at once and its points are banked.</li>
                 <li><strong>Read a line</strong>: hold two fingers on the first and last tile of a row, column or diagonal and the rest of the board dims until you let go, and for a moment after. Nothing moves and no turn is spent.</li>
