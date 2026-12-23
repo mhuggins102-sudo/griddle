@@ -1,8 +1,10 @@
 // Word game UI: a 5x5 letter grid, 20 turns, lock words to bank points. Fits a portrait phone.
 // Everything is played directly on the board with gestures:
 //   drag a tile onto a neighbour  -> swap
-//   flick a row or column         -> slide (a long drag along the line slides too)
-//   press and hold a tile         -> menu: nudge down, nudge up, draw, wild (locked tiles)
+//   flick a row or column         -> slide (a slow drag is always a swap; Settings › Slide controls can swap the
+//                                    flick for arrow buttons round the board, pressed once a step, or with a Lock in)
+//   press and hold a tile         -> menu: nudge down, nudge up, draw, wild (locked tiles); Settings › Tile menu
+//                                    can show it as board tiles instead of words
 //   tap the first and last letter -> lock the word between them
 // Modes: levels (Multi Round: a fixed goal per board, pass to advance), free (Single Round: one board, no goal)
 // and daily (the Daily Grid: one board a day, the same for everyone, one try). Practice mode (a setting) lists
@@ -85,7 +87,8 @@ export function initWordMode(ctx) {
     lineFocus: null, // { cells, pointers: Set, timer }: two fingers on the ends of a line, the rest of the board dimmed
   };
   const boardEl = $('#wboard');
-  const wrapEl = boardEl.parentElement;
+  const frameEl = $('#w-frame'); // the arrow buttons round the board (Settings › Slide controls A and B); display: contents otherwise
+  const wrapEl = frameEl.parentElement;
 
   function makeLetterFace() {
     const face = document.createElement('div');
@@ -101,6 +104,36 @@ export function initWordMode(ctx) {
     buildBoardSkeleton(boardEl, makeLetterFace, { arrows: false, size });
     boardEl.style.setProperty('--n', String(size));
     boardEl.dataset.size = String(size);
+    buildFrame(size);
+  }
+
+  /** One arrow button at each end of every row and column, in four gutters round the board; shown only with Slide controls A or B. */
+  function buildFrame(size) {
+    for (const g of frameEl.querySelectorAll('.gutter')) g.remove();
+    frameEl.classList.toggle('n6', size === 6); // the gutters share the board's padding and gap
+    const gutter = (side, axis, dir) => {
+      const d = document.createElement('div');
+      d.className = `gutter ${side}`;
+      const way = side === 'top' ? 'up' : side === 'bottom' ? 'down' : side;
+      for (let i = 0; i < size; i++) {
+        const cell = document.createElement('span');
+        cell.className = 'acell';
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `arrow ${way}`;
+        b.dataset.axis = axis;
+        b.dataset.index = String(i);
+        b.dataset.dir = String(dir);
+        b.setAttribute('aria-label', `Slide ${axis === 'row' ? 'row' : 'column'} ${i + 1} ${way}`);
+        cell.appendChild(b);
+        d.appendChild(cell);
+      }
+      return d;
+    };
+    frameEl.prepend(gutter('top', 'col', -1));
+    boardEl.before(gutter('left', 'row', -1));
+    boardEl.after(gutter('right', 'row', 1));
+    frameEl.append(gutter('bottom', 'col', 1));
   }
   ensureBoard(5);
   const grid = () => gridOfState(w.game.state);
@@ -115,6 +148,13 @@ export function initWordMode(ctx) {
   const tileEl = (cell) => tileIn(boardEl, cell);
   const practiceOption = () => !!(ctx.store.settings && ctx.store.settings.practice);
   const wordsOption = () => !!(ctx.store.settings && ctx.store.settings.showWords); // practice mode's word list
+  const SLIDE_OPTIONS = ['flick', 'arrows', 'tap']; // Settings › Slide controls: Default (flick a tile), A (arrow buttons round the board), B (a tapped tile's arrows, one step a press, then Lock in)
+  const slideOption = () => (ctx.store.settings && SLIDE_OPTIONS.includes(ctx.store.settings.slide) ? ctx.store.settings.slide : 'flick');
+  const arrowsOn = () => slideOption() !== 'flick'; // the flick is off: a line moves by its arrows, and any movement of a tile onto a neighbour is a swap
+  const sideBySideLayout = () => matchMedia('(orientation: landscape) and (min-width: 640px)').matches; // the landscape layout: the panel beside the board, where the result card docks
+  const frameWanted = () => arrowsOn() && !!w.game && (sideBySideLayout() || (!w.over && ($('#w-result').hidden || !$('#w-offer').hidden))); // the gutters show round a live board; under a result sheet that covers the board (a level passed, the board's end) their room goes back to the board, so a short phone still fits the whole board above the card; a relic offer lies over the board whole, and in landscape the card docks beside the board, so there the frame stays
+  const MENU_OPTIONS = ['words', 'corner', 'beside']; // Settings › Tile menu: Default (letters with words), A (tiles, the arrow in the corner), B (tiles, the arrow beside)
+  const menuOption = () => (ctx.store.settings && MENU_OPTIONS.includes(ctx.store.settings.tileMenu) ? ctx.store.settings.tileMenu : 'words');
   const NO_PRACTICE = new Set(['daily', 'challenge']); // the modes practice mode never touches: no undo, no word list
   /** Practice mode as it applies to the board in play: Undo is offered (and the words listed, if that switch is on). Never on the daily grid or a challenge. */
   const practiceLive = () => !!(w.game && w.game.practice && !NO_PRACTICE.has(w.game.mode) && practiceOption());
@@ -447,6 +487,7 @@ export function initWordMode(ctx) {
     closeSheet($('#w-relics'));
     ctx.showScreen('screen-word');
     ensureBoard(w.game.size);
+    syncControls();
     if (opts.shared && !resume) w.game.shared = true; // a board from a link: known to whoever shared it, so it is not posted to the leaderboard
     if (Number.isInteger(opts.beat) && (!resume || w.game.beat == null)) { // the sharer's score, the one the link asked the player to beat (a shared grid or a day's grid; a day's grid already under way takes it too)
       w.game.beat = opts.beat;
@@ -486,7 +527,7 @@ export function initWordMode(ctx) {
       ctx.store.settings.tutorialSeen = true;
       ctx.saveStore(ctx.store);
       const game = w.game;
-      ctx.openTutorial(w.game.size, { mode: w.game.mode, goal: w.game.goal, perks: !!w.game.perks, relics: !!w.game.relics, twist: w.game.twist || null, turns: turnLimit(w.game.state), freeMoves: !!(rules() && rules().freeMoves), onClose: twistToShow ? () => { if (w.game === game && dailyTwist() && !w.game.twistSeen && !w.over) openTwistDialog(); } : runToShow ? () => { if (w.game === game && !w.over) openRunIntro(); } : null }); // unless the twist was read meanwhile (the board left and resumed under the tutorial)
+      ctx.openTutorial(w.game.size, { slide: slideOption(), mode: w.game.mode, goal: w.game.goal, perks: !!w.game.perks, relics: !!w.game.relics, twist: w.game.twist || null, turns: turnLimit(w.game.state), freeMoves: !!(rules() && rules().freeMoves), onClose: twistToShow ? () => { if (w.game === game && dailyTwist() && !w.game.twistSeen && !w.over) openTwistDialog(); } : runToShow ? () => { if (w.game === game && !w.over) openRunIntro(); } : null }); // unless the twist was read meanwhile (the board left and resumed under the tutorial)
     } else if (twistToShow) openTwistDialog();
     else if (runToShow) openRunIntro();
   }
@@ -622,6 +663,139 @@ export function initWordMode(ctx) {
     boardEl.classList.toggle('targeting', !!w.perk && !w.preview);
     boardEl.classList.toggle('previewing', !!w.preview);
     applyLineFocus();
+    syncArrows();
+  }
+
+  /** Settings › Slide controls and Tile menu, applied to the board: the arrow gutters, the legend's slide item and the menu's look. */
+  function syncControls() {
+    const opt = slideOption();
+    frameEl.classList.toggle('on', frameWanted());
+    frameEl.classList.toggle('tap', opt === 'tap');
+    $('#w-legend-slide').innerHTML = opt === 'flick' ? 'Flick<small>slide</small>' : 'Arrows<small>slide</small>'; // one word: the row has no room for more at phone widths
+    const menu = $('#w-tilemenu');
+    menu.classList.toggle('tiles', menuOption() !== 'words');
+    menu.classList.toggle('beside', menuOption() === 'beside');
+    if (w.game && !$('#screen-word').hidden) {
+      if (opt === 'flick' && w.preview && w.preview.id === 'slide') cancelPreview();
+      renderBoard();
+      fitBoardAbove();
+      positionMenu();
+    }
+  }
+
+  /** The arrow buttons: pressable while the board is (and while a Long Flick is aimed), dimmed for a line that cannot slide; with Slide controls B only a tapped tile's row and column (or the line being previewed) show theirs. */
+  function syncArrows() {
+    frameEl.classList.toggle('on', frameWanted());
+    if (!frameEl.classList.contains('on')) return;
+    const { rowOf, colOf } = grid();
+    const tap = slideOption() === 'tap';
+    const pv = w.preview && w.preview.id === 'slide' ? w.preview : null;
+    const flickCard = !!w.perk && w.perk.id === 'long-flick';
+    const inert = pv ? false : !canInteract() || (!!w.perk && !flickCard);
+    const refused = !!moveRefusal(w.game.state, 'slide'); // a challenge whose rules leave slides out
+    const need = flickCard ? 3 : 2; // a Long Flick wants three unlocked tiles in the line, a slide two
+    for (const b of frameEl.querySelectorAll('.arrow')) {
+      const axis = b.dataset.axis;
+      const index = Number(b.dataset.index);
+      let live = true;
+      if (tap && !flickCard) live = pv ? pv.axis === axis && pv.line === index : w.first !== null && (axis === 'row' ? rowOf(w.first) : colOf(w.first)) === index;
+      b.classList.toggle('live', live);
+      b.classList.toggle('off', refused || lineCellsFree(w.game.state, axis, index).length < need);
+      b.disabled = inert;
+    }
+  }
+
+  /** An arrow at the end of a row or column (Slide controls A and B): the line slides one step, or with B the step is previewed first. */
+  function onArrow(axis, index, dir) {
+    if (!w.game || w.over) return;
+    if (!$('#w-tilemenu').hidden) closeMenu();
+    if (w.perk) {
+      if (w.perk.id === 'long-flick') perkFlick(axis, index, dir);
+      return;
+    }
+    if (w.preview) {
+      if (w.preview.id === 'slide' && w.preview.axis === axis && w.preview.line === index) previewStep(dir); // another step, or one back
+      return;
+    }
+    if (!canInteract()) return;
+    const refusal = moveRefusal(w.game.state, 'slide');
+    const giveWay = () => { // a tapped first letter or a pending lock gives way, or the strip keeps its prompt over the message
+      if (w.pending) return setPending(null); // redraws the board, the strip and the practice list's chip
+      if (w.first === null) return;
+      w.first = null;
+      renderBoard();
+    };
+    if (refusal) {
+      giveWay();
+      play('buzz');
+      say(refusal, 'bad');
+      return;
+    }
+    if (!canSlideLine(axis, index)) {
+      giveWay();
+      shakeCells(grid().lineCells(axis, index));
+      play('buzz');
+      say('That line is locked in place', 'bad');
+      return;
+    }
+    if (slideOption() !== 'tap') return doAction({ type: 'slide', axis, index, dir });
+    w.first = null;
+    w.pending = null;
+    openSlidePreview(axis, index, dir);
+  }
+
+  /** Slide controls B: a line's one-step slides, shown on the board and counted in the strip; each press of its arrows adds a step (the other arrow takes one back) until Lock in. */
+  function openSlidePreview(axis, index, dir) {
+    const st = w.game.state;
+    const most = Math.max(1, lineCellsFree(st, axis, index).length - 1); // one more and the line is back where it started
+    const words = axis === 'row' ? ['left', 'right'] : ['up', 'down'];
+    const way = (k) => words[k < 0 ? 0 : 1];
+    const after = (k) => { // the state after |k| one-step slides that way; throws when the turns run out
+      let s = st;
+      for (let i = 0; i < Math.abs(k); i++) s = applyWordAction(s, { type: 'slide', axis, index, dir: k < 0 ? -1 : 1 });
+      return s;
+    };
+    const fits = (k) => {
+      try {
+        after(k);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    const labels = [];
+    for (let k = -most; k <= most; k++) labels.push(k === 0 ? 'No move' : `${Math.abs(k)} ${way(k)}`);
+    openPreview({
+      id: 'slide',
+      axis,
+      line: index,
+      title: `${axis === 'row' ? 'Row' : 'Column'} ${index + 1}`,
+      kind: 'steps',
+      min: -most,
+      max: most,
+      index: dir,
+      labels,
+      prevLabel: `One step ${words[0]}`,
+      nextLabel: `One step ${words[1]}`,
+      note: (k) => {
+        if (!k) return 'Press an arrow';
+        if (!fits(k)) return 'Not enough turns';
+        const cost = after(k).turns - st.turns;
+        const steps = Math.abs(k);
+        return `${steps} ${steps === 1 ? 'step' : 'steps'} ${way(k)} · ${cost === 0 ? 'no turn' : cost === 1 ? 'one turn' : `${cost} turns`}`;
+      },
+      preview: (k) => (k && fits(k) ? { state: after(k), cells: grid().lineCells(axis, index) } : null),
+      canLock: (k) => k !== 0 && fits(k),
+      onLock: (k) => slideSteps(axis, index, k < 0 ? -1 : 1, Math.abs(k)),
+    });
+  }
+
+  /** The previewed slides, one move each, played out on the board. */
+  async function slideSteps(axis, index, dir, steps) {
+    for (let i = 0; i < steps; i++) {
+      if (!canInteract()) return;
+      await doAction({ type: 'slide', axis, index, dir });
+    }
   }
 
   function renderBag() {
@@ -1158,7 +1332,7 @@ export function initWordMode(ctx) {
     tileEl(g.cell).style.transform = `translate(${dx}px, ${dy}px) scale(1.08)`;
     const drop = dropTarget(g, geo);
     if (!drop && travel < SWAP_TRAVEL) g.intent = null;
-    else if (drop && tilesPerSecond(g, travel) < FLICK_MIN_SPEED) g.intent = 'drag';
+    else if (drop && (arrowsOn() || tilesPerSecond(g, travel) < FLICK_MIN_SPEED)) g.intent = 'drag'; // with arrows for the lines, a movement onto a neighbour is a swap however fast
     setDropTarget(g, g.intent === 'drag' ? drop : null);
   }
 
@@ -1300,7 +1474,7 @@ export function initWordMode(ctx) {
     const geo = geometry(g);
     const { axis, dir, travel, index } = geo;
     const t = tileEl(g.cell);
-    if (g.intent !== 'drag' && isFlick(g, travel)) {
+    if (!arrowsOn() && g.intent !== 'drag' && isFlick(g, travel)) {
       if (canSlideLine(axis, index)) {
         setDropTarget(g, null);
         t.classList.remove('dragging');
@@ -1382,6 +1556,7 @@ export function initWordMode(ctx) {
     const pk = st.perk;
     $('#tm-draw-sub').textContent = choiceDrawOn(st) ? (pk && pk.peek ? `Pick of 3 · ${peekDraws(st, 3).join(' ') || '?'}` : 'Pick of 3') : pk && pk.peek ? `Draw · ${peekDraws(st, 1)[0] || '?'}` : 'Draw';
     menu.querySelector('[data-act="wild"]').hidden = !(locked && !isWild && st.turns + WILD_COST <= limit() && (st.wilds || 0) < MAX_WILDS && !moveRefusal(st, 'wild'));
+    menuFaces(menu, isWild ? null : ch, st); // after the Draw sub-label: the tile look's note repeats it
     const rotate = menu.querySelector('[data-act="rotate"]');
     rotate.hidden = !rotor;
     rotate.disabled = rotor && !rotateBlocks(st).includes(cell);
@@ -1402,6 +1577,30 @@ export function initWordMode(ctx) {
         // optional
       }
     }
+  }
+
+  /** The menu's tile look (Settings › Tile menu A and B): the nudge letters as tiles with their values, ? for Draw; the words go to the buttons' aria-labels, and what the Draw sub-label carries (Peek's letter, Pick of 3) to a note under the tiles. */
+  function menuFaces(menu, ch, st) {
+    const face = (act, text, val) => {
+      const t = menu.querySelector(`[data-act="${act}"] .tm-tile`);
+      t.querySelector('.ch').textContent = text;
+      t.querySelector('.val').textContent = val;
+    };
+    if (ch) {
+      const prev = nudgeLetter(ch, -1);
+      const next = nudgeLetter(ch, 1);
+      face('nudge-down', prev, String(letterValue(prev)));
+      face('nudge-up', next, String(letterValue(next)));
+      menu.querySelector('[data-act="nudge-down"]').setAttribute('aria-label', `Nudge to ${prev}, worth ${letterValue(prev)}`);
+      menu.querySelector('[data-act="nudge-up"]').setAttribute('aria-label', `Nudge to ${next}, worth ${letterValue(next)}`);
+    }
+    const sub = $('#tm-draw-sub').textContent;
+    face('draw', '?', choiceDrawOn(st) ? '×3' : '');
+    menu.querySelector('[data-act="draw"]').setAttribute('aria-label', sub === 'Draw' ? 'Draw a letter from the bag' : sub.startsWith('Draw · ') ? `Draw, next letter ${sub.slice('Draw · '.length)}` : `Draw: ${sub}`); // Peek's letter, or Pick of 3
+    const note = $('#tm-note');
+    note.textContent = sub === 'Draw' ? '' : sub;
+    note.hidden = !note.textContent;
+    menu.classList.toggle('noted', !note.hidden);
   }
 
   function positionMenu() {
@@ -2032,7 +2231,7 @@ export function initWordMode(ctx) {
       'wild-card': 'Wild Card: tap any tile',
       exchange: `Exchange: tap up to three tiles (${pk.picked.length}/3)`,
       'fresh-line': 'Fresh Line: tap a tile in the row or column',
-      'long-flick': 'Long Flick: flick a row or column',
+      'long-flick': arrowsOn() ? 'Long Flick: press an arrow at the end of a row or column' : 'Long Flick: flick a row or column',
       'letter-change': 'Letter Change: pick the letter to change',
     };
     if (pk.id === 'exchange') return { text: texts.exchange, primary: { label: 'Done', fn: finishExchange, disabled: !pk.picked.length }, secondary: cancel };
@@ -2299,7 +2498,7 @@ export function initWordMode(ctx) {
     if (w.perk.id === 'long-flick') {
       const { axis, dir, travel, index } = geometry(g);
       if (travel >= FLICK_MIN_TRAVEL) return perkFlick(axis, index, dir);
-      if (moved < TAP_SLOP) say('Flick a row or column, a quick swipe along the line', '');
+      if (moved < TAP_SLOP) say(arrowsOn() ? 'Press an arrow at the end of a row or column' : 'Flick a row or column, a quick swipe along the line', '');
       return;
     }
     if (moved < TAP_SLOP * 2) perkTap(g.cell);
@@ -3434,9 +3633,12 @@ export function initWordMode(ctx) {
   function fitBoardAbove() {
     const sheet = $('#w-result');
     const body = sheet.querySelector('.sheet-body');
-    const sideBySide = matchMedia('(orientation: landscape) and (min-width: 640px)').matches;
+    const sideBySide = sideBySideLayout();
+    frameEl.classList.toggle('on', frameWanted()); // the gutters go under the result sheet: their 60px would push the last row of tiles under it on a short phone
+    const framed = frameEl.classList.contains('on'); // the arrow gutters are sized with the board
     if (sheet.hidden || sideBySide) { // beside its panel the board keeps its size and the card docks in the panel
       boardEl.style.maxWidth = '';
+      frameEl.style.maxWidth = '';
       body.style.maxHeight = '';
       wrapEl.style.paddingTop = '';
       if (!sheet.hidden && sideBySide) {
@@ -3454,19 +3656,22 @@ export function initWordMode(ctx) {
     const inset = parseFloat(getComputedStyle(body).marginBottom) || 0; // the card floats above the bottom edge
     if (!$('#w-offer').hidden) { // a relic offer: the sheet lies over the frozen board whole, no scrolling, the board keeps its size
       boardEl.style.maxWidth = '';
+      frameEl.style.maxWidth = '';
       wrapEl.style.paddingTop = '';
       body.style.maxHeight = `${Math.max(MIN_SHEET_PX, window.innerHeight - top - inset)}px`; // only a very short screen scrolls it
       return;
     }
+    const extra = framed ? Math.max(0, frameEl.offsetHeight - boardEl.offsetHeight) : 0; // the gutters above and below the board (and beside it: the frame is square with it)
     let room = window.innerHeight - body.getBoundingClientRect().height - inset - top - gap;
-    if (room < MIN_BOARD_PX) {
-      body.style.maxHeight = `${Math.max(MIN_SHEET_PX, window.innerHeight - top - MIN_BOARD_PX - gap - inset)}px`;
+    if (room < MIN_BOARD_PX + extra) {
+      body.style.maxHeight = `${Math.max(MIN_SHEET_PX, window.innerHeight - top - MIN_BOARD_PX - extra - gap - inset)}px`;
       room = window.innerHeight - body.getBoundingClientRect().height - inset - top - gap;
     }
-    const width = Math.max(MIN_BOARD_PX, Math.min(wrapEl.clientWidth, Math.floor(room)));
-    boardEl.style.maxWidth = `${width}px`;
+    const width = Math.max(MIN_BOARD_PX, Math.min(wrapEl.clientWidth, Math.floor(room)) - extra);
+    boardEl.style.maxWidth = framed ? '' : `${width}px`;
+    frameEl.style.maxWidth = framed ? `${width + extra}px` : '';
     // the board sits in the middle of the room left above the sheet instead of leaving a band under it
-    wrapEl.style.paddingTop = room > width ? `${Math.floor((room - width) / 2)}px` : '';
+    wrapEl.style.paddingTop = room > width + extra ? `${Math.floor((room - width - extra) / 2)}px` : '';
   }
 
   /** The score as it stands, line by line, as the result card's tiles would show it: words, any card points, tiles, spare turns, any shortfall, the total. */
@@ -3735,6 +3940,10 @@ export function initWordMode(ctx) {
     closeMenu();
   });
   for (const b of document.querySelectorAll('#w-tilemenu .tm-btn')) b.addEventListener('click', () => onMenuAction(b.dataset.act));
+  frameEl.addEventListener('click', (e) => {
+    const b = e.target.closest('.arrow');
+    if (b && frameEl.classList.contains('on')) onArrow(b.dataset.axis, Number(b.dataset.index), Number(b.dataset.dir));
+  });
   document.addEventListener('keydown', (e) => {
     if ($('#screen-word').hidden) return;
     if (e.key === 'Tab' && !$('#w-twist').hidden) { // the intro sheet holds the focus: its close and its Play
@@ -3925,9 +4134,9 @@ export function initWordMode(ctx) {
   $('#w-help').addEventListener('click', () => {
     closeMenu();
     const g = w.game;
-    ctx.openTutorial(g ? g.size : 5, g ? { mode: g.mode, goal: g.goal, perks: !!(g.perks && !g.perks.retry), relics: !!g.relics, twist: g.twist || null, turns: turnLimit(g.state), freeMoves: !!(g.state.rules && g.state.rules.freeMoves) } : {}); // a retry keeps its shop but earns no gold
+    ctx.openTutorial(g ? g.size : 5, g ? { slide: slideOption(), mode: g.mode, goal: g.goal, perks: !!(g.perks && !g.perks.retry), relics: !!g.relics, twist: g.twist || null, turns: turnLimit(g.state), freeMoves: !!(g.state.rules && g.state.rules.freeMoves) } : { slide: slideOption() }); // a retry keeps its shop but earns no gold
   });
   window.addEventListener('resize', positionMenu);
 
-  return { start, prefetch, state: w, render: renderAll };
+  return { start, prefetch, state: w, render: renderAll, syncControls };
 }

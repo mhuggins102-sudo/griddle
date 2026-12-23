@@ -64,7 +64,7 @@ const LIST = [
   { id: 'fresh-tiles', name: 'Fresh Tiles', tag: 'A word may use no locked tile', text: 'No crossing and no reuse: every word is laid on fresh tiles only.', rules: { words: { fresh: true } } },
   { id: 'twins', name: 'Twins', tag: 'Only words with a double letter count', text: 'BALL, SEEN, TOOTH: a word needs the same letter twice in a row.', rules: { words: { doubleLetter: true } } },
   // the moves and the board
-  { id: 'conveyor', name: 'Conveyor', tag: 'The only moves are flicks, then Lock', text: 'Rows and columns slide; nothing else moves, and nothing is drawn.', rules: { moves: ['slide'] } },
+  { id: 'conveyor', name: 'Conveyor', tag: 'The only moves are slides, then Lock', text: 'Rows and columns slide; nothing else moves, and nothing is drawn.', rules: { moves: ['slide'] } },
   { id: 'boulders', name: 'Boulders', tag: 'Five tiles are locked from the start', text: 'Five tiles belong to no word and never move; words may still run through them. They count as locked tiles for the ladder.', deal: { boulders: [1, 8, 12, 16, 23] } },
   { id: 'build-around', name: 'Build Around', tag: 'WALTZ is locked across the middle, its points banked', text: 'The middle row starts as the locked word WALTZ, worth 32. Everything else is built through or around it.', deal: { lockedWord: { row: 2, word: 'WALTZ' } } },
 ];

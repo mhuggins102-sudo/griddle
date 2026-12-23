@@ -220,13 +220,19 @@ export function initTutorial() {
           ? '<p>This is a <strong>Challenge</strong>: a board with a rule of its own, written over the board, passed by reaching its target score. Score as much as you can before the turns run out.</p>'
         : '<p>This is a <strong>Single Round</strong>: no goal, just score as much as you can before the turns run out.</p>';
     const twistLine = tw ? `<p>This board carries the <strong>${tw.name}</strong> twist: ${tw.text(n)} (more on the last page).</p>` : '';
+    // how a line slides, as set under Settings › Slide controls
+    const slideHow = opts.slide === 'arrows'
+      ? '<p><strong>Press an arrow</strong> at the end of a row or column. The whole line moves one step and the tile pushed off the end wraps round to the start. Dragging a tile swaps instead.</p>'
+      : opts.slide === 'tap'
+        ? '<p><strong>Tap</strong> a tile, then <strong>press an arrow</strong> at the end of its row or column: the board shows the line moved one step. Press again for another step, then <strong>Lock in</strong>. The tile pushed off the end wraps round to the start.</p>'
+        : '<p><strong>Flick</strong> a row or column: a quick swipe of any of its tiles. The whole line moves one step and the tile pushed off the end wraps round to the start. A slow drag swaps instead.</p>';
     return [
       {
         title: 'Turns and the goal',
         rows: ex.slide.rows,
-        html: `<p>${opts.freeMoves ? 'Here swaps and flicks cost <strong>no turn</strong>; a lock, a draw or a nudge costs one (Wild costs two)' : 'Every move costs <strong>one turn</strong> (Wild costs two)'}, and you get <strong>${turns} turns</strong> on this ${n}×${n} board. Words lock in to bank their points.</p>${goalLine}${twistLine}<p>Next: each of the five moves, with a board where it pays off.</p>`,
+        html: `<p>${opts.freeMoves ? 'Here swaps and slides cost <strong>no turn</strong>; a lock, a draw or a nudge costs one (Wild costs two)' : 'Every move costs <strong>one turn</strong> (Wild costs two)'}, and you get <strong>${turns} turns</strong> on this ${n}×${n} board. Words lock in to bank their points.</p>${goalLine}${twistLine}<p>Next: each of the five moves, with a board where it pays off.</p>`,
       },
-      { title: 'Slide', demo: 'slide', rows: ex.slide.rows, ex: ex.slide, html: `<p><strong>Flick</strong> a row or column: a quick swipe of any of its tiles. The whole line moves one step and the tile pushed off the end wraps round to the start. A slow drag swaps instead.</p><p>${ex.slide.note}</p>` },
+      { title: 'Slide', demo: 'slide', rows: ex.slide.rows, ex: ex.slide, html: `${slideHow}<p>${ex.slide.note.replace('Flick the row right', opts.slide === 'arrows' ? 'Press the arrow at the row\'s right end' : opts.slide === 'tap' ? 'Tap a tile in the row, press its right arrow, then Lock in' : 'Flick the row right')}</p>` },
       { title: 'Swap', demo: 'swap', rows: ex.swap.rows, ex: ex.swap, html: `<p><strong>Drag</strong> a tile onto one of its four neighbours and let go to swap them. Locked tiles cannot move.</p><p>${ex.swap.note}</p>` },
       { title: 'Nudge', demo: 'nudge', rows: ex.nudge.rows, ex: ex.nudge, html: `<p><strong>Hold</strong> a tile for a menu, then pick the letter before or after it in the alphabet. A and Z wrap round, so an A is one nudge from a Z. The same menu on a <em>locked</em> tile offers <strong>Wild</strong>: for two turns, once per board, the tile reads as any letter but scores nothing.</p><p>${ex.nudge.note}</p>` },
       { title: 'Draw', demo: 'draw', rows: ex.draw.rows, ex: ex.draw, html: `<p><strong>Hold</strong> a tile and choose <em>Draw</em> to swap it for a random letter from the bag. The bag button in the header shows what is left. ${opts.relics ? 'Draw cannot be undone, except by the Second Wind relic.' : opts.perks ? 'Draw cannot be undone, except by the Rewind card.' : 'Draw cannot be undone, even in Practice mode.'}</p><p>${ex.draw.note}</p>` },

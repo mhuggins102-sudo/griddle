@@ -98,7 +98,7 @@ export function bagKeeps(state, ch) {
   return !only || only.includes(ch);
 }
 
-const MOVE_NAMES = { slide: 'Flicks', swap: 'Swaps', nudge: 'Nudges', draw: 'Draws', wild: 'Wilds' };
+const MOVE_NAMES = { slide: 'Slides', swap: 'Swaps', nudge: 'Nudges', draw: 'Draws', wild: 'Wilds' };
 
 /** Why a challenge's rules refuse this kind of move, or '' when it is allowed (every move is, without rules). */
 export function moveRefusal(state, type) {
