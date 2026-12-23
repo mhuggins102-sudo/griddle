@@ -435,6 +435,42 @@ player's outbox and is retried later (the plain scores and the daily grids still
   tile). The tutorial's Slide page (from a game or from Home) and the legend's slide item follow the
   setting ('Arrows' for A and B: the row has no room for more). `MOVE_NAMES.slide` is 'Slides' and
   Conveyor's tag says slides, since with A or B there is no flick. Probe: .scratch/controls.cjs.
+- 23 Dec (later): the flick-or-swap reading, Slide controls C and D, and GridBot. The default flick now
+  reads three things before the average speed: a finger resting `GRAB_MS` (90 ms) on the tile before it moves
+  has grabbed it (`g.grab`: a drag however fast it then goes), the release speed over the last
+  `RELEASE_WINDOW_MS` (70 ms) of pointer samples settles the clear cases (`STOP_SPEED` 2 tiles/s: the finger
+  had stopped on the neighbour, a swap; `LIFT_SPEED` 8: still moving, a flick), and only between them the old
+  average-speed line decides (`wasFlick`, `releaseSpeed`); every speed counts a tile as at least
+  `SPEED_UNIT_PX` (64px), so a small board asks the same finger speed as a large one. While a movement reads
+  as a flick its line lights (`.flick-on`, `flickHint` with hysteresis at 1.2× / 0.8× the line, one 8 ms
+  pulse). C (`two`) hides the top and left gutters (`.arrow-frame.on.two`: a two-column, two-row grid, `--fx`
+  one gutter) and a press slides towards the arrow. D (`pad`) has no frame (`frameWanted` excludes it;
+  `arrowsOn()` stays true so drags swap): `#w-dpad` in the strip, a circle in four clip-path sectors with a
+  hub that swallows taps at the centre, shown on a live board, idle until a tile is tapped; `syncPad` enables
+  the sectors for the tapped tile's row and column (or the previewed line), dims a line that cannot slide, and
+  holds the other axis while a preview has moved; `onPad` steps the open preview, turns to the other line
+  from no move (the preview spec keeps the tapped `cell`), else goes through `onArrow` with the tile's row or
+  column; the preview panel hides its ◀ ▶ under D. `.word-screen.pad` sets `--below` (98px), which every
+  portrait board cap subtracts, so the pad fits above the fold down to 320×568 (board 230). Legend 'Pad'.
+  GridBot (`settings.gridBot`, default on): `botDaily(key, dict)` in js/wordbot.js (built around
+  `botPlayState`, which honours a twist's perk record; `botPlay` is unchanged in result) plays the day with
+  `DAILY_WORD_RANK_CAP` 8000 (`wordAllowed`), two lines on a twisted day (twist-aware, and twist-blind
+  replayed under the twist by `replayBot`), keeping the better (`line`: 'twist' | 'plain'); the record
+  `{ v: 1, dict, key, size, twist, score, banked, perkPoints, line, steps }` with compact steps
+  (`compactSteps` / `expandSteps`: L word cells pts score; S/W/N move score setup setupPts instead
+  insteadPts twoMoves) is ~0.6–1.1 KB. The worker takes `{ id, daily }`; `workerJob` in js/wordui.js wraps
+  both jobs with the inline fallback. `ensureGridBot(day)` runs at a daily's start (and when a card or the
+  sheet asks for a missing record) and stores `store.word.gridBot[day]` once; a stored record is never
+  computed again (it is the line the player saw), is carried through a reset with the daily records and
+  dropped by `migrateDailies`. The result card's `#w-result-bot` line (`syncGridBot`: 'GridBot 162 · beat it
+  by 12 ›', 'GridBot is playing…' until it lands) and the leaderboard's `li.bot` row (unranked, under the
+  players; `ctx.gridBot(day)` and `gridBotReady(day)` refresh it when the record lands) open the
+  walk-through, js/botwalk.js (`#w-botsheet`): the record replayed on the day's board (the longest start of
+  it the current word list still replays; the rest as text), a mini board with the step's tiles outlined,
+  'Turn k of n', the score after the step, the word or move and the reason (the word set up or headed for,
+  what it passed over), Prev / Next / Done, arrow keys, Escape. Tests: test/gridbot.test.js (determinism,
+  the cap, the round trip, replay, a plain-line day). Probes: .scratch/gesture-tune.cjs,
+  .scratch/controls-cd.cjs, .scratch/gridbot.cjs.
 
 ## The background checks (all findings now verified)
 

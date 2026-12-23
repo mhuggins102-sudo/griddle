@@ -1,8 +1,9 @@
 // Word game UI: a 5x5 letter grid, 20 turns, lock words to bank points. Fits a portrait phone.
 // Everything is played directly on the board with gestures:
 //   drag a tile onto a neighbour  -> swap
-//   flick a row or column         -> slide (a slow drag is always a swap; Settings › Slide controls can swap the
-//                                    flick for arrow buttons round the board, pressed once a step, or with a Lock in)
+//   flick a row or column         -> slide: a quick swipe, let go while the finger is still moving (a slow drag, a
+//                                    finger that stops on the neighbour, or a tile held a beat before it moves, swaps;
+//                                    Settings › Slide controls can swap the flick for arrow buttons or a four-way pad)
 //   press and hold a tile         -> menu: nudge down, nudge up, draw, wild (locked tiles); Settings › Tile menu
 //                                    can show it as board tiles instead of words
 //   tap the first and last letter -> lock the word between them
@@ -13,6 +14,7 @@
 import { randomSeed } from './rng.js';
 import { gameSlot } from './game.js';
 import { dailyKey, dailySpec, shiftDay, isDailyKey, dayPossessive, applyDailyTwist, twistTag, TWIST_BY_ID, pickTwist } from './daily.js';
+import { initBotWalk } from './botwalk.js';
 import { CHALLENGE_BY_ID, challengeState, passes, marathonState, marathonPlay, marathonNext, TIER_NAMES } from './challenges.js';
 import { openSheet, closeSheet, trapTab } from './sheet.js';
 import { buildBoardSkeleton, tileIn, tileStep, animateAction, animateMoves, beginMoves, removeGhosts, clearTileEffects, wait, ANIM_MS } from './board.js';
@@ -26,7 +28,7 @@ import {
   turnLimit, gridOfState, WILD, LETTERS, COVERAGE_TARGET, WILD_COST, SIZES, fullCoverTurnBonus, isBoardFull, FULL_COVER_TURN_BONUS,
   COVERAGE_LADDER, MAX_WILDS, moveRefusal, LENGTH_BONUS, extrasTotal,
 } from './words.js';
-import { botPlay, goalFor, targetBotScore, closestToTarget, CANDIDATE_BOARDS } from './wordbot.js';
+import { botPlay, botDaily, replayBot, expandSteps, DAILY_WORD_RANK_CAP, goalFor, targetBotScore, closestToTarget, CANDIDATE_BOARDS } from './wordbot.js';
 import {
   RELIC_BY_ID, KINDS, KIND_ORDER, newRelicRun, beginRelicLevel, relicGoal, ensureOffer, offerPending as relicOfferPending, pickRelic, unpickRelic, relicBlock, relicName, relicText,
   placementText, levelNotes, netCatches, timeBankAfterPass, changeableLetters,
@@ -59,6 +61,17 @@ const FLICK_SPEED_AT_ZERO = 24;
 const FLICK_SPEED_PER_TILE = 16;
 const FLICK_MIN_SPEED = 4;
 const FLICK_MIN_TRAVEL = 0.3; // tiles: anything shorter is a wobble, never a flick
+// Two readings settle most flick-or-swap doubts before the average speed is asked: a finger that rested on the tile
+// before it moved has grabbed it (a drag, however fast it goes), and the speed at which the finger lifts says whether
+// it had stopped (a swap) or was still going (a flick). Speeds count a tile as at least SPEED_UNIT_PX wide, so a small
+// board asks the same finger speed as a large one.
+const GRAB_MS = 90; // ms resting on the tile before it moves: a grab
+const RELEASE_WINDOW_MS = 70; // ms of samples the release speed is read over
+const STOP_SPEED = 2; // tiles/s: lifted slower than this, the finger had stopped
+const LIFT_SPEED = 8; // tiles/s: lifted faster than this, the finger was still moving
+const SPEED_UNIT_PX = 64; // px: the least a tile counts for in a speed
+const FLICK_HINT_ON = 1.2; // the flick hint lights at this multiple of the flick line and goes out under FLICK_HINT_OFF of it
+const FLICK_HINT_OFF = 0.8;
 const MIN_BOARD_PX = 230; // the board never shrinks below this under the result sheet (about 36px tiles on a 5x5)
 const MIN_SHEET_PX = 190; // the sheet keeps at least its head and foot; the middle scrolls
 const PASS_PAUSE_MS = 900; // between the goal being reached and the result card, so the last word is seen landing
@@ -81,12 +94,17 @@ export function initWordMode(ctx) {
     pointerTs: 0,
     worker: null,
     workerJob: 0,
+    botRuns: new Set(), // the days GridBot is playing right now
+    botWalk: null, // GridBot's walk-through sheet (js/botwalk.js)
+    resultDay: null, // the day a result card is about (a daily grid, or the day a replay plays again)
+    resultTotal: null, // and its total, for the GridBot line
     preparing: null, // { level, size, promise } for the board being chosen in the background
     perk: null, // a card being targeted on the board: { id, picked: [cells] }
     preview: null, // a card's choice being shown on the board before it is locked in (openPreview)
     lineFocus: null, // { cells, pointers: Set, timer }: two fingers on the ends of a line, the rest of the board dimmed
   };
   const boardEl = $('#wboard');
+  w.botWalk = initBotWalk();
   const frameEl = $('#w-frame'); // the arrow buttons round the board (Settings › Slide controls A and B); display: contents otherwise
   const wrapEl = frameEl.parentElement;
 
@@ -148,11 +166,12 @@ export function initWordMode(ctx) {
   const tileEl = (cell) => tileIn(boardEl, cell);
   const practiceOption = () => !!(ctx.store.settings && ctx.store.settings.practice);
   const wordsOption = () => !!(ctx.store.settings && ctx.store.settings.showWords); // practice mode's word list
-  const SLIDE_OPTIONS = ['flick', 'arrows', 'tap']; // Settings › Slide controls: Default (flick a tile), A (arrow buttons round the board), B (a tapped tile's arrows, one step a press, then Lock in)
+  const SLIDE_OPTIONS = ['flick', 'arrows', 'tap', 'two', 'pad']; // Settings › Slide controls: Default (flick a tile), A (arrow buttons round the board), B (a tapped tile's arrows, one step a press, then Lock in), C (arrows at the right and the foot only), D (a tapped tile's row or column by a four-way pad, then Lock in)
   const slideOption = () => (ctx.store.settings && SLIDE_OPTIONS.includes(ctx.store.settings.slide) ? ctx.store.settings.slide : 'flick');
   const arrowsOn = () => slideOption() !== 'flick'; // the flick is off: a line moves by its arrows, and any movement of a tile onto a neighbour is a swap
   const sideBySideLayout = () => matchMedia('(orientation: landscape) and (min-width: 640px)').matches; // the landscape layout: the panel beside the board, where the result card docks
-  const frameWanted = () => arrowsOn() && !!w.game && (sideBySideLayout() || (!w.over && ($('#w-result').hidden || !$('#w-offer').hidden))); // the gutters show round a live board; under a result sheet that covers the board (a level passed, the board's end) their room goes back to the board, so a short phone still fits the whole board above the card; a relic offer lies over the board whole, and in landscape the card docks beside the board, so there the frame stays
+  const padOn = () => slideOption() === 'pad'; // D: no gutters, a four-way pad in the strip
+  const frameWanted = () => arrowsOn() && !padOn() && !!w.game && (sideBySideLayout() || (!w.over && ($('#w-result').hidden || !$('#w-offer').hidden))); // the gutters show round a live board; under a result sheet that covers the board (a level passed, the board's end) their room goes back to the board, so a short phone still fits the whole board above the card; a relic offer lies over the board whole, and in landscape the card docks beside the board, so there the frame stays
   const MENU_OPTIONS = ['words', 'corner', 'beside']; // Settings › Tile menu: Default (letters with words), A (tiles, the arrow in the corner), B (tiles, the arrow beside)
   const menuOption = () => (ctx.store.settings && MENU_OPTIONS.includes(ctx.store.settings.tileMenu) ? ctx.store.settings.tileMenu : 'words');
   const NO_PRACTICE = new Set(['daily', 'challenge']); // the modes practice mode never touches: no undo, no word list
@@ -211,9 +230,20 @@ export function initWordMode(ctx) {
   /** Play a board with the bot off the main thread; resolves its result, or null if the bot failed. */
   function runBot(seed, size) {
     const { board, bag } = dealLetters(seed, size);
-    const inline = () => new Promise((resolve) => setTimeout(() => { // let the screen paint first
+    return workerJob({ board, bag }, () => botPlay(board, bag, w.dict));
+  }
+
+  /** GridBot's line for a day's grid (js/wordbot.js botDaily), off the main thread; null if it failed. */
+  function runDailyBot(day) {
+    return workerJob({ daily: day }, () => botDaily(day, w.dict));
+  }
+
+  /** A job for the bot worker: the message (an id is added) and the same work done inline, for a device without workers or a worker that failed. */
+  function workerJob(message, work) {
+    const inline = () => new Promise((resolve) => setTimeout(async () => { // let the screen paint first
       try {
-        resolve(botPlay(board, bag, w.dict));
+        await ensureDict();
+        resolve(work());
       } catch {
         resolve(null);
       }
@@ -245,11 +275,89 @@ export function initWordMode(ctx) {
       const id = ++w.workerJob;
       return new Promise((resolve) => {
         w.pendingJobs.set(id, { resolve, inline });
-        w.worker.postMessage({ id, board, bag });
+        w.worker.postMessage({ id, ...message });
       });
     } catch {
       return inline();
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // GridBot: the computer's line on each daily grid (Settings), computed once a day, kept per day
+
+  const gridBotOn = () => !ctx.store.settings || ctx.store.settings.gridBot !== false;
+  /** The stored record for a day, or null. A record, once kept, is never computed again: it is the line the player saw. */
+  function gridBotRecord(day) {
+    const rec = ctx.store.word.gridBot && ctx.store.word.gridBot[day];
+    return rec && rec.v === 1 && typeof rec.score === 'number' && Array.isArray(rec.steps) ? rec : null;
+  }
+  /** The record for a day; with none, GridBot plays the day now (off the main thread) and the card and the sheet are refreshed when it lands. */
+  function gridBot(day) {
+    if (!isDailyKey(day) || !gridBotOn()) return null;
+    const rec = gridBotRecord(day);
+    if (!rec) ensureGridBot(day);
+    return rec;
+  }
+  function ensureGridBot(day) {
+    if (!isDailyKey(day) || !gridBotOn() || gridBotRecord(day) || w.botRuns.has(day)) return;
+    w.botRuns.add(day);
+    runDailyBot(day).then((rec) => {
+      w.botRuns.delete(day);
+      if (!rec || rec.key !== day || typeof rec.score !== 'number') return;
+      ctx.store.word.gridBot ||= {};
+      if (!ctx.store.word.gridBot[day]) {
+        ctx.store.word.gridBot[day] = rec;
+        ctx.saveStore(ctx.store);
+      }
+      syncGridBot();
+      if (ctx.leaderboard && ctx.leaderboard.gridBotReady) ctx.leaderboard.gridBotReady(day);
+    });
+  }
+  /** The result card's GridBot line: the figure against the player's, a tap for the walk-through; 'playing' while the line is computed. */
+  function syncGridBot() {
+    const el = $('#w-result-bot');
+    const day = w.resultDay;
+    el.hidden = !day || !gridBotOn();
+    if (el.hidden) return;
+    const rec = gridBot(day);
+    if (!rec) {
+      el.disabled = true;
+      el.innerHTML = `${BOT_GLYPH}GridBot is playing…`;
+      el.removeAttribute('aria-label');
+      return;
+    }
+    const mine = w.resultTotal;
+    const diff = typeof mine === 'number' ? mine - rec.score : null;
+    const verdict = diff === null ? '' : diff > 0 ? `you by ${diff}` : diff < 0 ? `${-diff} ahead of you` : 'a tie';
+    el.disabled = false;
+    el.innerHTML = `${BOT_GLYPH}GridBot${verdict ? `<small>${diff > 0 ? `you beat it by ${diff}` : verdict}</small>` : ''}<b>${rec.score}</b><span class="chev" aria-hidden="true">›</span>`;
+    el.setAttribute('aria-label', `GridBot scored ${rec.score}${verdict ? diff > 0 ? `, you beat it by ${diff}` : diff < 0 ? `, ${-diff} ahead of you` : ', a tie' : ''}. Tap to walk through its line`);
+  }
+  const BOT_GLYPH = '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="7" width="14" height="10" rx="3"/><circle cx="7.5" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="12.5" cy="12" r="1.3" fill="currentColor" stroke="none"/><path d="M10 7V4m-2 0h4"/></svg>';
+  /** The walk-through of GridBot's line for a day: the record replayed on the day's board (as far as the word list still allows), then the sheet. */
+  async function openBotWalk(day) {
+    const rec = gridBotRecord(day);
+    if (!rec) return;
+    await ensureDict();
+    const spec = dailySpec(day);
+    const { board, bag } = dealLetters(spec.seed, spec.size);
+    const start = applyDailyTwist(createWordState(board, bag, spec.drawSeed), spec);
+    let replay = null;
+    for (let n = rec.steps.length; n >= 0 && !replay; n--) { // the whole line, or the longest start of it the word list still replays
+      try {
+        replay = replayBot(start, rec.steps.slice(0, n), w.dict);
+      } catch {
+        replay = null;
+      }
+    }
+    if (!replay) return;
+    let tail = [];
+    try {
+      tail = expandSteps(rec.steps.slice(replay.steps.length));
+    } catch {
+      tail = [];
+    }
+    w.botWalk.open({ day, size: spec.size, rec, states: replay.states, steps: replay.steps, tail, startScore: finalScore(start), cap: DAILY_WORD_RANK_CAP });
   }
 
   /** The bot's figures for a board: what the result card and the retry carry. */
@@ -498,6 +606,7 @@ export function initWordMode(ctx) {
       persist();
     }
     w.wordCount = w.game.state.words.length; // the bar animates only a word locked from here on
+    if (w.game.mode === 'daily' && w.game.daily) ensureGridBot(w.game.daily); // GridBot plays the day too, off the main thread, once
     closeTilePop();
     closeSheet($('#w-result'));
     clearTimeout(w.passTimer);
@@ -664,6 +773,7 @@ export function initWordMode(ctx) {
     boardEl.classList.toggle('previewing', !!w.preview);
     applyLineFocus();
     syncArrows();
+    syncPad();
   }
 
   /** Settings › Slide controls and Tile menu, applied to the board: the arrow gutters, the legend's slide item and the menu's look. */
@@ -671,7 +781,9 @@ export function initWordMode(ctx) {
     const opt = slideOption();
     frameEl.classList.toggle('on', frameWanted());
     frameEl.classList.toggle('tap', opt === 'tap');
-    $('#w-legend-slide').innerHTML = opt === 'flick' ? 'Flick<small>slide</small>' : 'Arrows<small>slide</small>'; // one word: the row has no room for more at phone widths
+    frameEl.classList.toggle('two', opt === 'two');
+    $('#screen-word').classList.toggle('pad', opt === 'pad'); // the pad's row in the strip, and the board's room for it
+    $('#w-legend-slide').innerHTML = opt === 'flick' ? 'Flick<small>slide</small>' : opt === 'pad' ? 'Pad<small>slide</small>' : 'Arrows<small>slide</small>'; // one word: the row has no room for more at phone widths
     const menu = $('#w-tilemenu');
     menu.classList.toggle('tiles', menuOption() !== 'words');
     menu.classList.toggle('beside', menuOption() === 'beside');
@@ -738,14 +850,57 @@ export function initWordMode(ctx) {
       say('That line is locked in place', 'bad');
       return;
     }
-    if (slideOption() !== 'tap') return doAction({ type: 'slide', axis, index, dir });
+    if (slideOption() === 'arrows' || slideOption() === 'two') return doAction({ type: 'slide', axis, index, dir });
+    const cell = w.first; // B and D: the tapped tile, so the pad can turn to its other line while nothing has moved
     w.first = null;
     w.pending = null;
-    openSlidePreview(axis, index, dir);
+    openSlidePreview(axis, index, dir, cell);
+  }
+
+  /** Slide controls D: the four-way pad under the board. Shown while D is on and the board live; its sectors work once a tile is tapped (its row and column) or while a slide is previewed; a sector is dimmed when its line cannot slide, and the other line's wait while a preview has moved. */
+  function syncPad() {
+    const pad = $('#w-dpad');
+    const on = padOn() && !!w.game && !w.over;
+    pad.hidden = !on;
+    if (!on) return;
+    const { rowOf, colOf } = grid();
+    const pv = w.preview && w.preview.id === 'slide' ? w.preview : null;
+    const cell = pv ? (pv.cell ?? null) : w.first;
+    pad.classList.toggle('idle', cell === null);
+    const refused = !!moveRefusal(w.game.state, 'slide');
+    const inert = pv ? false : !canInteract() || !!w.perk;
+    for (const b of pad.querySelectorAll('.dp')) {
+      const axis = b.dataset.axis;
+      let usable = cell !== null;
+      let off = false;
+      if (usable) {
+        const index = axis === 'row' ? rowOf(cell) : colOf(cell);
+        if (pv && pv.axis !== axis && pv.k !== 0) usable = false; // the other line waits until this one is locked in or cancelled
+        off = refused || !canSlideLine(axis, index);
+      }
+      b.classList.toggle('off', usable && off);
+      b.disabled = !usable || inert;
+    }
+  }
+
+  /** A sector of the pad: the tapped tile's row or column takes a step, previewed as with B; mid-preview the pad steps the same line, and before any step it can turn to the tile's other line. */
+  function onPad(axis, dir) {
+    if (!w.game || w.over || !padOn()) return;
+    const { rowOf, colOf } = grid();
+    const pv = w.preview && w.preview.id === 'slide' ? w.preview : null;
+    if (pv) {
+      if (pv.axis === axis) return previewStep(dir);
+      if (pv.k !== 0 || pv.cell == null) return;
+      const cell = pv.cell;
+      cancelPreview();
+      w.first = cell; // onArrow takes the tile from here and keeps it for the new preview
+    }
+    if (w.first === null) return;
+    onArrow(axis, axis === 'row' ? rowOf(w.first) : colOf(w.first), dir);
   }
 
   /** Slide controls B: a line's one-step slides, shown on the board and counted in the strip; each press of its arrows adds a step (the other arrow takes one back) until Lock in. */
-  function openSlidePreview(axis, index, dir) {
+  function openSlidePreview(axis, index, dir, cell = null) {
     const st = w.game.state;
     const most = Math.max(1, lineCellsFree(st, axis, index).length - 1); // one more and the line is back where it started
     const words = axis === 'row' ? ['left', 'right'] : ['up', 'down'];
@@ -769,6 +924,7 @@ export function initWordMode(ctx) {
       id: 'slide',
       axis,
       line: index,
+      cell, // the tapped tile (B and D), or null from a frame arrow
       title: `${axis === 'row' ? 'Row' : 'Column'} ${index + 1}`,
       kind: 'steps',
       min: -most,
@@ -1313,7 +1469,8 @@ export function initWordMode(ctx) {
       if (Math.hypot(dx, dy) < TAP_SLOP) return;
       clearTimeout(g.timer);
       g.mode = 'drag';
-      g.tDrag = performance.now(); // the movement starts here; time spent holding still before it does not count
+      g.tDrag = performance.now(); // the movement starts here; time spent holding still before it does not count towards its speed
+      g.grab = g.tDrag - g.t0 >= GRAB_MS; // but a finger that rested first has taken hold of the tile: this is a drag
       g.lockedTile = w.game.state.locked.includes(g.cell);
       if (w.first !== null || w.pending) {
         w.first = null;
@@ -1332,8 +1489,39 @@ export function initWordMode(ctx) {
     tileEl(g.cell).style.transform = `translate(${dx}px, ${dy}px) scale(1.08)`;
     const drop = dropTarget(g, geo);
     if (!drop && travel < SWAP_TRAVEL) g.intent = null;
-    else if (drop && (arrowsOn() || tilesPerSecond(g, travel) < FLICK_MIN_SPEED)) g.intent = 'drag'; // with arrows for the lines, a movement onto a neighbour is a swap however fast
+    else if (drop && (arrowsOn() || g.grab || tilesPerSecond(g, travel) < FLICK_MIN_SPEED)) g.intent = 'drag'; // with arrows for the lines, or a grabbed tile, a movement onto a neighbour is a swap however fast
     setDropTarget(g, g.intent === 'drag' ? drop : null);
+    flickHint(g, geo);
+  }
+
+  /** The line lights while the movement reads as a flick, so the player sees which gesture is forming; a pulse marks the moment it does. Hysteresis keeps it from flickering at the line. */
+  function flickHint(g, geo) {
+    let on = false;
+    if (!arrowsOn() && !g.grab && g.intent !== 'drag' && geo.travel >= FLICK_MIN_TRAVEL) {
+      const ratio = tilesPerSecond(g, geo.travel) / Math.max(FLICK_MIN_SPEED, FLICK_SPEED_AT_ZERO - FLICK_SPEED_PER_TILE * geo.travel);
+      on = g.flickHint ? ratio >= FLICK_HINT_OFF : ratio >= FLICK_HINT_ON;
+    }
+    if (on === !!g.flickHint) return;
+    g.flickHint = on;
+    const cells = grid().lineCells(geo.axis, geo.index);
+    clearFlickHint();
+    if (!on) return;
+    for (const c of cells) tileEl(c).classList.add('flick-on');
+    pulse(8);
+  }
+
+  function clearFlickHint() {
+    for (const t of boardEl.querySelectorAll('.tile.flick-on')) t.classList.remove('flick-on');
+  }
+
+  /** A light haptic tap, where the device offers one. */
+  function pulse(ms) {
+    if (!navigator.vibrate) return;
+    try {
+      navigator.vibrate(ms);
+    } catch {
+      // optional
+    }
   }
 
   /** Light the neighbour a drag sits over (drop: { cell, dr, dc } from dropTarget, or null) and slide it towards the dragged tile's place. */
@@ -1357,10 +1545,41 @@ export function initWordMode(ctx) {
     }
   }
 
-  /** Average speed of the movement so far, in tiles per second, counted from the moment the finger started moving. */
+  /** A tile's width for a speed: the real one, but never under SPEED_UNIT_PX, so small tiles ask the same finger speed as large ones. */
+  const speedUnit = (g) => Math.max(g.step, SPEED_UNIT_PX);
+
+  /** Average speed of the movement so far, in tiles per second (speedUnit tiles), counted from the moment the finger started moving. */
   function tilesPerSecond(g, travel) {
     const ms = Math.max(1, performance.now() - (g.tDrag || g.t0));
-    return (travel * 1000) / ms;
+    return ((travel * g.step) / speedUnit(g)) * (1000 / ms);
+  }
+
+  /**
+   * The finger's speed as it lifted, in tiles per second over the last RELEASE_WINDOW_MS of samples (the release point
+   * included), or null with nothing to read. A finger that rested before lifting leaves its last move sample old and
+   * its speed near zero; one lifted mid-swipe has fresh samples well apart.
+   */
+  function releaseSpeed(g) {
+    const s = g.samples;
+    if (s.length < 2) return null;
+    const last = s[s.length - 1];
+    let i = s.length - 2;
+    while (i > 0 && last.t - s[i - 1].t <= RELEASE_WINDOW_MS) i--;
+    const from = s[i];
+    const ms = Math.max(1, last.t - from.t);
+    return (Math.hypot(last.x - from.x, last.y - from.y) / speedUnit(g)) * (1000 / ms);
+  }
+
+  /**
+   * Was the movement a flick? A grabbed tile never is. The speed at release decides when it is clear (the finger had
+   * stopped: no; it was still moving: yes); between the two, the whole movement's average against the distance line.
+   */
+  function wasFlick(g, travel) {
+    if (g.grab || travel < FLICK_MIN_TRAVEL) return false;
+    const rel = releaseSpeed(g);
+    if (rel !== null && rel < STOP_SPEED) return false;
+    if (rel !== null && rel >= LIFT_SPEED) return true;
+    return isFlick(g, travel);
   }
 
   /** Was this movement a flick? Its average speed against the distance line above. */
@@ -1453,6 +1672,7 @@ export function initWordMode(ctx) {
     t.classList.remove('dragging');
     t.style.transform = '';
     setDropTarget(g, null);
+    clearFlickHint();
   }
 
   function onPointerUp(e) {
@@ -1460,6 +1680,7 @@ export function initWordMode(ctx) {
     const g = endGesture(e);
     if (!g || g.mode === 'menu') return;
     if (g.mode === 'perk') return perkPointerUp(g, e);
+    clearFlickHint();
     if (!canInteract()) {
       snapBack(g);
       return;
@@ -1474,7 +1695,7 @@ export function initWordMode(ctx) {
     const geo = geometry(g);
     const { axis, dir, travel, index } = geo;
     const t = tileEl(g.cell);
-    if (!arrowsOn() && g.intent !== 'drag' && isFlick(g, travel)) {
+    if (!arrowsOn() && g.intent !== 'drag' && wasFlick(g, travel)) {
       if (canSlideLine(axis, index)) {
         setDropTarget(g, null);
         t.classList.remove('dragging');
@@ -2231,7 +2452,7 @@ export function initWordMode(ctx) {
       'wild-card': 'Wild Card: tap any tile',
       exchange: `Exchange: tap up to three tiles (${pk.picked.length}/3)`,
       'fresh-line': 'Fresh Line: tap a tile in the row or column',
-      'long-flick': arrowsOn() ? 'Long Flick: press an arrow at the end of a row or column' : 'Long Flick: flick a row or column',
+      'long-flick': arrowsOn() && !padOn() ? 'Long Flick: press an arrow at the end of a row or column' : 'Long Flick: flick a row or column',
       'letter-change': 'Letter Change: pick the letter to change',
     };
     if (pk.id === 'exchange') return { text: texts.exchange, primary: { label: 'Done', fn: finishExchange, disabled: !pk.picked.length }, secondary: cancel };
@@ -2498,7 +2719,7 @@ export function initWordMode(ctx) {
     if (w.perk.id === 'long-flick') {
       const { axis, dir, travel, index } = geometry(g);
       if (travel >= FLICK_MIN_TRAVEL) return perkFlick(axis, index, dir);
-      if (moved < TAP_SLOP) say(arrowsOn() ? 'Press an arrow at the end of a row or column' : 'Flick a row or column, a quick swipe along the line', '');
+      if (moved < TAP_SLOP) say(arrowsOn() && !padOn() ? 'Press an arrow at the end of a row or column' : 'Flick a row or column, a quick swipe along the line', '');
       return;
     }
     if (moved < TAP_SLOP * 2) perkTap(g.cell);
@@ -2786,6 +3007,7 @@ export function initWordMode(ctx) {
     }
     const prev = $('#w-preview-prev');
     const next = $('#w-preview-next');
+    prev.hidden = next.hidden = p.id === 'slide' && padOn(); // D: the pad under the board steps the slide
     const atLow = k <= lo;
     const atHigh = k >= hi;
     prev.disabled = !p.wrap && (p.reverse ? atHigh : atLow);
@@ -3510,6 +3732,8 @@ export function initWordMode(ctx) {
     $('#w-result-lb').hidden = !data.lb;
     $('#w-replay').textContent = data.replayText || (data.lb ? 'Replay' : 'Replay board'); // four buttons share the row when the trophy is there
     w.resultDay = data.lb || null;
+    w.resultTotal = data.total;
+    syncGridBot();
     $('#screen-word').classList.add('sheet-up');
     openSheet(sheet);
     fitBoardAbove();
@@ -3944,6 +4168,10 @@ export function initWordMode(ctx) {
     const b = e.target.closest('.arrow');
     if (b && frameEl.classList.contains('on')) onArrow(b.dataset.axis, Number(b.dataset.index), Number(b.dataset.dir));
   });
+  $('#w-dpad').addEventListener('click', (e) => {
+    const b = e.target.closest('.dp');
+    if (b && !b.disabled) onPad(b.dataset.axis, Number(b.dataset.dir));
+  });
   document.addEventListener('keydown', (e) => {
     if ($('#screen-word').hidden) return;
     if (e.key === 'Tab' && !$('#w-twist').hidden) { // the intro sheet holds the focus: its close and its Play
@@ -3985,6 +4213,9 @@ export function initWordMode(ctx) {
   });
   $('#w-undo').addEventListener('click', undo);
   $('#w-share').addEventListener('click', copyShare);
+  $('#w-result-bot').addEventListener('click', () => {
+    if (w.resultDay) openBotWalk(w.resultDay);
+  });
   $('#w-result-lb').addEventListener('click', () => {
     if (w.resultDay && ctx.leaderboard) ctx.leaderboard.openDaily(w.resultDay); // over the result card; closing it returns there
   });
@@ -4138,5 +4369,5 @@ export function initWordMode(ctx) {
   });
   window.addEventListener('resize', positionMenu);
 
-  return { start, prefetch, state: w, render: renderAll, syncControls };
+  return { start, prefetch, state: w, render: renderAll, syncControls, gridBot, openBotWalk, syncGridBot };
 }

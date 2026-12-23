@@ -1,6 +1,8 @@
-// Web Worker: plays a board with the word bot off the main thread and posts the result.
+// Web Worker: plays a board with the word bot off the main thread and posts the result. Two jobs:
+// { id, board, bag } plays a plain board (botPlay); { id, daily: 'YYYY-MM-DD' } plays GridBot's line for
+// that day's grid (botDaily). Either answers { id, result } or { id, error }.
 import { parseDictionary, DICT_VERSION } from './words.js';
-import { botPlay } from './wordbot.js';
+import { botPlay, botDaily } from './wordbot.js';
 
 let dictPromise = null;
 function dict() {
@@ -19,9 +21,10 @@ function dict() {
 }
 
 self.onmessage = async (e) => {
-  const { id, board, bag } = e.data;
+  const { id, board, bag, daily } = e.data;
   try {
-    const result = botPlay(board, bag, await dict());
+    const d = await dict();
+    const result = daily ? botDaily(daily, d) : botPlay(board, bag, d);
     self.postMessage({ id, result });
   } catch (err) {
     self.postMessage({ id, error: String(err && err.message ? err.message : err) });

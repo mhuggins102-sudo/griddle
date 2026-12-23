@@ -66,6 +66,7 @@ async function boot() {
   syncTwistSeg();
   $('#opt-sound').checked = ui.store.settings.sound !== false;
   setSoundEnabled(ui.store.settings.sound !== false);
+  $('#opt-gridbot').checked = ui.store.settings.gridBot !== false;
   if (THEME_ALIASES[ui.store.settings.theme]) ui.store.settings.theme = THEME_ALIASES[ui.store.settings.theme]; // a look renamed or replaced since the save
   applyTheme(ui.store.settings.theme);
   $('#opt-theme').value = THEMES.includes(ui.store.settings.theme) ? ui.store.settings.theme : 'system';
@@ -103,6 +104,11 @@ async function boot() {
     ui.store.settings.sound = e.target.checked;
     setSoundEnabled(e.target.checked);
     saveStore(ui.store);
+  });
+  $('#opt-gridbot').addEventListener('change', (e) => {
+    ui.store.settings.gridBot = e.target.checked;
+    saveStore(ui.store);
+    if (ui.word) ui.word.syncGridBot(); // a result card up shows or drops its line
   });
   $('#opt-practice').addEventListener('change', (e) => {
     ui.store.settings.practice = e.target.checked;
@@ -196,7 +202,11 @@ async function boot() {
   }
   ui.tutorial = initTutorial();
   seedReached(ui.store.word); // the per-size top levels catch up with the history; the next save keeps it
-  ui.leaderboard = initLeaderboard({ store: ui.store, saveStore, showToast, boardSize, perksOn: () => false, levelBoards: false, replayDay, dayPlayed: (day) => dayPlayed(dailyRecords(ui.store.word), day) }); // Multi Round runs stay on the device: no level boards
+  ui.leaderboard = initLeaderboard({
+    store: ui.store, saveStore, showToast, boardSize, perksOn: () => false, levelBoards: false, replayDay, dayPlayed: (day) => dayPlayed(dailyRecords(ui.store.word), day),
+    gridBot: (day) => (ui.word ? ui.word.gridBot(day) : null), // GridBot's record for the day (computed when missing: the sheet is told when it lands)
+    openBotWalk: (day) => ui.word && ui.word.openBotWalk(day),
+  }); // Multi Round runs stay on the device: no level boards
   ui.word = initWordMode({ store: ui.store, saveStore, showScreen, showHome, showChallenges, showToast, openHelp, openTutorial: (size, opts) => ui.tutorial.open(size, opts), leaderboard: ui.leaderboard });
   showHome();
   // a link that names a grid (a shared board, a day's grid): read once, then the address is plain again
@@ -334,7 +344,7 @@ function closeFreePlay() {
 }
 
 /** The word-list switch belongs to practice mode: shown only while practice mode is on. */
-const SLIDE_NOTES = { flick: 'Flick a tile along its row or column', arrows: 'Arrow buttons round the board', tap: 'Tap a tile, press its arrow, then Lock in' };
+const SLIDE_NOTES = { flick: 'Flick a tile along its row or column', arrows: 'Arrow buttons round the board', tap: 'Tap a tile, press its arrow, then Lock in', two: 'Arrows at the right and the foot of the board', pad: 'Tap a tile, then the four-way pad, then Lock in' };
 const MENU_NOTES = { words: 'Letters with the words', corner: 'Tiles, the arrow in the corner', beside: 'Tiles, the arrow beside' };
 /** The saved Slide controls / Tile menu choice, or the default for anything else (an unknown value, or a key inherited by every object). */
 const slideSetting = () => (Object.hasOwn(SLIDE_NOTES, ui.store.settings.slide) ? ui.store.settings.slide : 'flick');
@@ -1367,6 +1377,7 @@ function resetData() {
   if (ui.store.word && !reopen) { // the daily grids stay played, whatever becomes of the name: one try stays one try
     if (ui.store.word.dailies) fresh.word.dailies = ui.store.word.dailies;
     if (ui.store.word.daily) fresh.word.daily = ui.store.word.daily;
+    if (ui.store.word.gridBot) fresh.word.gridBot = ui.store.word.gridBot; // GridBot's lines for those days stay with them
   } // with the switch on every day is open again and its next play counts like a first one, on the boards too: the server keeps each player's greater score, so a better try replaces the first and a worse one changes nothing
   for (const k of Object.keys(ui.store)) delete ui.store[k];
   Object.assign(ui.store, fresh);
@@ -1382,6 +1393,7 @@ function resetData() {
   syncPerksSeg();
   syncTwistSeg(); // Base again
   $('#opt-sound').checked = true;
+  $('#opt-gridbot').checked = true;
   $('#opt-size-5').checked = true;
   $('#opt-theme').value = 'system';
   applyTheme('system');

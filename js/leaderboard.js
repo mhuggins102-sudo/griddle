@@ -679,9 +679,13 @@ export function initLeaderboard(ctx) {
   }
 
   /** Render one board's rows and the line under them. */
+  let shown = null; // what the list shows: { rows, id, dayKey }, so GridBot's record can be added when it lands
+  const BOT_GLYPH = '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="7" width="14" height="10" rx="3"/><circle cx="7.5" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="12.5" cy="12" r="1.3" fill="currentColor" stroke="none"/><path d="M10 7V4m-2 0h4"/></svg>';
+
   function show(rows, id, dayKey) {
     const list = $('#lb-list');
     const status = $('#lb-status');
+    shown = { rows, id, dayKey };
     list.innerHTML = '';
     for (const r of listRows(rows)) {
       const li = document.createElement('li');
@@ -693,6 +697,19 @@ export function initLeaderboard(ctx) {
         li.innerHTML = `<span class="lb-rank">${Number(r.rank)}</span><span class="lb-name"></span><span class="lb-value">${Number(r.value)}</span>`;
         li.querySelector('.lb-name').textContent = r.name;
       }
+      list.appendChild(li);
+    }
+    const bot = view.kind === 'daily' && ctx.gridBot ? ctx.gridBot(dayKey) : null; // GridBot's line for the day, unranked, under the players
+    if (bot && typeof bot.score === 'number') {
+      const li = document.createElement('li');
+      li.className = 'bot';
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'lb-botrow';
+      b.innerHTML = `<span class="lb-rank">${BOT_GLYPH}</span><span class="lb-name">GridBot<small>unranked</small></span><span class="lb-value">${Number(bot.score)}</span>`;
+      b.setAttribute('aria-label', `GridBot scored ${Number(bot.score)}, unranked. Tap to walk through its line`);
+      b.addEventListener('click', () => ctx.openBotWalk && ctx.openBotWalk(dayKey));
+      li.appendChild(b);
       list.appendChild(li);
     }
     if (view.kind === 'daily') {
@@ -744,6 +761,12 @@ export function initLeaderboard(ctx) {
   function close() {
     closeDayPicker(true);
     closeSheet(sheet);
+  }
+
+  /** GridBot's record for a day has landed: the list shows it if it is that day's. */
+  function gridBotReady(day) {
+    if (sheet.hidden || !shown || view.kind !== 'daily' || shown.dayKey !== day) return;
+    show(shown.rows, shown.id, shown.dayKey);
   }
 
   /** The Replay button in the foot, beside Join and Close, for a played day's board. */
@@ -847,6 +870,7 @@ export function initLeaderboard(ctx) {
     identity,
     promptName: openNameSheet,
     configured,
+    gridBotReady,
     /** Forget who this device is on the leaderboard; a named player's rows come down (retried until they do). */
     forgetIdentity() {
       const id = identity();

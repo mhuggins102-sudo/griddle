@@ -811,8 +811,8 @@ div.ch-row:active { transform: none; }
   touch-action: none;
   position: relative;
   overflow: hidden;
-  max-width: min(100%, calc(100vh - 300px));
-  max-width: min(100%, calc(100dvh - 300px));
+  max-width: min(100%, calc(100vh - 300px - var(--below, 0px)));
+  max-width: min(100%, calc(100dvh - 300px - var(--below, 0px)));
 }
 .board.plain .tile { -webkit-touch-callout: none; }
 
@@ -835,6 +835,12 @@ div.ch-row:active { transform: none; }
   max-width: min(100%, max(calc(230px + var(--fx)), calc(100dvh - 300px)));
 }
 .arrow-frame.on.n6 { --bpad: 7px; --bgap: 6px; }
+/* C: arrows at the right and the foot only, so the board keeps more of its width; the top and left gutters stay unbuilt in the layout */
+.arrow-frame.on.two { grid-template-columns: minmax(0, 1fr) var(--gut); grid-template-rows: auto var(--gut); --fx: calc(var(--gut) + var(--fgap)); }
+.arrow-frame.on.two > .board.plain { grid-area: 1 / 1; }
+.arrow-frame.two .gutter.top, .arrow-frame.two .gutter.left { display: none; }
+.arrow-frame.on.two .gutter.right { grid-area: 1 / 2; }
+.arrow-frame.on.two .gutter.bottom { grid-area: 2 / 1; }
 .arrow-frame.on > .board.plain { grid-area: 2 / 2; width: 100%; max-width: none !important; } /* the frame carries the cap; !important so the :has() caps below (two ids deep) cannot shrink the board inside its frame */
 .arrow-frame .gutter { display: none; }
 .arrow-frame.on .gutter { display: flex; box-sizing: border-box; gap: var(--bgap); }
@@ -1014,6 +1020,54 @@ div.ch-row:active { transform: none; }
 .tilemenu.tiles.beside .tm-chev.right { border-left: 7px solid var(--muted); border-right: 0; margin-left: 3px; }
 .tilemenu.tiles .tm-note:not([hidden]) { display: block; position: absolute; left: 0; right: 0; bottom: 7px; text-align: center; white-space: nowrap; font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 
+/* The result card's GridBot row, under the score tiles: the figure against the player's, a tap for the walk-through */
+.rs-bot { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 10px; padding: 8px 12px; border-radius: 12px; border: 1px dashed var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 14px; font-weight: 700; text-align: left; cursor: pointer; }
+.rs-bot b { margin-left: auto; font-weight: 800; font-size: 16px; font-variant-numeric: tabular-nums; }
+.rs-bot small { font-weight: 500; color: var(--muted); font-size: 13px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-bot .chev { color: var(--muted); font-weight: 800; }
+.rs-bot:disabled { cursor: default; color: var(--muted); }
+.rs-bot:focus-visible { outline: 3px solid var(--select); outline-offset: 1px; }
+.rs-bot svg { width: 16px; height: 16px; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: 0 0 auto; }
+
+/* GridBot's walk-through sheet */
+.bot-sheet .bot-scroll { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.bot-boardwrap { width: min(100%, 250px); }
+.bot-boardwrap .hint { text-align: center; padding: 20px 0; }
+.bot-step { width: 100%; max-width: 420px; }
+.bot-step-head { display: flex; justify-content: space-between; gap: 10px; font-weight: 800; }
+.bot-count { color: var(--muted); }
+.bot-score { font-variant-numeric: tabular-nums; }
+.bot-text { margin: 4px 0 2px; font-size: 16px; font-weight: 600; }
+.bot-why { margin: 0; color: var(--muted); font-size: 14px; }
+.bot-end { margin: 6px 0 0; font-weight: 700; }
+.bot-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (orientation: landscape) and (min-width: 640px) {
+  .bot-sheet .bot-scroll { flex-direction: row; align-items: flex-start; justify-content: center; gap: 18px; }
+  .bot-boardwrap { width: min(42%, 230px); flex: 0 0 auto; }
+  .bot-step { flex: 1 1 auto; }
+}
+
+/* Slide controls D: a four-way pad in the strip for a tapped tile's row and column (a circle in four sectors) */
+.dpad { position: relative; flex: none; width: 88px; height: 88px; margin: 6px auto 0; border-radius: 50%; overflow: hidden; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
+.dpad .dp { position: absolute; inset: 0; margin: 0; padding: 0; border: 0; background: transparent; color: var(--accent); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.dpad .dp.up { clip-path: polygon(0 0, 100% 0, 50% 50%); }
+.dpad .dp.right { clip-path: polygon(100% 0, 100% 100%, 50% 50%); }
+.dpad .dp.down { clip-path: polygon(0 100%, 100% 100%, 50% 50%); }
+.dpad .dp.left { clip-path: polygon(0 0, 0 100%, 50% 50%); }
+.dpad .dp::before { content: ''; position: absolute; left: 50%; top: 50%; width: 0; height: 0; border: 6px solid transparent; }
+.dpad .dp.up::before { border-bottom: 9px solid currentColor; border-top: 0; transform: translate(-50%, -31px); }
+.dpad .dp.down::before { border-top: 9px solid currentColor; border-bottom: 0; transform: translate(-50%, 22px); }
+.dpad .dp.left::before { border-right: 9px solid currentColor; border-left: 0; transform: translate(-31px, -50%); }
+.dpad .dp.right::before { border-left: 9px solid currentColor; border-right: 0; transform: translate(22px, -50%); }
+.dpad .dp:active { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.dpad .dp:disabled { color: var(--muted); opacity: 0.35; cursor: default; }
+.dpad .dp.off { opacity: 0.35; }
+.dpad .dp:focus-visible { outline: 3px solid var(--select); outline-offset: -3px; }
+.dpad .dp-hub { position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; transform: translate(-50%, -50%); border-radius: 50%; background: var(--bg); border: 1px solid var(--line); } /* takes the taps at the very centre, where the sectors meet, so none of them fires */
+.dpad.idle { opacity: 0.55; } /* nothing tapped yet */
+.word-screen.pad .strip { flex-direction: column; gap: 4px; padding: 0 4px 4px; }
+.word-screen.pad { --below: 98px; } /* the pad's row under the board: the portrait board caps give it up */
+
 /* Strip under the board: legend, messages, pending actions */
 .strip { min-height: 48px; display: flex; align-items: center; justify-content: center; padding: 0 4px; }
 .legend { display: flex; justify-content: space-between; width: 100%; gap: 4px; }
@@ -1090,19 +1144,19 @@ div.ch-row:active { transform: none; }
 .result-titles .breakdown { font-size: 13px; }
 
 /* With the found-words list showing, the board gives up a little height; on short screens the list drops to one row instead */
-.word-screen:has(#w-found-wrap:not([hidden])) .board.plain { max-width: min(100%, max(230px, calc(100vh - 370px))); max-width: min(100%, max(230px, calc(100dvh - 370px))); } /* never below a readable size (a phone on its side) */
+.word-screen:has(#w-found-wrap:not([hidden])) .board.plain { max-width: min(100%, max(230px, calc(100vh - 370px - var(--below, 0px)))); max-width: min(100%, max(230px, calc(100dvh - 370px - var(--below, 0px)))); } /* never below a readable size (a phone on its side) */
 .word-screen:has(#w-found-wrap:not([hidden])) .arrow-frame.on { max-width: min(100%, max(calc(230px + var(--fx)), calc(100vh - 370px))); max-width: min(100%, max(calc(230px + var(--fx)), calc(100dvh - 370px))); }
 @media (max-height: 700px) {
   .chips { grid-template-rows: auto; }
   .chip { min-height: 36px; }
-  .word-screen:has(#w-found-wrap:not([hidden])) .board.plain { max-width: min(100%, max(230px, calc(100vh - 310px))); max-width: min(100%, max(230px, calc(100dvh - 310px))); }
+  .word-screen:has(#w-found-wrap:not([hidden])) .board.plain { max-width: min(100%, max(230px, calc(100vh - 310px - var(--below, 0px)))); max-width: min(100%, max(230px, calc(100dvh - 310px - var(--below, 0px)))); }
   .word-screen:has(#w-found-wrap:not([hidden])) .arrow-frame.on { max-width: min(100%, max(calc(230px + var(--fx)), calc(100vh - 310px))); max-width: min(100%, max(calc(230px + var(--fx)), calc(100dvh - 310px))); }
 }
 
 /* Board over: the board stays full size; only the strip goes */
 /* A challenge's rule line adds a row to the top card: in portrait, while a panel is open under the board (a Choice Draw, a preview), the board gives up height so the panel stays on screen; it is full size again once the panel closes */
 @media (orientation: portrait) {
-  .word-screen:has(#w-rule:not([hidden])):has(#w-preview:not([hidden])) .board.plain { max-width: min(100%, max(230px, calc(100vh - 360px))); max-width: min(100%, max(230px, calc(100dvh - 360px))); }
+  .word-screen:has(#w-rule:not([hidden])):has(#w-preview:not([hidden])) .board.plain { max-width: min(100%, max(230px, calc(100vh - 360px - var(--below, 0px)))); max-width: min(100%, max(230px, calc(100dvh - 360px - var(--below, 0px)))); }
   .word-screen:has(#w-rule:not([hidden])):has(#w-preview:not([hidden])) .arrow-frame.on { max-width: min(100%, max(calc(230px + var(--fx)), calc(100vh - 360px))); max-width: min(100%, max(calc(230px + var(--fx)), calc(100dvh - 360px))); }
 }
 .word-screen.over .strip, .word-screen.sheet-up .strip { display: none; }
@@ -1174,7 +1228,7 @@ div.ch-row:active { transform: none; }
   .goalbar-text { font-size: 17px; }
   .topcard .locked-line { padding: 4px 10px; font-size: 12px; }
   .strip { min-height: 40px; }
-  .board.plain { max-width: min(100%, calc(100vh - 250px)); max-width: min(100%, calc(100dvh - 250px)); }
+  .board.plain { max-width: min(100%, max(230px, calc(100vh - 250px - var(--below, 0px)))); max-width: min(100%, max(230px, calc(100dvh - 250px - var(--below, 0px)))); }
   .arrow-frame.on { max-width: min(100%, max(calc(230px + var(--fx)), calc(100vh - 250px))); max-width: min(100%, max(calc(230px + var(--fx)), calc(100dvh - 250px))); }
   .result.compact { gap: 6px; padding: 8px; }
   .result-head h2 { font-size: 19px; }
@@ -1284,6 +1338,13 @@ div.ch-row:active { transform: none; }
 .lb-list li:nth-child(-n + 3) .lb-rank { color: var(--accent); }
 .lb-list .lb-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .lb-list .lb-value { font-weight: 800; font-variant-numeric: tabular-nums; }
+.lb-list li.bot { display: block; padding: 0; background: none; border: 0; margin-top: 6px; } /* GridBot's line, unranked, at the foot of a day's top ten */
+.lb-list li.bot .lb-botrow { display: grid; grid-template-columns: 30px 1fr auto; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 3px 12px; border-radius: 10px; background: var(--bg); border: 1px dashed var(--line); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.lb-list li.bot .lb-botrow:hover { border-color: var(--accent); }
+.lb-list li.bot .lb-botrow:focus-visible { outline: 3px solid var(--select); outline-offset: 1px; }
+.lb-list li.bot .lb-rank { color: var(--accent); }
+.lb-list li.bot .lb-rank svg { width: 18px; height: 18px; display: block; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.lb-list li.bot .lb-name small { font-weight: 500; color: var(--muted); margin-left: 4px; }
 .lb-list li.lb-gap { grid-template-columns: 1fr; justify-items: center; min-height: 0; padding: 0; background: none; border: 0; color: var(--muted); font-weight: 800; letter-spacing: 0.2em; }
 .lb-status { margin-top: 10px; }
 #reset .sheet-scroll .hint { margin-bottom: 12px; } /* room between the warning and the switch */
@@ -1506,6 +1567,7 @@ button.rs-tile:active { background: var(--line); }
 /* A card's choice shown on the board before it is locked in: the cells it touches ring */
 .board.previewing .tile.preview-on { box-shadow: 0 0 0 3px var(--target), inset 0 calc(-1 * var(--tile-edge-h)) 0 rgba(0, 0, 0, 0.08); z-index: 2; }
 /* Two fingers on the ends of a line hold it in focus: the rest of the board dims until they lift, and a moment after */
+.board.plain .tile.flick-on { box-shadow: 0 0 0 2px var(--select), inset 0 calc(-1 * var(--tile-edge-h)) 0 rgba(0, 0, 0, 0.08); } /* the line a flick in progress will slide */
 .board.line-focus .tile:not(.line-on) { opacity: 0.28; }
 .board.line-focus .tile.line-on { box-shadow: 0 0 0 3px var(--select), inset 0 calc(-1 * var(--tile-edge-h)) 0 rgba(0, 0, 0, 0.08); z-index: 2; }
 .tile.perk-ok { box-shadow: 0 0 0 3px var(--accent), inset 0 calc(-1 * var(--tile-edge-h)) 0 rgba(0, 0, 0, 0.08); z-index: 2; cursor: pointer; }
