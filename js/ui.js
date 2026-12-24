@@ -75,7 +75,7 @@ async function boot() {
     applyTheme(ui.store.settings.theme);
     saveStore(ui.store);
   });
-  // Controls: how a line slides (Default flick, A arrow buttons round the board, B a tapped tile's arrows and Lock in) and the hold menu's look (Default words, A and B tiles)
+  // Controls: how a line slides (Default flick; A arrow buttons round the board; B a tapped tile's arrows; C arrows at the right and the foot; D a tapped tile's line by the four-way pad; one step a press) and the hold menu's look (Default words; A, B and C tiles)
   $('#opt-slide').value = slideSetting();
   $('#opt-menu').value = menuSetting();
   syncControlNotes();
@@ -203,7 +203,7 @@ async function boot() {
   ui.tutorial = initTutorial();
   seedReached(ui.store.word); // the per-size top levels catch up with the history; the next save keeps it
   ui.leaderboard = initLeaderboard({
-    store: ui.store, saveStore, showToast, boardSize, perksOn: () => false, levelBoards: false, replayDay, dayPlayed: (day) => dayPlayed(dailyRecords(ui.store.word), day),
+    store: ui.store, saveStore, showToast, boardSize, perksOn: () => false, levelBoards: false, replayDay, playDay: (day) => chooseMode('daily', day), dayPlayed: (day) => dayPlayed(dailyRecords(ui.store.word), day),
     gridBot: (day) => (ui.word ? ui.word.gridBot(day) : null), // GridBot's record for the day (computed when missing: the sheet is told when it lands)
     openBotWalk: (day) => ui.word && ui.word.openBotWalk(day),
   }); // Multi Round runs stay on the device: no level boards
@@ -344,8 +344,8 @@ function closeFreePlay() {
 }
 
 /** The word-list switch belongs to practice mode: shown only while practice mode is on. */
-const SLIDE_NOTES = { flick: 'Flick a tile along its row or column', arrows: 'Arrow buttons round the board', tap: 'Tap a tile, press its arrow, then Lock in', two: 'Arrows at the right and the foot of the board', pad: 'Tap a tile, then the four-way pad, then Lock in' };
-const MENU_NOTES = { words: 'Letters with the words', corner: 'Tiles, the arrow in the corner', beside: 'Tiles, the arrow beside' };
+const SLIDE_NOTES = { flick: 'Flick a tile along its row or column', arrows: 'Arrow buttons round the board', tap: 'Tap a tile, then press its arrow', two: 'Arrows at the right and the foot of the board', pad: 'Tap a tile, then the four-way pad' };
+const MENU_NOTES = { words: 'Letters with the words', corner: 'Tiles, the arrow in the corner', beside: 'Tiles, the arrow beside the tile', inline: 'Tiles, the arrow beside the letter' };
 /** The saved Slide controls / Tile menu choice, or the default for anything else (an unknown value, or a key inherited by every object). */
 const slideSetting = () => (Object.hasOwn(SLIDE_NOTES, ui.store.settings.slide) ? ui.store.settings.slide : 'flick');
 const menuSetting = () => (Object.hasOwn(MENU_NOTES, ui.store.settings.tileMenu) ? ui.store.settings.tileMenu : 'words');
@@ -708,9 +708,15 @@ function chooseMode(mode, id = null, beat = null) {
   $('#btn-resume-continue').textContent = `Continue ${saved}`;
   const chosen = mode === 'challenge' ? `the ${CHALLENGE_BY_ID[id] ? CHALLENGE_BY_ID[id].name : ''} challenge` : mode === 'daily' ? `${dayPossessive(wantDay)} grid` : mode === 'free' && id && id.replayDay ? `a replay of ${dayPossessive(id.replayDay)} grid` : MODE_NAMES[mode];
   const sameGame = mode === g.mode && (mode !== 'challenge' || g.challenge === id) && !(id && id.replayDay); // the game in progress itself: continue it, or start it over (a day's replay is another board, not the Single Round saved)
-  $('#btn-resume-new').textContent = sameGame ? (mode === 'levels' ? 'Start a new run' : mode === 'daily' ? `Start ${dayPossessive(wantDay).toLowerCase()} grid` : mode === 'challenge' ? 'Start over' : 'Start a new board') : `Start ${chosen} instead`;
+  $('#btn-resume-new').textContent = sameGame ? (mode === 'levels' ? 'Start a new run' : mode === 'daily' ? `Start ${dayPhrase(wantDay)} grid` : mode === 'challenge' ? 'Start over' : 'Start a new board') : `Start ${chosen} instead`;
   openSheet($('#resume'));
 }
+
+/** A day's possessive for mid-sentence: 'today's', 'yesterday's', 'Dec 20's'. */
+const dayPhrase = (day) => {
+  const who = dayPossessive(day);
+  return /^(Today|Yesterday)/.test(who) ? who.toLowerCase() : who;
+};
 
 function closeResume() {
   closeSheet($('#resume'));

@@ -1,11 +1,11 @@
 // Word-mode bot: plays a board draw-free to set a goal score, and plays the Daily Grid as "GridBot", a
-// line the player can replay step by step. Pure functions, runs in Node, in a Web Worker, or on the main
+// line the player can replay step by step (there it may also draw and go wild, see botPlayState). Pure functions, runs in Node, in a Web Worker, or on the main
 // thread. Works on any board size the engine supports.
 
 import { gridOfState } from './grid.js';
 import {
-  dealLetters, createWordState, applyWordAction, findWords, lockWord, finalScore, isLocked, isBoardFull, turnLimit,
-  isCommonWord, cellKey, DICT_VERSION } from './words.js';
+  dealLetters, createWordState, applyWordAction, findWords, findWordAt, lockWord, finalScore, isLocked, isBoardFull, turnLimit,
+  isCommonWord, cellKey, bagTotal, moveRefusal, LETTERS, WILD, MAX_WILDS, WILD_COST, FULL_COVER_TURN_BONUS, MIN_WORD, DICT_VERSION } from './words.js';
 import { dailySpec, applyDailyTwist } from './daily.js';
 
 /**
@@ -84,11 +84,108 @@ function bestLockable(state, dict, rankCap) {
   return { cand: best, value: bestValue };
 }
 
-/** The best move by the value of the best word it makes available (one ply); `cand` is that word. */
-function bestMove(state, dict, g, rankCap) {
+// --- GridBot's opt-in moves: draws and wilds -----------------------------------------------------------
+
+/** For each cell of a board size, the lines a word through it can lie on, as [{ line, pos }] (pos: the cell's place in the line). Cached. */
+const throughCache = new Map();
+function linesThrough(g) {
+  if (throughCache.has(g.size)) return throughCache.get(g.size);
+  const out = Array.from({ length: g.cells }, () => []);
+  for (const line of g.lines) line.forEach((cell, pos) => out[cell].push({ line, pos }));
+  throughCache.set(g.size, out);
+  return out;
+}
+
+/**
+ * The value (lockValue) of the best word the bot may lock through `cell` on this board, -1 when none: every span
+ * of 3 or more cells through the cell along its lines, read both ways. The same words findWords lists through the
+ * cell (findWordAt reads a span with a wild as its most common lockable fit, which is the fit most likely under a
+ * rank cap, and every fit of a span scores the same), at a fraction of a whole-board scan.
+ */
+function bestThroughValue(state, dict, rankCap, g, cell) {
+  let best = -1;
+  for (const { line, pos } of linesThrough(g)[cell]) {
+    const n = line.length;
+    for (let len = MIN_WORD; len <= n; len++) {
+      for (let a = Math.max(0, pos - len + 1); a <= pos && a + len <= n; a++) {
+        const b = a + len - 1;
+        for (const [first, last] of [[line[a], line[b]], [line[b], line[a]]]) {
+          const cand = findWordAt(state, dict, first, last);
+          if (cand.error || !cand.lockable || !wordAllowed(dict, cand.word, rankCap)) continue;
+          const v = lockValue(state, cand);
+          if (v > best) best = v;
+        }
+      }
+    }
+  }
+  return best;
+}
+
+/** For each cell, the value of the best word the bot may lock now that does not use the cell (-1 when none): what a draw on the cell cannot take away. */
+function avoidValues(state, dict, rankCap, g) {
+  const out = new Array(g.cells).fill(-1);
+  for (const cand of findWords(state, dict)) {
+    if (!cand.lockable || !wordAllowed(dict, cand.word, rankCap)) continue;
+    const v = lockValue(state, cand);
+    const on = new Set(cand.cells);
+    for (let i = 0; i < g.cells; i++) if (!on.has(i) && v > out[i]) out[i] = v;
+  }
+  return out;
+}
+
+/**
+ * What a draw on `cell` is worth to the bot: the expected value of the best word it may lock afterwards (the same
+ * value bestLockable gives the drawn board), over the letters left in the bag, each weighted by its count, an
+ * outcome with nothing to lock counting 0. Read from the bag, never from the seeded outcome: a player sees the
+ * letters left, not the next one. 0 with an empty bag. `avoid` is the cell's avoidValues entry (found here when
+ * not given): only the words through the cell are re-read for each letter.
+ */
+export function drawExpectation(state, dict, cell, rankCap = null, avoid = undefined) {
+  const total = bagTotal(state.bag);
+  if (total <= 0) return 0;
+  const g = gridOfState(state);
+  const base = avoid === undefined ? avoidValues(state, dict, rankCap, g)[cell] : avoid;
+  const probe = { ...state, board: state.board.slice() };
+  let sum = 0;
+  for (const ch of LETTERS) {
+    const n = state.bag[ch];
+    if (!n) continue;
+    probe.board[cell] = ch;
+    sum += n * Math.max(0, base, bestThroughValue(probe, dict, rankCap, g, cell));
+  }
+  return sum / total;
+}
+
+/**
+ * How a wild is weighed against one-turn moves: the best word it enables, less WILD_TURN_VALUE for the turn it
+ * costs over any other move (WILD_COST is 2). A turn is worth FULL_COVER_TURN_BONUS once the board is filled, and
+ * about a small word before that. Summed over GridBot's lines for 2026-11-15 to 2026-12-31 (the draw-free engine
+ * sums 10578) this engine scores 10753 with value − 10. The rules tried before it settled, with the two-ply
+ * fallback of botPlayState run whenever a draw or a wild won the one-ply search (dropped: up to 8 s on a 6x6
+ * day): value − max(10, the lock available now) 10808, value − 10 10796, value − 10 − half that lock 10787,
+ * value − 10 − that lock 10721; and with no fallback at all: value − 10 10722, value × 2/3 10715,
+ * value − 14 10695, value / 2 10674, value − 6 10635. The flat turn's worth is kept: simplest, and within a
+ * few points of the best.
+ */
+const WILD_TURN_VALUE = FULL_COVER_TURN_BONUS;
+function wildValue(value) {
+  return value - WILD_TURN_VALUE;
+}
+
+/**
+ * The best move by the value of the best word it makes available (one ply); `cand` is that word. With `extra`
+ * ({ draws, wilds, turnsLeft }: GridBot's opt-in moves) the search goes on past the board's moves, in this order
+ * so a tie falls to the first: a draw on each unlocked, non-wild cell by cell index (valued by drawExpectation;
+ * `cand` is null and `expected` the value, the word being known only once drawn; none with an empty bag), then
+ * a wild on each locked, non-wild cell by cell index (when the board allows one more and the turns left cover the
+ * wild and a lock after it; valued by wildValue). `boardValue` is the best value among the board's own moves
+ * (-1 when none sets up a word). Without `extra` the search is the goal bot's, unchanged.
+ */
+function bestMove(state, dict, g, rankCap, extra = null) {
   let best = null;
   let bestCand = null;
   let bestValue = -1;
+  let bestExpected = null;
   for (const move of g.moves) {
     if (!legal(state, g, move)) continue;
     const next = applyWordAction(state, move);
@@ -99,7 +196,36 @@ function bestMove(state, dict, g, rankCap) {
       bestCand = cand;
     }
   }
-  return { move: best, value: bestValue, cand: bestCand };
+  const boardValue = bestValue;
+  if (extra && extra.draws && !moveRefusal(state, 'draw') && bagTotal(state.bag) > 0) {
+    const avoid = avoidValues(state, dict, rankCap, g);
+    for (let cell = 0; cell < g.cells; cell++) {
+      if (isLocked(state, cell) || state.board[cell] === WILD) continue;
+      const e = drawExpectation(state, dict, cell, rankCap, avoid[cell]);
+      if (e > 0 && e > bestValue) { // a draw that can lead nowhere is not a move (with no move at all the line ends, as the draw-free engine's does)
+        bestValue = e;
+        best = { type: 'draw', r: g.rowOf(cell), c: g.colOf(cell) };
+        bestCand = null;
+        bestExpected = e;
+      }
+    }
+  }
+  if (extra && extra.wilds && !moveRefusal(state, 'wild') && (state.wilds || 0) < MAX_WILDS && extra.turnsLeft >= WILD_COST + 1) {
+    for (let cell = 0; cell < g.cells; cell++) {
+      if (!isLocked(state, cell) || state.board[cell] === WILD) continue;
+      const move = { type: 'wild', r: g.rowOf(cell), c: g.colOf(cell) };
+      const { cand, value } = bestLockable(applyWordAction(state, move), dict, rankCap);
+      if (!cand) continue;
+      const v = wildValue(value);
+      if (v > bestValue) {
+        bestValue = v;
+        best = move;
+        bestCand = cand;
+        bestExpected = null;
+      }
+    }
+  }
+  return { move: best, value: bestValue, cand: bestCand, expected: bestExpected, boardValue };
 }
 
 /** Two plies: the first move of the best two-move sequence that makes a word available; `cand` is that word. */
@@ -133,13 +259,23 @@ function bestMove2(state, dict, g, rankCap, maxFirst = g.moves.length) {
  *     (`setup`, null when the move set up nothing), the word the bot could have locked instead and its points
  *     (`instead`, null unless the move was chosen over an immediate lock), and twoMoves when the word needs a
  *     second move (the two-ply search found it).
+ *   { t: 'draw', m, score, setup, setupPts, instead, insteadPts, twoMoves: false, expected, drawn, tossed } — a
+ *     draw (opts.draws): `expected` the value it was chosen on (drawExpectation, to one decimal), `drawn` the
+ *     letter it gave and `tossed` the one it took back, `setup` the best word the outcome left available (null
+ *     when none);
+ *   { t: 'wild', m, score, setup, setupPts, instead, insteadPts, twoMoves: false } — a wild (opts.wilds): two
+ *     turns, `setup` the best word the wild tile allows.
  * Strategy: lock the most valuable available word; otherwise make the move that creates the most valuable
- * word (two plies when one is not enough). Never draws, never goes wild. Deterministic. opts.rankCap limits
- * the vocabulary to the most common words (see wordAllowed); opts.onProgress(state) is called after each step.
+ * word (two plies when one is not enough). Draws and wilds are opt-in (opts.draws, opts.wilds: GridBot turns
+ * them on, the goal bot leaves them off) and compete with the one-turn moves in bestMove: a draw by its
+ * expected value over the bag, a wild by wildValue; the two-ply search stays with the board's moves.
+ * Deterministic. opts.rankCap limits the vocabulary to the most common words (see wordAllowed);
+ * opts.onProgress(state) is called after each step.
  */
 export function botPlayState(state0, dict, opts = {}) {
   const rankCap = opts.rankCap === undefined ? null : opts.rankCap;
   const onProgress = opts.onProgress || null;
+  const extra = opts.draws || opts.wilds ? { draws: !!opts.draws, wilds: !!opts.wilds } : null;
   let state = state0;
   const g = gridOfState(state);
   const limit = turnLimit(state);
@@ -149,15 +285,32 @@ export function botPlayState(state0, dict, opts = {}) {
     setup: setup ? setup.word : null, setupPts: setup ? setup.score : 0,
     instead: instead ? instead.word : null, insteadPts: instead ? instead.score : 0,
     twoMoves });
+  /** Apply the move a search chose (r) and record its step; `instead` the word it was chosen over. */
+  const play = (r, instead, twoMoves) => {
+    const after = applyWordAction(state, r.move);
+    if (r.move.type === 'draw' || r.move.type === 'wild') {
+      const s = moveStep(r.move, after, bestLockable(after, dict, rankCap).cand, instead, false); // the word the outcome left available
+      if (r.move.type === 'draw') {
+        s.expected = Math.round(r.expected * 10) / 10;
+        s.drawn = after.lastDraw.drawn;
+        s.tossed = after.lastDraw.tossed;
+      }
+      steps.push(s);
+    } else {
+      steps.push(moveStep(r.move, after, r.cand, instead, twoMoves));
+    }
+    state = after;
+  };
   while (state.turns < limit) {
     if (isBoardFull(state)) break; // nothing left to lock: keep the unused turns
     const turnsLeft = limit - state.turns;
     const { cand, value } = bestLockable(state, dict, rankCap);
+    const search = extra ? { ...extra, turnsLeft } : null;
     if (cand) {
       // With turns to spare, see whether one move sets up a clearly better word first.
       let setup = null;
       if (turnsLeft >= 2) {
-        const r = bestMove(state, dict, g, rankCap);
+        const r = bestMove(state, dict, g, rankCap, search);
         if (r.value > value + 6) setup = r;
       }
       if (!setup) {
@@ -166,21 +319,24 @@ export function botPlayState(state0, dict, opts = {}) {
         if (onProgress) onProgress(state);
         continue;
       }
-      state = applyWordAction(state, setup.move);
-      steps.push(moveStep(setup.move, state, setup.cand, cand, false));
+      play(setup, cand, false);
       if (onProgress) onProgress(state);
       continue;
     }
     if (turnsLeft < 2) break; // one turn left and nothing to lock: a move cannot score
-    let r = bestMove(state, dict, g, rankCap);
+    let r = bestMove(state, dict, g, rankCap, search);
     let twoMoves = false;
-    if (r.value <= 0 && turnsLeft >= 3) {
-      r = bestMove2(state, dict, g, rankCap);
-      twoMoves = true;
+    if (r.boardValue <= 0 && turnsLeft >= 3) {
+      // No move of the board's sets up a word: look two moves ahead (the board's moves only). A sure two-move
+      // word is preferred to a draw (an expectation) or a wild (two turns) of no greater value.
+      const r2 = bestMove2(state, dict, g, rankCap);
+      if (r.value <= 0 || (r2.move && r2.value >= r.value)) {
+        r = r2;
+        twoMoves = true;
+      }
     }
     if (!r.move) break;
-    state = applyWordAction(state, r.move);
-    steps.push(moveStep(r.move, state, r.cand, null, twoMoves));
+    play(r, null, twoMoves);
     if (onProgress) onProgress(state);
   }
   return { score: finalScore(state), banked: state.score, perkPoints: state.perkPoints || 0, words: state.words.map((w) => ({ word: w.word, score: w.score })), locked: state.locked.length, turnsUsed: state.turns, steps };
@@ -216,7 +372,10 @@ function compactTail(s) {
  *   ['S', 'r'|'c', index, dir, score, setup, setupPts, instead, insteadPts, twoMoves (1|0)]
  *   ['W', r, c, r2, c2, score, setup, setupPts, instead, insteadPts, twoMoves]
  *   ['N', r, c, delta, score, setup, setupPts, instead, insteadPts, twoMoves]
- * with null for a missing word. A lock's extras are not stored: replayBot finds them again.
+ *   ['D', r, c, score, setup, setupPts, instead, insteadPts, 0, expected]   a draw (GridBot), expected the value it was chosen on
+ *   ['X', r, c, score, setup, setupPts, instead, insteadPts, 0]             a wild (GridBot), two turns
+ * with null for a missing word. A lock's extras and a draw's drawn and tossed letters are not stored: replayBot
+ * finds them again.
  */
 export function compactSteps(steps) {
   return steps.map((s) => {
@@ -225,6 +384,8 @@ export function compactSteps(steps) {
     if (s.t === 'slide') return ['S', m.axis === 'row' ? 'r' : 'c', m.index, m.dir, s.score, ...compactTail(s)];
     if (s.t === 'swap') return ['W', m.r, m.c, m.r2, m.c2, s.score, ...compactTail(s)];
     if (s.t === 'nudge') return ['N', m.r, m.c, m.delta, s.score, ...compactTail(s)];
+    if (s.t === 'draw') return ['D', m.r, m.c, s.score, ...compactTail(s), s.expected];
+    if (s.t === 'wild') return ['X', m.r, m.c, s.score, ...compactTail(s)];
     throw new Error(`unknown bot step ${s.t}`);
   });
 }
@@ -236,11 +397,13 @@ function expandStep(c) {
     case 'S': return { t: 'slide', m: { type: 'slide', axis: c[1] === 'r' ? 'row' : 'col', index: c[2], dir: c[3] }, score: c[4], ...tail(5) };
     case 'W': return { t: 'swap', m: { type: 'swap', r: c[1], c: c[2], r2: c[3], c2: c[4] }, score: c[5], ...tail(6) };
     case 'N': return { t: 'nudge', m: { type: 'nudge', r: c[1], c: c[2], delta: c[3] }, score: c[4], ...tail(5) };
+    case 'D': return { t: 'draw', m: { type: 'draw', r: c[1], c: c[2] }, score: c[3], ...tail(4), expected: c[9] };
+    case 'X': return { t: 'wild', m: { type: 'wild', r: c[1], c: c[2] }, score: c[3], ...tail(4) };
     default: throw new Error(`unknown compact bot step ${c && c[0]}`);
   }
 }
 
-/** The inverse of compactSteps (a lock comes back without its extras: replayBot supplies them). */
+/** The inverse of compactSteps (a lock comes back without its extras, a draw without its letters: replayBot supplies them). */
 export function expandSteps(compact) {
   return compact.map(expandStep);
 }
@@ -249,18 +412,24 @@ export function expandSteps(compact) {
  * Replay recorded steps (compact or expanded) from a start state: returns { states, steps } with
  * states[0] the start and states[i + 1] the state after step i, and the steps expanded and re-scored
  * as replayed (a lock's pts and extras from the word found again on the board, every step's score, and a
- * move's setupPts / insteadPts for the words it names, where they can be found). So the plain line
- * replayed on a twisted start carries the twist's scores. Locks are found again through findWords by
- * word and cells; throws when one is not there or cannot be locked.
+ * move's setupPts / insteadPts for the words it names, where they can be found; a draw's drawn and tossed
+ * letters from the state it leaves). So the plain line replayed on a twisted start carries the twist's
+ * scores. Locks are found again through findWords by word and cells; throws when one is not there or cannot
+ * be locked (or a move is illegal where the line has it).
  */
 export function replayBot(state0, compact, dict) {
   const states = [state0];
   const steps = [];
   let state = state0;
-  const pointsOf = (st, word) => {
+  const pointsOf = (st, word) => { // the placing bestLockable chose: the highest lockValue, the first in findWords order on a tie
     if (!word) return null;
-    const c = findWords(st, dict).find((x) => x.word === word && x.lockable); // findWords is sorted by score: the best placing of the word
-    return c ? c.score : null;
+    let best = null;
+    for (const c of findWords(st, dict)) {
+      if (c.word !== word || !c.lockable) continue;
+      const v = lockValue(st, c);
+      if (!best || v > best.v) best = { v, score: c.score };
+    }
+    return best ? best.score : null;
   };
   for (const raw of compact) {
     const s = Array.isArray(raw) ? expandStep(raw) : raw;
@@ -275,7 +444,12 @@ export function replayBot(state0, compact, dict) {
       const insteadPts = pointsOf(state, s.instead);
       state = applyWordAction(state, s.m);
       const setupPts = s.twoMoves ? null : pointsOf(state, s.setup); // a two-move setup is not on the board yet
-      steps.push({ ...s, m: { ...s.m }, score: finalScore(state), setupPts: setupPts === null ? s.setupPts : setupPts, insteadPts: insteadPts === null ? s.insteadPts : insteadPts });
+      const step = { ...s, m: { ...s.m }, score: finalScore(state), setupPts: setupPts === null ? s.setupPts : setupPts, insteadPts: insteadPts === null ? s.insteadPts : insteadPts };
+      if (s.t === 'draw' && state.lastDraw) {
+        step.drawn = state.lastDraw.drawn;
+        step.tossed = state.lastDraw.tossed;
+      }
+      steps.push(step);
     }
     states.push(state);
   }
@@ -290,18 +464,21 @@ export function replayBot(state0, compact, dict) {
  * (the plain board), which is then replayed on the twisted board and scored under the twist; the better
  * final score is kept, the twist-aware line on a tie. `line` says which: 'twist' for the line that saw the
  * board as dealt for the day (on a day without a twist the only line, so always 'twist' there), 'plain'
- * for the blind one. Deterministic: the same record every time for a key and a word list.
+ * for the blind one. GridBot draws and goes wild (botPlayState's draws and wilds, on for both lines; the
+ * blind line's draws come out the same under the twist, which touches neither the bag nor the draw seed);
+ * opts { draws: false } or { wilds: false } turns either off, for comparison with the draw-free engine.
+ * Deterministic: the same record every time for a key and a word list.
  */
-export function botDaily(key, dict) {
+export function botDaily(key, dict, opts = {}) {
   const spec = dailySpec(key);
   const { board, bag } = dealLetters(spec.seed, spec.size);
   const start = () => createWordState(board, bag, spec.drawSeed);
   const twisted = () => applyDailyTwist(start(), spec); // lays the twist on a fresh copy; a plain day comes back as is
-  const opts = { rankCap: DAILY_WORD_RANK_CAP };
-  const aware = botPlayState(twisted(), dict, opts);
+  const play = { rankCap: DAILY_WORD_RANK_CAP, draws: opts.draws !== false, wilds: opts.wilds !== false };
+  const aware = botPlayState(twisted(), dict, play);
   let best = { line: 'twist', score: aware.score, banked: aware.banked, perkPoints: aware.perkPoints, steps: compactSteps(aware.steps) };
   if (spec.twist) {
-    const blind = botPlayState(start(), dict, opts);
+    const blind = botPlayState(start(), dict, play);
     let replayed = null;
     try {
       replayed = replayBot(twisted(), blind.steps, dict);
