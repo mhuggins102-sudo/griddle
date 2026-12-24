@@ -207,6 +207,33 @@ export function removeGhosts(boardEl) {
   for (const gh of boardEl.querySelectorAll('.tile.ghost')) gh.remove();
 }
 
+/** The small badge on a tile with a letter square (×2, ×3), a sticker (+5) or a word tile (W×2, W×3); no text clears it. */
+export function setBadge(tile, text, cls) {
+  let b = tile.querySelector('.pbadge');
+  if (!text) {
+    if (b) b.remove();
+    return;
+  }
+  if (!b) {
+    b = document.createElement('span');
+    b.setAttribute('aria-hidden', 'true');
+    tile.appendChild(b);
+  }
+  b.className = `pbadge ${cls}`;
+  b.textContent = text;
+}
+
+/** The twist's marks on a tile as the game board draws them: the badge and the Bonus Line's underline (`pk` is state.perk). */
+export function markTwist(tile, pk, i, size) {
+  const sq = pk && pk.squares && pk.squares[i];
+  const stick = pk && pk.stickers && pk.stickers[i];
+  const dw = !!pk && pk.doubleWord !== null && pk.doubleWord !== undefined && Number(pk.doubleWord) === i; // the Double Word relic's tile
+  const tw = !!pk && pk.tripleWord !== null && pk.tripleWord !== undefined && Number(pk.tripleWord) === i; // the daily Double Word twist's W×3 tile
+  setBadge(tile, sq ? `×${sq}` : stick ? `+${stick}` : dw ? 'W×2' : tw ? 'W×3' : '', sq ? `sq${sq}` : stick ? 'sticker' : 'dw');
+  tile.classList.toggle('bline', !!pk && !!pk.bonusLine && (pk.bonusLine.axis === 'row' ? Math.floor(i / size) : i % size) === pk.bonusLine.index); // the Bonus Line's line
+  return sq ? `, letter ×${sq}` : stick ? `, +${stick} when locked` : dw ? ', Double Word tile' : tw ? ', Triple Word tile' : '';
+}
+
 /** Reset per-tile animation styles and classes (call before re-rendering faces). */
 export function clearTileEffects(tileEl) {
   if (tileEl.style.transform || tileEl.style.opacity) {

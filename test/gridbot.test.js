@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { parseDictionary, dealLetters, createWordState, findWords, lockWord, finalScore, isCommonWord, bagTotal, LETTERS, WILD, MAX_WILDS, WILD_COST, DICT_VERSION } from '../js/words.js';
 import { dailySpec, applyDailyTwist, monthPlan, dailyKey } from '../js/daily.js';
 import {
-  botPlay, botPlayState, botDaily, replayBot, compactSteps, expandSteps, wordAllowed, drawExpectation, DAILY_WORD_RANK_CAP,
+  botPlay, botPlayState, botDaily, replayBot, compactSteps, expandSteps, wordAllowed, drawExpectation, DAILY_WORD_RANK_CAP, BOT_RECORD_VERSION,
 } from '../js/wordbot.js';
 
 const dictText = readFileSync(new URL('../data/words.txt', import.meta.url), 'utf8');
@@ -169,7 +169,7 @@ test('botDaily: the record, deterministic; a plain day plays the one line', () =
   const a = botDaily(WILD_DAY, dict);
   const b = botDaily(WILD_DAY, dict);
   assert.deepEqual(a, b);
-  assert.equal(a.v, 1);
+  assert.equal(a.v, BOT_RECORD_VERSION);
   assert.equal(a.dict, DICT_VERSION);
   assert.equal(a.key, WILD_DAY);
   assert.equal(a.size, 5);

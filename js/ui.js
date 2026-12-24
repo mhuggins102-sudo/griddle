@@ -365,6 +365,7 @@ function syncPracticeSub() {
 function showHome() {
   ui.game = null;
   if (ui.leaderboard) ui.leaderboard.prefetch(); // the boards the trophy button opens on, fetched ahead (at most once a minute)
+  if (ui.word) ui.word.prefetchGridBot([dailyKey(), shiftDay(dailyKey(), -1)]); // and GridBot's lines for the played days among them, so its row is there at once
   $('#number-game-buttons').hidden = !SHOW_NUMBER_GAME;
   $('#opt-numerals-row').hidden = !SHOW_NUMBER_GAME;
   $('#btn-continue').hidden = !ui.store.currentGame;

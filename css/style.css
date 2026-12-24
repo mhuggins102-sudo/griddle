@@ -1078,13 +1078,14 @@ div.ch-row:active { transform: none; }
 .dpad .dp:focus-visible { outline: 3px solid var(--select); outline-offset: -3px; }
 .dpad .dp-hub { position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; transform: translate(-50%, -50%); border-radius: 50%; background: var(--bg); border: 1px solid var(--line); } /* takes the taps at the very centre, where the sectors meet, so none of them fires */
 .dpad.idle { opacity: 0.55; } /* nothing tapped yet */
-/* Under the legend: the bag's letters at the left, the pad (Slide controls D) at the right; either alone takes its own place */
+/* Between the board and the legend: the bag's letters at the left, the pad (Slide controls D) at the right; either alone takes its own place */
 .below { display: flex; align-items: flex-start; justify-content: flex-end; gap: 8px; }
 .below > * { margin-top: 8px; }
 .below #w-bag { flex: 1 1 auto; min-width: 0; }
-.word-screen.pad { --below: 96px; } /* the pad's row under the legend: the portrait board caps give it up */
+.word-screen.pad #w-bag { padding: 6px 8px; gap: 3px 7px; font-size: 12px; } /* beside the pad the list is narrow: tighter, so the row stays the pad's height */
+.word-screen.pad { --below: 96px; } /* the pad's row above the legend: the portrait board caps give it up */
 .word-screen.pad:has(#w-preview:not([hidden])) { --below: 0px; } /* a card's panel is up: the pad is inert, so it goes and the board has its room back */
-.word-screen.pad:has(#w-preview:not([hidden])) #w-dpad { display: none; }
+.word-screen.pad:has(#w-preview:not([hidden])) #w-below { display: none; } /* the bag too: the row's room went to the board */
 
 /* Strip under the board: legend, messages, pending actions */
 .strip { min-height: 48px; display: flex; align-items: center; justify-content: center; padding: 0 4px; }
@@ -1178,7 +1179,7 @@ div.ch-row:active { transform: none; }
   .word-screen:has(#w-rule:not([hidden])):has(#w-preview:not([hidden])) .arrow-frame.on { max-width: min(100%, max(calc(230px + var(--fx)), calc(100vh - 360px))); max-width: min(100%, max(calc(230px + var(--fx)), calc(100dvh - 360px))); }
 }
 .word-screen.over .strip, .word-screen.sheet-up .strip { display: none; }
-.word-screen.sheet-up #w-below { display: none; } /* nor the pad's row and the bag under a docked result card */
+.word-screen.sheet-up #w-below { display: none; } /* nor the pad's row and the bag above it under a docked result card */
 .word-screen.sheet-up #w-found-wrap { display: none; } /* practice mode's word list never sits under a result sheet */
 
 /* Action animations */
@@ -1459,7 +1460,7 @@ button.rs-tile:active { background: var(--line); }
     justify-content: center;
     grid-template-columns: var(--panel-w) auto;
     grid-template-rows: auto auto auto minmax(0, 1fr) auto auto auto; /* the words row takes the board's height */
-    grid-template-areas: "hud board" "track board" "goal board" "words board" "strip board" "found board" "bag board";
+    grid-template-areas: "hud board" "track board" "goal board" "words board" "bag board" "strip board" "found board";
   }
   .word-screen .topcard { display: contents; }
   .topcard .hud { grid-area: hud; background: var(--panel); border: 1px solid var(--line); border-bottom: 0; border-radius: var(--radius) var(--radius) 0 0; padding: 10px 12px 6px; }
@@ -1479,7 +1480,7 @@ button.rs-tile:active { background: var(--line); }
   .arrow-frame.on { max-width: 100%; } /* the wrap carries the cap here (above), so the frame fills it and the board takes what the gutters leave */
   .strip { grid-area: strip; margin-top: 12px; }
   #w-found-wrap { grid-area: found; margin-top: 12px; }
-  .below { grid-area: bag; align-self: start; }
+  .below { grid-area: bag; align-self: start; } /* the pad's row above the strip, as in portrait */
   .below > * { margin-top: 12px; }
   /* the result card is placed by fitBoardAbove; its head keeps the title and note at the left, the total at the right */
   .result-sheet { display: block; }

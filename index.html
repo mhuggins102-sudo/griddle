@@ -219,6 +219,18 @@
         </div>
       </div>
 
+      <!-- Between the board and the legend: the bag's letters (the header's bag button; on from the start under Slide controls D) at the left and, under D, the four-way pad at the right -->
+      <div id="w-below" class="below">
+        <div id="w-bag" class="panel bag letters" aria-label="Letters left in the bag" hidden></div>
+        <div id="w-dpad" class="dpad idle" role="group" aria-label="Slide the tapped tile's row or column" hidden>
+          <button type="button" class="dp up" data-axis="col" data-dir="-1" aria-label="Slide the column up"></button>
+          <button type="button" class="dp right" data-axis="row" data-dir="1" aria-label="Slide the row right"></button>
+          <button type="button" class="dp down" data-axis="col" data-dir="1" aria-label="Slide the column down"></button>
+          <button type="button" class="dp left" data-axis="row" data-dir="-1" aria-label="Slide the row left"></button>
+          <i class="dp-hub" aria-hidden="true"></i>
+        </div>
+      </div>
+
       <div id="w-strip" class="strip">
         <div id="w-legend" class="legend" aria-label="Controls">
           <span class="lg"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7h10m-3-3 3 3-3 3M17 13H7m3-3-3 3 3 3"/></svg><span>Drag<small>swap</small></span></span>
@@ -247,17 +259,6 @@
         </div>
       </div>
 
-      <!-- Under the legend: the bag's letters (the header's bag button) at the left and, under Slide controls D, the four-way pad at the right -->
-      <div id="w-below" class="below">
-        <div id="w-bag" class="panel bag letters" aria-label="Letters left in the bag" hidden></div>
-        <div id="w-dpad" class="dpad idle" role="group" aria-label="Slide the tapped tile's row or column" hidden>
-          <button type="button" class="dp up" data-axis="col" data-dir="-1" aria-label="Slide the column up"></button>
-          <button type="button" class="dp right" data-axis="row" data-dir="1" aria-label="Slide the row right"></button>
-          <button type="button" class="dp down" data-axis="col" data-dir="1" aria-label="Slide the column down"></button>
-          <button type="button" class="dp left" data-axis="row" data-dir="-1" aria-label="Slide the row left"></button>
-          <i class="dp-hub" aria-hidden="true"></i>
-        </div>
-      </div>
 
     </section>
     <div id="w-tilepop" class="tilepop" hidden></div>
@@ -606,7 +607,7 @@
               <p>Everything happens on the board. Each move costs <strong>one turn</strong> (Wild costs two):</p>
               <ul class="controls">
                 <li><strong>Swap</strong>: drag a tile onto one of its four neighbours and let go. Rest your finger on the tile a moment before you move it, or move at an easy pace: a quick swipe is a flick. Locked tiles cannot move.</li>
-                <li><strong>Slide</strong>: flick any tile of a row or column, a quick swipe along the line, letting go while your finger is still moving; the line lights up as the flick forms. The whole line moves one step and the tile pushed off the edge wraps round to the other end. Locked tiles stay put and the rest slide around them. A slow drag is always a swap, however far it goes, and so is a tile held a moment before it moves, or a finger that comes to rest on the neighbour before it lifts. Settings offers <strong>Slide controls</strong> A to D instead of the flick: arrow buttons round the board (A), arrows that appear at the ends of a tapped tile's row and column (B), arrows at the right and the foot of the board only (C), or a four-way pad under the legend that moves a tapped tile's row or column (D). Each press is one step and one turn; with B and D the tile stays picked where the step took it, ready for the next. With any of them, every drag is a swap.</li>
+                <li><strong>Slide</strong>: flick any tile of a row or column, a quick swipe along the line, letting go while your finger is still moving; the line lights up as the flick forms. The whole line moves one step and the tile pushed off the edge wraps round to the other end. Locked tiles stay put and the rest slide around them. A slow drag is always a swap, however far it goes, and so is a tile held a moment before it moves, or a finger that comes to rest on the neighbour before it lifts. Settings offers <strong>Slide controls</strong> A to D instead of the flick: arrow buttons round the board (A), arrows that appear at the ends of a tapped tile's row and column (B), arrows at the right and the foot of the board only (C), or a four-way pad between the board and the legend that moves a tapped tile's row or column (D). Each press is one step and one turn; with B and D the tile is let go with the step, so tap a tile again for another. With any of them, every drag is a swap.</li>
                 <li><strong>Nudge</strong>: press and hold a tile, then pick the letter before or after it in the alphabet (A and Z wrap round, so any letter is at most 13 nudges away, and the wrap can turn an A into a Z). Locked tiles can be nudged too. Settings can show this menu as tiles with the letter values instead of words (<strong>Tile menu</strong> A, B or C).</li>
                 <li><strong>Draw</strong>: press and hold a tile, then choose <em>draw</em> to replace it with a random letter from the bag. The old letter goes into the bag afterwards, so it cannot come straight back. Draw is the only random action and cannot be undone<span class="perk-only"> (except by the Rewind perk card or the Second Wind relic, which take the draw back and reroll the next one)</span>. The bag button in the header shows what is left.</li>
                 <li><strong>Lock</strong>: tap the first letter of a word, then its last letter. The word locks at once and its points are banked.</li>
