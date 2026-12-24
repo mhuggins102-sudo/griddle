@@ -668,10 +668,18 @@ function openShared(asked) {
   return chooseMode('free', { board: asked.board, drawSeed: asked.drawSeed ?? randomSeed(), size: asked.size, twist: asked.twist || null }, asked.score);
 }
 
-/** The saved game of a kind is given up for another of that kind. A daily grid given up is noted, without a score, and stays open to play again. */
-function giveUpSaved(mode) {
+/**
+ * The saved game of a kind is given up for another of that kind. A daily grid given up is scored as it stands (the turns
+ * left are passed): the day is played, its figure recorded and posted, and it cannot be started again. Returns the day
+ * and score settled, or null.
+ */
+async function giveUpSaved(mode) {
   const g = ui.store[gameSlot(mode)];
-  if (g && g.mode === 'daily' && g.daily && !dayPlayed(dailyRecords(ui.store.word), g.daily)) {
+  if (g && g.mode === 'daily' && g.daily && g.state && ui.word) {
+    const settled = await ui.word.settleSaved(mode);
+    if (settled) return settled;
+  }
+  if (g && g.mode === 'daily' && g.daily && !dayPlayed(dailyRecords(ui.store.word), g.daily)) { // a save without a board to score (never from this build)
     ui.store.word ||= { gamesPlayed: 0, best: null, history: [] };
     ui.store.word.dailies ||= {};
     ui.store.word.dailies[g.daily] = { size: g.size, score: null, abandoned: true, at: new Date().toISOString() };
@@ -681,6 +689,7 @@ function giveUpSaved(mode) {
   }
   ui.store[gameSlot(mode)] = null;
   saveStore(ui.store);
+  return null;
 }
 
 let resumeChoice = null; // the mode (and challenge, or a link's score to beat) the player pressed while a game was saved
@@ -703,9 +712,9 @@ function chooseMode(mode, id = null, beat = null) {
   const dailySaved = g.mode === 'daily' && g.daily;
   resumeChoice = { mode, id, beat };
   $('#resume-title').textContent = `${saved} in progress`;
-  // the day named as the home screen and the leaderboard name it; a daily given up stays open to play again from the start
+  // the day named as the home screen and the leaderboard name it; a daily given up is scored as it stands, the turns left passed
   const dayName = !dailySaved ? '' : dayPossessive(g.daily);
-  $('#resume-detail').textContent = (dailySaved ? `${dayName} grid · ` : '') + describeSaved(g) + (dailySaved ? '. Given up, it can be played again from the start.' : '');
+  $('#resume-detail').textContent = (dailySaved ? `${dayName} grid · ` : '') + describeSaved(g) + (dailySaved ? '. Given up, it is scored as it stands: its turns left are passed.' : '');
   $('#btn-resume-continue').textContent = `Continue ${saved}`;
   const chosen = mode === 'challenge' ? `the ${CHALLENGE_BY_ID[id] ? CHALLENGE_BY_ID[id].name : ''} challenge` : mode === 'daily' ? `${dayPossessive(wantDay)} grid` : mode === 'free' && id && id.replayDay ? `a replay of ${dayPossessive(id.replayDay)} grid` : MODE_NAMES[mode];
   const sameGame = mode === g.mode && (mode !== 'challenge' || g.challenge === id) && !(id && id.replayDay); // the game in progress itself: continue it, or start it over (a day's replay is another board, not the Single Round saved)
@@ -1473,11 +1482,12 @@ function wireEvents() {
     closeResume();
     ui.word.start(true, { mode: choice ? choice.mode : 'free' });
   });
-  $('#btn-resume-new').addEventListener('click', () => {
+  $('#btn-resume-new').addEventListener('click', async () => {
     const choice = resumeChoice;
     closeResume();
     if (!choice) return;
-    giveUpSaved(choice.mode);
+    const settled = await giveUpSaved(choice.mode);
+    if (settled) showToast(`${dayPossessive(settled.day)} grid finished on ${settled.score} points`, 2600);
     startMode(choice.mode, choice.id, choice.beat);
   });
   $('#btn-challenges').addEventListener('click', showChallenges);

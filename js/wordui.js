@@ -17,7 +17,7 @@ import { dailyKey, dailySpec, shiftDay, isDailyKey, dayPossessive, applyDailyTwi
 import { initBotWalk } from './botwalk.js';
 import { CHALLENGE_BY_ID, challengeState, passes, marathonState, marathonPlay, marathonNext, TIER_NAMES } from './challenges.js';
 import { openSheet, closeSheet, trapTab } from './sheet.js';
-import { buildBoardSkeleton, tileIn, tileStep, animateAction, animateMoves, beginMoves, removeGhosts, clearTileEffects, markTwist, wait, ANIM_MS } from './board.js';
+import { buildBoardSkeleton, tileIn, tileStep, animateAction, animateMoves, beginMoves, removeGhosts, clearTileEffects, syncMarks, twistLabel, wait, ANIM_MS } from './board.js';
 import {
   CARD_BY_ID, FAMILIES, cardText, cardCost, emptyPerk, newPerkRun, beginLevel, goldForPass, playBlock, rotateBlocks,
   rotateRing, bigNudgeOptions, peekDraws, applyPerkAction, powerPairCells, perkSummary, perkLabel, shopOrder, shopBuyBlock, shopTake,
@@ -502,6 +502,7 @@ export function initWordMode(ctx) {
         w.game.pendingCard = null;
         refund(paid, id);
       }
+      if (opts.settle) return; // settleSaved: the save is loaded and nothing is shown
       if (practiceOption() && !NO_PRACTICE.has(w.game.mode) && !w.game.practiceFixed) w.game.practice = true; // once played in practice mode, the board stays practice (a replay keeps the original's setting)
     } else {
       const daily = opts.mode === 'daily' ? dailySpec(isDailyKey(opts.day) ? opts.day : dailyKey()) : null; // a day's grid (today's unless told otherwise): the day decides its size, letters and draws
@@ -751,13 +752,14 @@ export function initWordMode(ctx) {
       t.classList.toggle('region', !!pendingCells && pendingCells.has(i));
       t.classList.toggle('first-pick', w.first === i);
       t.classList.toggle('inert', inert);
-      const extra = markTwist(t, pk, i, grid().size); // the twist's badge and the Bonus Line, as the walk-through draws them too
+      const extra = twistLabel(pk, i); // the twist's mark on the cell, named on the tile; drawn in the marks layer below
       t.classList.toggle('perk-ok', !!valid && valid.has(i));
       t.classList.toggle('perk-picked', !!w.perk && w.perk.picked.includes(i));
       t.classList.toggle('hinted', !!hint && hint.cells.includes(i));
       t.classList.toggle('preview-on', !!pv && !!pv.cells && pv.cells.includes(i));
       t.setAttribute('aria-label', `Row ${rowOf(i) + 1} column ${colOf(i) + 1}: ${st.board[i] === WILD ? 'wild' : st.board[i]}${locked ? ', locked' : ''}${extra}`);
     }
+    syncMarks(boardEl, pk, grid().size); // the twist's marks over the grid: a sliding or dragged tile leaves them where the cell is
     boardEl.classList.toggle('frozen', goalReached() && !w.over);
     boardEl.classList.toggle('targeting', !!w.perk && !w.preview);
     boardEl.classList.toggle('previewing', !!w.preview);
@@ -3244,6 +3246,23 @@ export function initWordMode(ctx) {
     start(false, { mode: 'levels', level, size: g ? g.size : 5, perks: run, relics: rr || undefined, runId: g ? g.runId : undefined, twist: g ? g.twist : undefined, twistPick: g ? g.twistPick : undefined }); // the run's twist, if it has one, on every level
   }
 
+  /**
+   * A saved daily given up for another game is scored as it stands, its turns left passed: the day's record, the stats
+   * and the leaderboard's post as finish() keeps them, nothing shown. Returns { day, score }, or null with nothing to settle.
+   */
+  async function settleSaved(mode) {
+    const slot = gameSlot(mode);
+    const g = ctx.store[slot];
+    if (!g || !g.state || g.mode !== 'daily' || !g.daily) return null;
+    if (w.starting) return null;
+    await startGame(true, { mode, settle: true }); // the save becomes w.game with its usual defaults (the next start replaces it)
+    if (w.game !== g) return null;
+    w.over = false;
+    finish(true, true);
+    const rec = ctx.store.word && ctx.store.word.dailies && ctx.store.word.dailies[g.daily];
+    return rec && typeof rec.score === 'number' ? { day: g.daily, score: rec.score } : null;
+  }
+
   function finish(auto = false, silent = false, advance = false) {
     if (w.over) return;
     const g = w.game;
@@ -4340,5 +4359,5 @@ export function initWordMode(ctx) {
   });
   window.addEventListener('resize', positionMenu);
 
-  return { start, prefetch, state: w, render: renderAll, syncControls, gridBot, prefetchGridBot, openBotWalk, syncGridBot };
+  return { start, prefetch, state: w, render: renderAll, syncControls, gridBot, prefetchGridBot, openBotWalk, syncGridBot, settleSaved };
 }

@@ -1035,7 +1035,7 @@ div.ch-row:active { transform: none; }
 .rs-bot svg { width: 16px; height: 16px; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: 0 0 auto; }
 
 /* GridBot's walk-through sheet */
-.bot-sheet .sheet-body { height: min(92dvh, 600px); } /* every page the same height, the last one's breakdown included */
+.bot-sheet .sheet-body { height: min(92dvh, 600px); } /* until fitSheet measures the day's pages: then the tallest of them, every page the same */
 .bot-sheet .bot-scroll { display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .bot-boardwrap { position: relative; width: min(100%, 250px); } /* holds the float layer for a locked word's points */
 .bot-boardwrap .hint { text-align: center; padding: 20px 0; }
@@ -1534,7 +1534,7 @@ button.rs-tile:active { background: var(--line); }
 }
 :root[data-theme="dark"] { --gold: #e2b84a; --gold-bg: #3a3222; }
 /* the tiles stay cream in both themes, so the badges on them keep the light palette and the sticker badge the light gold */
-.tile .pbadge.sticker { background: #7d5f0a; }
+.tile .pbadge.sticker, .mark .pbadge.sticker { background: #7d5f0a; }
 /* Relics (experimental): a violet of their own, for the header button, the sheet's chip and the Double Word badge */
 :root { --relic: #6b4fbb; --relic-bg: #ece6fa; }
 @media (prefers-color-scheme: dark) {
@@ -1543,9 +1543,9 @@ button.rs-tile:active { background: var(--line); }
 :root[data-theme="dark"] { --relic: #b9a3ff; --relic-bg: #2f2846; }
 .hand-btn.relic-btn .hand-gold { color: var(--relic); }
 .gold-chip.relic-chip { color: var(--relic); background: var(--relic-bg); }
-.tile .pbadge.dw { background: #6b4fbb; font-size: max(8px, 13cqw); }
+.tile .pbadge.dw, .mark .pbadge.dw { background: #6b4fbb; font-size: max(8px, 13cqw); }
 /* the Bonus Line relic's row or column: a gold bar along the foot of each of its tiles, left of the letter value */
-.tile.bline::before { content: ""; position: absolute; left: 18%; right: 36%; bottom: max(2px, 7cqw); height: max(2px, 4cqw); border-radius: 999px; background: #7d5f0a; opacity: 0.6; pointer-events: none; z-index: 1; }
+.mark.bline::before { content: ""; position: absolute; left: 18%; right: 36%; bottom: max(2px, 7cqw); height: max(2px, 4cqw); border-radius: 999px; background: #7d5f0a; opacity: 0.6; pointer-events: none; z-index: 1; }
 /* a relic card: the level it enters the pool where a shop card shows its price */
 .mk-card .mk-cost.relic-from { color: var(--relic); font-size: 12px; font-weight: 700; }
 .perk-list .relic-from { color: var(--relic); font-weight: 700; font-size: 12px; }
@@ -1598,10 +1598,17 @@ button.rs-tile:active { background: var(--line); }
 .tile.perk-picked { box-shadow: 0 0 0 3px var(--region), inset 0 calc(-1 * var(--tile-edge-h)) 0 rgba(0, 0, 0, 0.08); z-index: 2; }
 .tile.hinted { box-shadow: 0 0 0 3px var(--ok), inset 0 calc(-1 * var(--tile-edge-h)) 0 rgba(0, 0, 0, 0.08); z-index: 2; }
 /* power squares and stickers: a badge in the top-right corner, in container units so it shrinks with the tile */
-.tile .pbadge { position: absolute; top: max(2px, 5cqw); right: max(2px, 5cqw); font-size: max(9px, 16cqw); line-height: 1; font-weight: 800; padding: max(1px, 2.5cqw) max(3px, 4.5cqw); border-radius: 999px; color: var(--badge-ink); pointer-events: none; z-index: 2; }
-.tile .pbadge.sq2 { background: var(--sq2); }
-.tile .pbadge.sq3 { background: var(--sq3); }
-.tile .pbadge.sticker { background: var(--gold); }
+.tile .pbadge, .mark .pbadge { position: absolute; top: max(2px, 5cqw); right: max(2px, 5cqw); font-size: max(9px, 16cqw); line-height: 1; font-weight: 800; padding: max(1px, 2.5cqw) max(3px, 4.5cqw); border-radius: 999px; color: var(--badge-ink); pointer-events: none; z-index: 2; }
+.tile .pbadge.sq2, .mark .pbadge.sq2 { background: var(--sq2); }
+.tile .pbadge.sq3, .mark .pbadge.sq3 { background: var(--sq3); }
+.tile .pbadge.sticker, .mark .pbadge.sticker { background: var(--gold); }
+/* The twist's marks live in a layer over the grid, one cell each (syncMarks in js/board.js), so a tile slides, drags or swaps out from under its badge and the Bonus Line */
+.board.plain .marks { position: absolute; inset: 0; padding: inherit; display: grid; grid-template-columns: repeat(var(--n, 5), 1fr); grid-template-rows: repeat(var(--n, 5), 1fr); gap: inherit; pointer-events: none; z-index: 6; } /* over a dragged tile too: the marks are the board's, never a tile's */
+.marks .mark { position: relative; container-type: inline-size; }
+/* the walk-through's small board: the marks scaled down with its letters */
+.board.plain.mini .mark .pbadge { font-size: max(6.5px, 16cqw); padding: max(1px, 2.5cqw) max(2px, 4.5cqw); top: max(1.5px, 5cqw); right: max(1.5px, 5cqw); }
+.board.plain.mini .mark .pbadge.dw { font-size: max(5.5px, 13cqw); }
+.board.plain.mini .mark.bline::before { bottom: max(1.5px, 7cqw); height: max(1.5px, 4cqw); }
 
 /* the picker dialog */
 .perkpick { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(20, 18, 14, 0.35); padding: 16px; }
@@ -1966,14 +1973,14 @@ button.rs-tile:active { background: var(--line); }
 /* every fixed corner follows the look: Chrome's are sharp, Ink's sharper (the tokens cover the panels, sheets and tiles) */
 :root[data-theme="chrome"] :is(.ch-row, .ch-marathon, .rs-tile, .tilepop, .text-input, .select, .stats-recent, .mk-card, .shop-group, .board.plain.mini, .toast, .tilemenu, .float, .arrow, .btn-icon, .hud-tools .hand-btn, .tw-row) { border-radius: 8px; }
 :root[data-theme="chrome"] :is(.logo-tile, .hud-button, .ch-target, .cal-day, .lb-list li, .stat-list li, .stat-summary > div, .stat-summary > button, .stats-card, .formula, .pv-chip, .share code, .board.plain.mini .tile, .tm-btn, .goal, .mode, .seg span, .seg.seg-small span, .switch) { border-radius: 6px; }
-:root[data-theme="chrome"] :is(.chapter-num, .mar-track, .mar-fill, .lw, .chip, .gold-chip, .tile .pbadge, .goalbar-fill, .turntrack span) { border-radius: 4px; }
+:root[data-theme="chrome"] :is(.chapter-num, .mar-track, .mar-fill, .lw, .chip, .gold-chip, .tile .pbadge, .mark .pbadge, .goalbar-fill, .turntrack span) { border-radius: 4px; }
 :root[data-theme="chrome"] .switch::after { border-radius: 4px; }
 :root[data-theme="chrome"] .sheet-body { border-radius: 10px 10px 0 0; }
 :root[data-theme="chrome"] :is(.result-sheet .sheet-body, .perkpick-card, .tutorial-body) { border-radius: 10px; }
 :root[data-theme="chrome"] .result-sheet.offer-up .sheet-body { border-radius: 10px 10px 0 0; } /* the relic offer on the bottom edge: square below, like the theme's other sheets */
 :root[data-theme="ink"] :is(.ch-row, .ch-marathon, .rs-tile, .tilepop, .text-input, .select, .stats-recent, .mk-card, .shop-group, .board.plain.mini, .toast, .tilemenu, .float, .arrow, .btn-icon, .hud-tools .hand-btn, .tw-row) { border-radius: 4px; }
 :root[data-theme="ink"] :is(.logo-tile, .hud-button, .ch-target, .cal-day, .lb-list li, .stat-list li, .stat-summary > div, .stat-summary > button, .stats-card, .formula, .pv-chip, .share code, .board.plain.mini .tile, .tm-btn, .goal, .mode, .seg span, .seg.seg-small span, .switch) { border-radius: 3px; }
-:root[data-theme="ink"] :is(.chapter-num, .mar-track, .mar-fill, .lw, .chip, .gold-chip, .tile .pbadge, .goalbar-fill, .turntrack span) { border-radius: 2px; }
+:root[data-theme="ink"] :is(.chapter-num, .mar-track, .mar-fill, .lw, .chip, .gold-chip, .tile .pbadge, .mark .pbadge, .goalbar-fill, .turntrack span) { border-radius: 2px; }
 :root[data-theme="ink"] .switch::after { border-radius: 2px; }
 :root[data-theme="ink"] .sheet-body { border-radius: 6px 6px 0 0; }
 :root[data-theme="ink"] :is(.result-sheet .sheet-body, .perkpick-card, .tutorial-body) { border-radius: 6px; }

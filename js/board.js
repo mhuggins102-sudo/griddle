@@ -207,30 +207,56 @@ export function removeGhosts(boardEl) {
   for (const gh of boardEl.querySelectorAll('.tile.ghost')) gh.remove();
 }
 
-/** The small badge on a tile with a letter square (×2, ×3), a sticker (+5) or a word tile (W×2, W×3); no text clears it. */
-export function setBadge(tile, text, cls) {
-  let b = tile.querySelector('.pbadge');
-  if (!text) {
-    if (b) b.remove();
+/**
+ * The twist's marks on a board: the badge on a square (×2, ×3), a sticker (+5) or a word tile (W×2, W×3), and
+ * the Bonus Line's underline, drawn in a layer over the grid, one cell each, so a tile slides, drags or swaps
+ * out from under its mark and the mark stays where the cell is (`pk` is state.perk; none clears the layer).
+ */
+export function syncMarks(boardEl, pk, size) {
+  let layer = boardEl.querySelector(':scope > .marks');
+  const cells = [];
+  if (pk) {
+    for (let i = 0; i < size * size; i++) {
+      const sq = pk.squares && pk.squares[i];
+      const stick = pk.stickers && pk.stickers[i];
+      const dw = pk.doubleWord !== null && pk.doubleWord !== undefined && Number(pk.doubleWord) === i; // the Double Word relic's tile
+      const tw = pk.tripleWord !== null && pk.tripleWord !== undefined && Number(pk.tripleWord) === i; // the daily Double Word twist's W×3 tile
+      const line = !!pk.bonusLine && (pk.bonusLine.axis === 'row' ? Math.floor(i / size) : i % size) === pk.bonusLine.index; // the Bonus Line's line
+      const text = sq ? `×${sq}` : stick ? `+${stick}` : dw ? 'W×2' : tw ? 'W×3' : '';
+      if (text || line) cells.push({ i, text, cls: sq ? `sq${sq}` : stick ? 'sticker' : 'dw', line });
+    }
+  }
+  if (!cells.length) {
+    if (layer) layer.remove();
     return;
   }
-  if (!b) {
-    b = document.createElement('span');
-    b.setAttribute('aria-hidden', 'true');
-    tile.appendChild(b);
+  if (!layer) {
+    layer = document.createElement('div');
+    layer.className = 'marks';
+    layer.setAttribute('aria-hidden', 'true');
+    boardEl.appendChild(layer);
   }
-  b.className = `pbadge ${cls}`;
-  b.textContent = text;
+  layer.style.setProperty('--n', size);
+  layer.replaceChildren(...cells.map(({ i, text, cls, line }) => {
+    const m = document.createElement('span');
+    m.className = `mark${line ? ' bline' : ''}`;
+    m.style.gridArea = `${Math.floor(i / size) + 1} / ${(i % size) + 1}`;
+    if (text) {
+      const badge = document.createElement('span');
+      badge.className = `pbadge ${cls}`;
+      badge.textContent = text;
+      m.appendChild(badge);
+    }
+    return m;
+  }));
 }
 
-/** The twist's marks on a tile as the game board draws them: the badge and the Bonus Line's underline (`pk` is state.perk). */
-export function markTwist(tile, pk, i, size) {
+/** The words a tile's label adds for the twist's mark on its cell (`pk` is state.perk). */
+export function twistLabel(pk, i) {
   const sq = pk && pk.squares && pk.squares[i];
   const stick = pk && pk.stickers && pk.stickers[i];
-  const dw = !!pk && pk.doubleWord !== null && pk.doubleWord !== undefined && Number(pk.doubleWord) === i; // the Double Word relic's tile
-  const tw = !!pk && pk.tripleWord !== null && pk.tripleWord !== undefined && Number(pk.tripleWord) === i; // the daily Double Word twist's W×3 tile
-  setBadge(tile, sq ? `×${sq}` : stick ? `+${stick}` : dw ? 'W×2' : tw ? 'W×3' : '', sq ? `sq${sq}` : stick ? 'sticker' : 'dw');
-  tile.classList.toggle('bline', !!pk && !!pk.bonusLine && (pk.bonusLine.axis === 'row' ? Math.floor(i / size) : i % size) === pk.bonusLine.index); // the Bonus Line's line
+  const dw = !!pk && pk.doubleWord !== null && pk.doubleWord !== undefined && Number(pk.doubleWord) === i;
+  const tw = !!pk && pk.tripleWord !== null && pk.tripleWord !== undefined && Number(pk.tripleWord) === i;
   return sq ? `, letter ×${sq}` : stick ? `, +${stick} when locked` : dw ? ', Double Word tile' : tw ? ', Triple Word tile' : '';
 }
 
