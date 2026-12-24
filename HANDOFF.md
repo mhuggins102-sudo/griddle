@@ -443,15 +443,14 @@ player's outbox and is retried later (the plain scores and the daily grids still
   average-speed line decides (`wasFlick`, `releaseSpeed`); every speed counts a tile as at least
   `SPEED_UNIT_PX` (64px), so a small board asks the same finger speed as a large one. While a movement reads
   as a flick its line lights (`.flick-on`, `flickHint` with hysteresis at 1.2× / 0.8× the line, one 8 ms
-  pulse). C (`two`) hides the top and left gutters (`.arrow-frame.on.two`: a two-column, two-row grid, `--fx`
+  pulse; 24 Dec: off at 1.0×, the line follows the finger's axis, a resting finger clears it, see below). C (`two`) hides the top and left gutters (`.arrow-frame.on.two`: a two-column, two-row grid, `--fx`
   one gutter) and a press slides towards the arrow. D (`pad`) has no frame (`frameWanted` excludes it;
   `arrowsOn()` stays true so drags swap): `#w-dpad` in the strip, a circle in four clip-path sectors with a
   hub that swallows taps at the centre, shown on a live board, idle until a tile is tapped; `syncPad` enables
-  the sectors for the tapped tile's row and column (or the previewed line), dims a line that cannot slide, and
-  holds the other axis while a preview has moved; `onPad` steps the open preview, turns to the other line
-  from no move (the preview spec keeps the tapped `cell`), else goes through `onArrow` with the tile's row or
-  column; the preview panel hides its ◀ ▶ under D. `.word-screen.pad` sets `--below` (98px), which every
-  portrait board cap subtracts, so the pad fits above the fold down to 320×568 (board 230). Legend 'Pad'.
+  the sectors for the tapped tile's row and column, dims a line that cannot slide (superseded 24 Dec: the
+  step preview is gone, `onPad` goes through `onArrow` with the tile's row or column, one step a press).
+  `.word-screen.pad` sets `--below` (98px then, 96px now), which every portrait board cap subtracts, so the
+  pad fits above the fold down to 320×568 (board 230). Legend 'Pad'.
   GridBot (`settings.gridBot`, default on): `botDaily(key, dict)` in js/wordbot.js (built around
   `botPlayState`, which honours a twist's perk record; `botPlay` is unchanged in result) plays the day with
   `DAILY_WORD_RANK_CAP` 8000 (`wordAllowed`), two lines on a twisted day (twist-aware, and twist-blind
@@ -471,6 +470,48 @@ player's outbox and is retried later (the plain scores and the daily grids still
   what it passed over), Prev / Next / Done, arrow keys, Escape. Tests: test/gridbot.test.js (determinism,
   the cap, the round trip, replay, a plain-line day). Probes: .scratch/gesture-tune.cjs,
   .scratch/controls-cd.cjs, .scratch/gridbot.cjs.
+- 24 Dec: the second pass on the above. Slide controls B and D lost the step preview: every arrow or pad
+  press is one step and one turn, applied at once (`onArrow` → `doAction(action, keep)`; `keep` is the tapped
+  tile, re-picked where `slideMoves` took it, so the arrows or pad stay live for the next step; a tap on the
+  picked tile lets it go). `openSlidePreview` / `slideSteps` are gone; the preview machinery stays for the
+  cards. D's pad moved out of the strip into `#w-below`, a flex row under the legend shared with `#w-bag`:
+  the pad at the right (`justify-content: flex-end`), the bag's letters filling the left when the header's
+  bag button is on (narrower, so taller); landscape gives the row the old `bag` grid area; `--below` 96px.
+  Tile menu C (`inline`, `.tilemenu.tiles.inline .tm-chev`): A's tiles with the arrow level with the letter,
+  8px in from the edge. GridBot: the leaderboard shows nothing of a day this device has not played (5b
+  below covers the whole list), the walk-through opens straight at turn 1 and plays each step as the game
+  would (`animateStep`: lock-pop with the word's points floating from `#w-bot-float`, `animateMoves` for a
+  slide, `animateAction` for a swap, nudge or draw, `wild-pop`, the game's sounds; Prev just repaints), the
+  sheet body is a fixed `min(92dvh, 600px)` so every page is the same height, and a last page ('Final
+  score') keeps the board and lays out `scoreRows(lastState, 'twist')` as `.rs-tile`s with the total
+  (`view.final`; a line the current word list cannot replay to its end keeps the old one-line figure on its
+  last turn). The start page went: the rulebook's Daily Grid paragraph explains the 8,000-word vocabulary.
+  The engine now considers draws and wilds (see js/wordbot.js: draws valued as the expectation over the
+  bag, never by peeking at the seeded outcome; wilds against their two-turn cost; compact steps D and X).
+  Leaderboard: an unplayed day's Daily tab shows `#lb-play` ('Play today's grid to see its leaderboard',
+  a Play button → `ctx.playDay` → `chooseMode('daily', day)`) instead of the list; `load` returns before
+  `fetchBoard` (the home screen's and the sheet's `prefetch` still warm today's and yesterday's boards, so
+  the rows are there the moment the day is played); the status line under a list is the size and the twist only
+  ('5×5 · Gold Sticker'), the day being in the title or the day row. The High Score tab already held the
+  dailies' first attempts: `afterBoard` queues a `score` entry for every non-replay board, the daily's
+  `daily` entry besides. Probes: .scratch/controls.cjs (B and the three tile menus), .scratch/controls-cd.cjs
+  (D, with the bag beside the pad), .scratch/padfit.cjs (the pad row at 320×568, 360×640, 390×844 and in
+  landscape), .scratch/gridbot.cjs (turn 1, the animated lock, the final page), .scratch/lbgate.cjs.
+  From the review of both passes: the flick hint goes out at 1.0× the line (`FLICK_HINT_OFF`, where the
+  average stops saying flick), follows the finger's dominant axis (`g.hintLine`), never lights a line the
+  release would refuse, lights a locked tile's line too, and a finger still for `REST_MS` (100 ms) is read
+  at once as stopped (`armRest` / `onRest`: hint off, the neighbour promised as a hover would); under B and D
+  a refused press keeps the pick (`keepPick` in `onArrow`) and the strip's pick prompt names the control, a
+  transient message showing over it. The walk-through counts turns (a wild is two: `turnLabel`,
+  `totalTurns`), listens on the document (Escape and the arrows work wherever the focus is, Tab alone is
+  trapped), moves the focus off Prev before disabling it, resets its page and float layer on open and on
+  every step, paints a wild tile `.wild`, and has no final page when the record's tail could not be read
+  (`broken`). The tally wraps (`minmax(60px, 1fr)`); the pad row hides under a docked card and under a
+  card's panel (`--below: 0px`). Leaderboard: `load` records `loadedKey` before the gate (the day picker
+  compares it) and clears `shown` when it empties the list (GridBot's record could re-show another day).
+  Engine: `replayBot`'s `pointsOf` takes the placing `bestLockable` chose (highest lockValue), and a draw
+  of expectation 0 is no move. `#lb-play-text` is a `role="status"`; `dayPhrase` in js/ui.js lowercases
+  only Today's / Yesterday's.
 
 ## The background checks (all findings now verified)
 
@@ -497,7 +538,7 @@ retry of a perk-run board (undoable() already refuses a draw snapshot).
 
 ## How to verify things here
 
-- `npm test` (86 node:test tests).
+- `npm test` (136 node:test tests).
 - Browser probes in `.scratch/*.cjs` (gitignored): start the dev server with `node tools/serve.js 8080`,
   then `node .scratch/<name>.cjs`; they print PASS/FAIL lines and screenshots next to themselves. The ones
   touched this session: leaderboard, tutorial, undo, endscreens, resultshots, round5, perks, search, shop,

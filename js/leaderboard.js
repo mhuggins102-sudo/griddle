@@ -652,14 +652,23 @@ export function initLeaderboard(ctx) {
       return;
     }
     const token = ++view.loadToken;
-    const id = identity();
-    const player = id.status === 'named' ? id.playerId : null;
     const dayKey = viewDay();
     const key = boardKey({ kind: view.kind, size: view.size, perks: second(), day: dayKey, twist: view.kind === 'score' ? view.twistId : null });
-    view.loadedKey = key; // the board asked for last
+    view.loadedKey = key; // the board asked for last (a gated day too, so the day picker knows the sheet is on it)
+    const locked = view.kind === 'daily' && !!ctx.dayPlayed && !ctx.dayPlayed(dayKey); // a day's list waits until this device has played the day
+    showPlay(locked ? dayKey : null);
+    if (locked) {
+      shown = null;
+      list.innerHTML = '';
+      status.textContent = '';
+      return;
+    }
+    const id = identity();
+    const player = id.status === 'named' ? id.playerId : null;
     const had = cached(key, player);
     if (had) show(had.rows, id, dayKey);
     else {
+      shown = null; // an emptied list shows nothing GridBot's record could join
       list.innerHTML = '';
       status.textContent = 'Loading…';
     }
@@ -682,6 +691,21 @@ export function initLeaderboard(ctx) {
   let shown = null; // what the list shows: { rows, id, dayKey }, so GridBot's record can be added when it lands
   const BOT_GLYPH = '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="7" width="14" height="10" rx="3"/><circle cx="7.5" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="12.5" cy="12" r="1.3" fill="currentColor" stroke="none"/><path d="M10 7V4m-2 0h4"/></svg>';
 
+  /** In place of an unplayed day's list: the invitation to play it (null hides it and shows the list again). */
+  function showPlay(dayKey) {
+    const panel = $('#lb-play');
+    panel.hidden = !dayKey;
+    $('#lb-list').hidden = !!dayKey;
+    if (!dayKey) return;
+    const who = dayPossessive(dayKey);
+    $('#lb-play-text').textContent = `Play ${/^(Today|Yesterday)/.test(who) ? who.toLowerCase() : who} grid to see its leaderboard`;
+    $('#lb-play-btn').onclick = () => {
+      close();
+      if (ctx.playDay) ctx.playDay(dayKey);
+    };
+  }
+
+  /** Render one board's rows and the line under them. */
   function show(rows, id, dayKey) {
     const list = $('#lb-list');
     const status = $('#lb-status');
@@ -714,7 +738,7 @@ export function initLeaderboard(ctx) {
     }
     if (view.kind === 'daily') {
       const spec = dailySpec(dayKey);
-      const parts = [`${dayLabel(dayKey)} grid · ${spec.size}×${spec.size}${spec.twist && TWIST_BY_ID[spec.twist] ? ` · ${TWIST_BY_ID[spec.twist].name}` : ''}`];
+      const parts = [`${spec.size}×${spec.size}${spec.twist && TWIST_BY_ID[spec.twist] ? ` · ${TWIST_BY_ID[spec.twist].name}` : ''}`]; // the size and the twist; the day is in the title or the day row
       if (!rows || !rows.length) parts.push('no scores yet');
       else if (id.status !== 'named') parts.push('join to post your own');
       status.textContent = parts.join(' · ');

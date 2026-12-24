@@ -816,7 +816,7 @@ div.ch-row:active { transform: none; }
 }
 .board.plain .tile { -webkit-touch-callout: none; }
 
-/* Slide controls A and B: an arrow button at each end of every row and column, in four gutters round the board.
+/* Slide controls A to C: an arrow button at each end of every row and column, in four gutters round the board.
    Off, the frame is display: contents and the board sits in the wrap as before. The gutters share the board's
    padding and gap, so each arrow is centred on its tile. */
 .arrow-frame { display: contents; }
@@ -998,8 +998,9 @@ div.ch-row:active { transform: none; }
 .tm-arrow.right { border-left: 7px solid currentColor; border-right: 0; }
 .tm-words { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
 .tm-tile, .tm-note { display: none; }
-/* Tile menu A and B: the options as board tiles (the nudge letters with their values, ? for Draw, ★ for Wild), the
-   nudge's direction as a small arrow in the tile's top corner (A) or beside the tile (B); the words go to aria-labels */
+/* Tile menu A to C: the options as board tiles (the nudge letters with their values, ? for Draw, ★ for Wild), the
+   nudge's direction as a small arrow in the tile's top corner (A), beside the tile (B) or beside the letter (C); the
+   words go to aria-labels */
 .tilemenu.tiles { gap: 6px; padding: 7px; }
 .tilemenu.tiles.noted { padding-bottom: 26px; min-width: 118px; justify-content: center; } /* room for the note under the tiles, and wide enough for 'Pick of 3 · A B C' under a lone Draw tile (a held wild tile) */
 .tilemenu.tiles .tm-words { display: none; }
@@ -1015,6 +1016,10 @@ div.ch-row:active { transform: none; }
 .tilemenu.tiles .tm-chev { position: absolute; top: 4px; z-index: 2; width: 0; height: 0; border: 4px solid transparent; }
 .tilemenu.tiles .tm-chev.left { left: 5px; border-right: 6px solid var(--tile-val); border-left: 0; }
 .tilemenu.tiles .tm-chev.right { right: 5px; border-left: 6px solid var(--tile-val); border-right: 0; }
+.tilemenu.tiles.inline .tm-chev { top: 50%; margin-top: -4px; } /* C: level with the letter */
+.tilemenu.tiles.inline .tm-chev.left { left: 4px; }
+.tilemenu.tiles.inline .tm-chev.right { right: 4px; }
+.tilemenu.tiles.inline .tm-tile .face.letter .ch { font-size: 24px; } /* room for the arrows beside an M or a W */
 .tilemenu.tiles.beside .tm-chev { position: static; border-width: 5px; }
 .tilemenu.tiles.beside .tm-chev.left { border-right: 7px solid var(--muted); border-left: 0; margin-right: 3px; }
 .tilemenu.tiles.beside .tm-chev.right { border-left: 7px solid var(--muted); border-right: 0; margin-left: 3px; }
@@ -1023,15 +1028,16 @@ div.ch-row:active { transform: none; }
 /* The result card's GridBot row, under the score tiles: the figure against the player's, a tap for the walk-through */
 .rs-bot { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 10px; padding: 8px 12px; border-radius: 12px; border: 1px dashed var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 14px; font-weight: 700; text-align: left; cursor: pointer; }
 .rs-bot b { margin-left: auto; font-weight: 800; font-size: 16px; font-variant-numeric: tabular-nums; }
-.rs-bot small { font-weight: 500; color: var(--muted); font-size: 13px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-bot small { font-weight: 500; color: var(--muted); font-size: 13px; min-width: 0; }
 .rs-bot .chev { color: var(--muted); font-weight: 800; }
 .rs-bot:disabled { cursor: default; color: var(--muted); }
 .rs-bot:focus-visible { outline: 3px solid var(--select); outline-offset: 1px; }
 .rs-bot svg { width: 16px; height: 16px; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: 0 0 auto; }
 
 /* GridBot's walk-through sheet */
+.bot-sheet .sheet-body { height: min(92dvh, 600px); } /* every page the same height, the last one's breakdown included */
 .bot-sheet .bot-scroll { display: flex; flex-direction: column; align-items: center; gap: 10px; }
-.bot-boardwrap { width: min(100%, 250px); }
+.bot-boardwrap { position: relative; width: min(100%, 250px); } /* holds the float layer for a locked word's points */
 .bot-boardwrap .hint { text-align: center; padding: 20px 0; }
 .bot-step { width: 100%; max-width: 420px; }
 .bot-step-head { display: flex; justify-content: space-between; gap: 10px; font-weight: 800; }
@@ -1040,6 +1046,13 @@ div.ch-row:active { transform: none; }
 .bot-text { margin: 4px 0 2px; font-size: 16px; font-weight: 600; }
 .bot-why { margin: 0; color: var(--muted); font-size: 14px; }
 .bot-end { margin: 6px 0 0; font-weight: 700; }
+.bot-sheet .bot-tally { margin-top: 8px; grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)); } /* wraps where five tiles would not fit (landscape); outweighs .rs-tiles below */
+.bot-tally .rs-tile { padding: 8px 2px; }
+.bot-tally .rs-tile small { font-size: 11px; letter-spacing: 0.02em; }
+@media (max-width: 359px) { /* the narrowest phones: five tiles in a row, as the result card has them, tighter */
+  .bot-sheet .bot-tally { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 6px; }
+  .bot-tally .rs-tile small { letter-spacing: 0; }
+}
 .bot-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 @media (orientation: landscape) and (min-width: 640px) {
   .bot-sheet .bot-scroll { flex-direction: row; align-items: flex-start; justify-content: center; gap: 18px; }
@@ -1048,7 +1061,7 @@ div.ch-row:active { transform: none; }
 }
 
 /* Slide controls D: a four-way pad in the strip for a tapped tile's row and column (a circle in four sectors) */
-.dpad { position: relative; flex: none; width: 88px; height: 88px; margin: 6px auto 0; border-radius: 50%; overflow: hidden; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
+.dpad { position: relative; flex: none; width: 88px; height: 88px; margin: 0; border-radius: 50%; overflow: hidden; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
 .dpad .dp { position: absolute; inset: 0; margin: 0; padding: 0; border: 0; background: transparent; color: var(--accent); cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .dpad .dp.up { clip-path: polygon(0 0, 100% 0, 50% 50%); }
 .dpad .dp.right { clip-path: polygon(100% 0, 100% 100%, 50% 50%); }
@@ -1065,8 +1078,13 @@ div.ch-row:active { transform: none; }
 .dpad .dp:focus-visible { outline: 3px solid var(--select); outline-offset: -3px; }
 .dpad .dp-hub { position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; transform: translate(-50%, -50%); border-radius: 50%; background: var(--bg); border: 1px solid var(--line); } /* takes the taps at the very centre, where the sectors meet, so none of them fires */
 .dpad.idle { opacity: 0.55; } /* nothing tapped yet */
-.word-screen.pad .strip { flex-direction: column; gap: 4px; padding: 0 4px 4px; }
-.word-screen.pad { --below: 98px; } /* the pad's row under the board: the portrait board caps give it up */
+/* Under the legend: the bag's letters at the left, the pad (Slide controls D) at the right; either alone takes its own place */
+.below { display: flex; align-items: flex-start; justify-content: flex-end; gap: 8px; }
+.below > * { margin-top: 8px; }
+.below #w-bag { flex: 1 1 auto; min-width: 0; }
+.word-screen.pad { --below: 96px; } /* the pad's row under the legend: the portrait board caps give it up */
+.word-screen.pad:has(#w-preview:not([hidden])) { --below: 0px; } /* a card's panel is up: the pad is inert, so it goes and the board has its room back */
+.word-screen.pad:has(#w-preview:not([hidden])) #w-dpad { display: none; }
 
 /* Strip under the board: legend, messages, pending actions */
 .strip { min-height: 48px; display: flex; align-items: center; justify-content: center; padding: 0 4px; }
@@ -1160,6 +1178,7 @@ div.ch-row:active { transform: none; }
   .word-screen:has(#w-rule:not([hidden])):has(#w-preview:not([hidden])) .arrow-frame.on { max-width: min(100%, max(calc(230px + var(--fx)), calc(100vh - 360px))); max-width: min(100%, max(calc(230px + var(--fx)), calc(100dvh - 360px))); }
 }
 .word-screen.over .strip, .word-screen.sheet-up .strip { display: none; }
+.word-screen.sheet-up #w-below { display: none; } /* nor the pad's row and the bag under a docked result card */
 .word-screen.sheet-up #w-found-wrap { display: none; } /* practice mode's word list never sits under a result sheet */
 
 /* Action animations */
@@ -1270,6 +1289,7 @@ div.ch-row:active { transform: none; }
   .tm-btn.wild { width: 78px; }
   .tilemenu.tiles .tm-tile .tile { width: 48px; height: 48px; }
   .tilemenu.tiles .tm-tile .face.letter .ch { font-size: 26px; }
+  .tilemenu.tiles.inline .tm-tile .face.letter .ch { font-size: 22px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1347,6 +1367,8 @@ div.ch-row:active { transform: none; }
 .lb-list li.bot .lb-name small { font-weight: 500; color: var(--muted); margin-left: 4px; }
 .lb-list li.lb-gap { grid-template-columns: 1fr; justify-items: center; min-height: 0; padding: 0; background: none; border: 0; color: var(--muted); font-weight: 800; letter-spacing: 0.2em; }
 .lb-status { margin-top: 10px; }
+.lb-play { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 26px 12px 18px; text-align: center; color: var(--muted); font-size: 15px; } /* an unplayed day: play it to see its list */
+.lb-play p { margin: 0; }
 #reset .sheet-scroll .hint { margin-bottom: 12px; } /* room between the warning and the switch */
 .lb-status:empty { display: none; }
 #leaderboard .sheet-foot { grid-template-columns: minmax(0, 3fr) 2fr; }
@@ -1457,7 +1479,8 @@ button.rs-tile:active { background: var(--line); }
   .arrow-frame.on { max-width: 100%; } /* the wrap carries the cap here (above), so the frame fills it and the board takes what the gutters leave */
   .strip { grid-area: strip; margin-top: 12px; }
   #w-found-wrap { grid-area: found; margin-top: 12px; }
-  #w-bag { grid-area: bag; margin-top: 12px; align-self: start; }
+  .below { grid-area: bag; align-self: start; }
+  .below > * { margin-top: 12px; }
   /* the result card is placed by fitBoardAbove; its head keeps the title and note at the left, the total at the right */
   .result-sheet { display: block; }
   .result-sheet .result-head { align-items: center; }
