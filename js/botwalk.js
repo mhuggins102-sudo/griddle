@@ -3,7 +3,7 @@
 // replayBot), and a last page with the score broken down as a result card does. Opened from the result card
 // of a finished daily grid and from the GridBot row at the foot of the day's leaderboard.
 import { openSheet, closeSheet, trapTab } from './sheet.js';
-import { buildBoardSkeleton, tileIn, animateAction, animateMoves, removeGhosts, clearTileEffects, markTwist, wait } from './board.js';
+import { buildBoardSkeleton, tileIn, animateAction, animateMoves, removeGhosts, clearTileEffects, syncMarks, wait } from './board.js';
 import { letterValue, slideMoves, isBoardFull, WILD, WILD_COST } from './words.js';
 import { dayPossessive } from './daily.js';
 import { play } from './sound.js';
@@ -162,8 +162,33 @@ export function initBotWalk() {
       t.classList.toggle('wild', ch === WILD);
       t.classList.toggle('demo-word', marked.includes(i));
       t.classList.remove('first-pick');
-      markTwist(t, st.perk || null, i, view.size);
     });
+    syncMarks(boardEl, st.perk || null, view.size); // the twist's marks over the grid, as the game board has them
+  }
+
+  /**
+   * The sheet's height: the tallest of this day's pages (the words differ page to page, the final page has the
+   * tally), never more than the screen allows. Every page of the day is then the same height, and no day's sheet
+   * is taller than its pages need. Measured with the pages' words only (the board's height is the size's).
+   */
+  function fitSheet() {
+    if (!view) return;
+    const body = sheet.querySelector('.sheet-body');
+    const stepEl = sheet.querySelector('.bot-step');
+    const live = stepEl.getAttribute('aria-live');
+    stepEl.setAttribute('aria-live', 'off'); // the pages measured are not read out
+    const was = index;
+    body.style.height = 'auto';
+    let max = 0;
+    for (let i = 1; i <= lastPage(); i++) {
+      index = i;
+      renderText();
+      max = Math.max(max, body.offsetHeight);
+    }
+    index = was;
+    renderText();
+    body.style.height = `${Math.ceil(max)}px`; // the sheet's own max-height (92dvh) still caps it
+    stepEl.setAttribute('aria-live', live);
   }
 
   function syncButtons() {
@@ -302,6 +327,7 @@ export function initBotWalk() {
     $('#w-bot-noboard').textContent = 'The word list has changed since GridBot played this day, so the rest of its line cannot be shown on the board.';
     resetPage();
     openSheet(sheet);
+    fitSheet();
     $('#w-bot-next').focus();
     showPage(); // straight into turn 1
   }
@@ -332,6 +358,9 @@ export function initBotWalk() {
   $('#w-bot-next').addEventListener('click', () => step(1));
   sheet.addEventListener('click', (e) => {
     if (e.target === sheet) close();
+  });
+  window.addEventListener('resize', () => { // a turn of the phone: the day's pages measured again
+    if (view && !sheet.hidden) fitSheet();
   });
   document.addEventListener('keydown', (e) => { // on the document: a tap on the sheet's text leaves the focus on the body
     if (sheet.hidden) return;

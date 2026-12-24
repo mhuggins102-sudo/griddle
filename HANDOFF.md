@@ -555,6 +555,24 @@ player's outbox and is retried later (the plain scores and the daily grids still
   tail line's end read off the record, and the 'under the legend' wording in the rulebook, the tutorial
   and two comments. GridBot draws on two days of the archive only (14 Dec, turn 18; 22 Dec, turn 24):
   a draw wins only when the bag's expectation beats every move, rare by design.
+- 25 Dec (evening): three more. The twist's marks (×2/×3 squares, +5 stickers, W×2/W×3 tiles, the Bonus
+  Line's underline) left the tiles for a layer over the grid, `.marks` in the board (`syncMarks` in
+  js/board.js, one `.mark` cell per marked square placed by `grid-area`, `container-type: inline-size` so
+  the cqw sizes hold; `twistLabel` keeps the tile's aria text), so a slide, drag or swap moves the letter
+  out from under its mark and the mark never moves; the layer sits over a dragged tile (z-index 6). The
+  walk-through's small board scales the marks down with its letters (`.board.plain.mini .mark .pbadge`:
+  lower floors) and its sheet is sized to the day: `fitSheet` renders every page's words with the body at
+  `height: auto`, keeps the tallest (the sheet's 92dvh max still caps it) and sets it inline, again on a
+  resize; the CSS height is only the fallback before it runs. A daily given up from the resume sheet
+  ('Start … instead', reached from the home screen, the archive or the leaderboard's Play) is scored as it
+  stands: `settleSaved(mode)` in js/wordui.js runs `startGame(true, { mode, settle: true })` (the save
+  loaded with its defaults, then an early return before anything is shown) and `finish(true, true)`, so
+  the day's record, the stats entry and the leaderboard's post are those of a played day, the slot is
+  cleared and the day cannot be started over; `giveUpSaved` in js/ui.js awaits it and toasts the figure.
+  Probes: .scratch/marks.cjs (the layer over the cells, still through a slide and a drag),
+  .scratch/settle.cjs (two turns, Home, leaderboard → Earlier → an unplayed day → Play → the sheet's
+  wording, the settled record, the posts, the new day from turn 1, today's list shown), and the GridBot
+  probe's scale and fit checks.
 
 ## The background checks (all findings now verified)
 
