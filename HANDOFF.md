@@ -471,17 +471,20 @@ player's outbox and is retried later (the plain scores and the daily grids still
   the cap, the round trip, replay, a plain-line day). Probes: .scratch/gesture-tune.cjs,
   .scratch/controls-cd.cjs, .scratch/gridbot.cjs.
 - 24 Dec: the second pass on the above. Slide controls B and D lost the step preview: every arrow or pad
-  press is one step and one turn, applied at once (`onArrow` → `doAction(action, keep)`; `keep` is the tapped
-  tile, re-picked where `slideMoves` took it, so the arrows or pad stay live for the next step; a tap on the
-  picked tile lets it go). `openSlidePreview` / `slideSteps` are gone; the preview machinery stays for the
-  cards. D's pad moved out of the strip into `#w-below`, a flex row under the legend shared with `#w-bag`:
-  the pad at the right (`justify-content: flex-end`), the bag's letters filling the left when the header's
-  bag button is on (narrower, so taller); landscape gives the row the old `bag` grid area; `--below` 96px.
+  press is one step and one turn, applied at once (`onArrow` → `doAction(action)`; 25 Dec: the tapped tile
+  is let go with the step under B and D, `w.first = null` before `doAction`, so the arrows go and the pad
+  idles until the next tap). `openSlidePreview` / `slideSteps` are gone; the preview machinery stays for the
+  cards. D's pad moved out of the strip into `#w-below`, a flex row shared with `#w-bag` (25 Dec: above the
+  legend, between the board and the strip, in portrait and in the landscape grid): the pad at the right
+  (`justify-content: flex-end`), the bag's letters filling the left (narrower, so taller; under D the bag is
+  on from the board's start, `w.showBag = padOn()`, and joins when D is chosen mid-game, `syncControls`;
+  `.word-screen.pad #w-bag` is tighter so the row stays the pad's height); landscape gives the row the old
+  `bag` grid area; `--below` 96px.
   Tile menu C (`inline`, `.tilemenu.tiles.inline .tm-chev`): A's tiles with the arrow level with the letter,
   8px in from the edge. GridBot: the leaderboard shows nothing of a day this device has not played (5b
   below covers the whole list), the walk-through opens straight at turn 1 and plays each step as the game
   would (`animateStep`: lock-pop with the word's points floating from `#w-bot-float`, `animateMoves` for a
-  slide, `animateAction` for a swap, nudge or draw, `wild-pop`, the game's sounds; Prev just repaints), the
+  slide, `animateAction` for a swap, nudge or draw, `wild-pop`, the game's sounds; 25 Dec: Prev plays too), the
   sheet body is a fixed `min(92dvh, 600px)` so every page is the same height, and a last page ('Final
   score') keeps the board and lays out `scoreRows(lastState, 'twist')` as `.rs-tile`s with the total
   (`view.final`; a line the current word list cannot replay to its end keeps the old one-line figure on its
@@ -512,6 +515,46 @@ player's outbox and is retried later (the plain scores and the daily grids still
   Engine: `replayBot`'s `pointsOf` takes the placing `bestLockable` chose (highest lockValue), and a draw
   of expectation 0 is no move. `#lb-play-text` is a `role="status"`; `dayPhrase` in js/ui.js lowercases
   only Today's / Yesterday's.
+- 25 Dec: the follow-ups. Slide controls D's row (`#w-below`: the bag's letters, the pad) sits between the
+  board and the legend now, in portrait and in the landscape grid (`bag` before `strip` in the areas), and
+  the bag is on from the board's start under D (`w.showBag = padOn()`; `syncControls` turns it on when D
+  is chosen mid-game; the header's bag button still toggles it, and the choice is kept on the board as
+  `game.bagOff`, so a resume keeps the list as it was left); under a card's panel the whole row hides
+  (`--below` is the board's then); `.word-screen.pad #w-bag` is a little
+  tighter so the list beside the pad stays about the pad's height. B and D let the tapped tile go with the
+  step (`onArrow` clears `w.first` before `doAction`; `doAction`'s `keep` is gone): the arrows go, the pad
+  idles, a tap picks again; when the keyboard's focus was on the arrow or sector pressed, it follows the
+  tile where the step took it, so Enter picks it again. The tutorial, the rulebook's Slide bullet and the README say so. GridBot's
+  records are computed ahead for today and yesterday once played (`prefetchGridBot` from `showHome`, beside
+  the leaderboard's `prefetch`; `ensureGridBot` still dedupes through `w.botRuns`), so the leaderboard's
+  GridBot row is there the moment the sheet opens rather than popping in after the worker; earlier days
+  still compute on their first look. Records carry `BOT_RECORD_VERSION` (2, in js/wordbot.js): a record
+  written before the version existed (the 23–24 Dec builds; only the 23 Dec 22:21 build's lines lacked
+  draws and wilds, the next build's already had them) is ignored and played again on its next look, mostly
+  to the same line; `ensureGridBot` saves over such a record (saving only into an empty slot left the old one
+  in place and the worker looping). The home-screen prefetch stands down without a module worker
+  (`w.botWorkerDown` after a worker error): a main-thread run there would stall the home screen. The walk-through: `renderText`
+  (the page's words) runs before the board moves, so the line and reason show with the animation, not
+  after it (`showPage`); every page change to a replayed page plays its step, Prev as well as Next, from
+  the board before it; a press while a step plays cuts it (`animRun++`, `animating = false`) and the next
+  page shows at once, its board painted after the cut step's last touches (`await anim`, the running
+  animation's promise; `pageSeq` drops a stale continuation); the final page sounds the board's end as the
+  game does for a daily (`endSound`: `fanfare` for a full board, else the closing `lock` thud; a line whose tail
+  cannot be shown reads its end off the record's locks, `recordFilled`); and
+  `paint` marks the twist on the mini board with `markTwist` (js/board.js, shared with `renderBoard`:
+  ×2/×3 squares, +5 stickers, W×2/W×3 tiles, the Bonus Line's underline). Probes: .scratch/controls.cjs
+  and controls-cd.cjs (the tile let go, the bag on from the start beside the pad), .scratch/padfit.cjs
+  (the row above the legend at three sizes and in landscape), .scratch/gridbot.cjs (words before the
+  step, Prev animates, a mid-step press, the twist's badges), .scratch/botprefetch.cjs (today and
+  yesterday computed at boot, an older record replaced after one run, the row there on open, nothing
+  with GridBot off), .scratch/behave-bd.cjs (from the review: B and D after the step by pointer and
+  keyboard, a refused press, the bag's state across a resume, a card's panel under D, the finishing step).
+  The review of this batch (three finders, three verifiers, eleven findings, all confirmed) gave the
+  record save over an older version, the prefetch standing down without a worker, the whole row hiding
+  under a card's panel, the keyboard's focus following the tile, the bag's choice kept on the board, a
+  tail line's end read off the record, and the 'under the legend' wording in the rulebook, the tutorial
+  and two comments. GridBot draws on two days of the archive only (14 Dec, turn 18; 22 Dec, turn 24):
+  a draw wins only when the bag's expectation beats every move, rare by design.
 
 ## The background checks (all findings now verified)
 

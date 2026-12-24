@@ -13,11 +13,11 @@
 
 import { randomSeed } from './rng.js';
 import { gameSlot } from './game.js';
-import { dailyKey, dailySpec, shiftDay, isDailyKey, dayPossessive, applyDailyTwist, twistTag, TWIST_BY_ID, pickTwist } from './daily.js';
+import { dailyKey, dailySpec, shiftDay, isDailyKey, dayPossessive, applyDailyTwist, twistTag, TWIST_BY_ID, pickTwist, dailyRecords, dayPlayed } from './daily.js';
 import { initBotWalk } from './botwalk.js';
 import { CHALLENGE_BY_ID, challengeState, passes, marathonState, marathonPlay, marathonNext, TIER_NAMES } from './challenges.js';
 import { openSheet, closeSheet, trapTab } from './sheet.js';
-import { buildBoardSkeleton, tileIn, tileStep, animateAction, animateMoves, beginMoves, removeGhosts, clearTileEffects, wait, ANIM_MS } from './board.js';
+import { buildBoardSkeleton, tileIn, tileStep, animateAction, animateMoves, beginMoves, removeGhosts, clearTileEffects, markTwist, wait, ANIM_MS } from './board.js';
 import {
   CARD_BY_ID, FAMILIES, cardText, cardCost, emptyPerk, newPerkRun, beginLevel, goldForPass, playBlock, rotateBlocks,
   rotateRing, bigNudgeOptions, peekDraws, applyPerkAction, powerPairCells, perkSummary, perkLabel, shopOrder, shopBuyBlock, shopTake,
@@ -28,7 +28,7 @@ import {
   turnLimit, gridOfState, WILD, LETTERS, COVERAGE_TARGET, WILD_COST, SIZES, fullCoverTurnBonus, isBoardFull, FULL_COVER_TURN_BONUS,
   COVERAGE_LADDER, MAX_WILDS, moveRefusal, LENGTH_BONUS, extrasTotal,
 } from './words.js';
-import { botPlay, botDaily, replayBot, expandSteps, goalFor, targetBotScore, closestToTarget, CANDIDATE_BOARDS } from './wordbot.js';
+import { botPlay, botDaily, replayBot, expandSteps, goalFor, targetBotScore, closestToTarget, CANDIDATE_BOARDS, BOT_RECORD_VERSION } from './wordbot.js';
 import {
   RELIC_BY_ID, KINDS, KIND_ORDER, newRelicRun, beginRelicLevel, relicGoal, ensureOffer, offerPending as relicOfferPending, pickRelic, unpickRelic, relicBlock, relicName, relicText,
   placementText, levelNotes, netCatches, timeBankAfterPass, changeableLetters,
@@ -167,7 +167,7 @@ export function initWordMode(ctx) {
   const tileEl = (cell) => tileIn(boardEl, cell);
   const practiceOption = () => !!(ctx.store.settings && ctx.store.settings.practice);
   const wordsOption = () => !!(ctx.store.settings && ctx.store.settings.showWords); // practice mode's word list
-  const SLIDE_OPTIONS = ['flick', 'arrows', 'tap', 'two', 'pad']; // Settings › Slide controls: Default (flick a tile), A (arrow buttons round the board), B (a tapped tile's arrows, one step a press), C (arrows at the right and the foot only), D (a tapped tile's row or column by a four-way pad under the legend, one step a press)
+  const SLIDE_OPTIONS = ['flick', 'arrows', 'tap', 'two', 'pad']; // Settings › Slide controls: Default (flick a tile), A (arrow buttons round the board), B (a tapped tile's arrows, one step a press), C (arrows at the right and the foot only), D (a tapped tile's row or column by a four-way pad between the board and the legend, one step a press)
   const slideOption = () => (ctx.store.settings && SLIDE_OPTIONS.includes(ctx.store.settings.slide) ? ctx.store.settings.slide : 'flick');
   const arrowsOn = () => slideOption() !== 'flick'; // the flick is off: a line moves by its arrows, and any movement of a tile onto a neighbour is a swap
   const sideBySideLayout = () => matchMedia('(orientation: landscape) and (min-width: 640px)').matches; // the landscape layout: the panel beside the board, where the result card docks
@@ -270,6 +270,7 @@ export function initWordMode(ctx) {
             // already gone
           }
           w.worker = null;
+          w.botWorkerDown = true; // the prefetch stands down; on-demand runs fall back to the main thread
           for (const p of jobs) p.inline().then(p.resolve);
         };
       }
@@ -287,10 +288,10 @@ export function initWordMode(ctx) {
   // GridBot: the computer's line on each daily grid (Settings), computed once a day, kept per day
 
   const gridBotOn = () => !ctx.store.settings || ctx.store.settings.gridBot !== false;
-  /** The stored record for a day, or null. A record, once kept, is never computed again: it is the line the player saw. */
+  /** The stored record for a day, or null. A record, once kept, is never computed again while the engine's version matches: it is the line the player saw. */
   function gridBotRecord(day) {
     const rec = ctx.store.word.gridBot && ctx.store.word.gridBot[day];
-    return rec && rec.v === 1 && typeof rec.score === 'number' && Array.isArray(rec.steps) ? rec : null;
+    return rec && rec.v === BOT_RECORD_VERSION && typeof rec.score === 'number' && Array.isArray(rec.steps) ? rec : null; // an older engine's line is played again
   }
   /** The record for a day; with none, GridBot plays the day now (off the main thread) and the card and the sheet are refreshed when it lands. */
   function gridBot(day) {
@@ -304,15 +305,21 @@ export function initWordMode(ctx) {
     w.botRuns.add(day);
     runDailyBot(day).then((rec) => {
       w.botRuns.delete(day);
-      if (!rec || rec.key !== day || typeof rec.score !== 'number') return;
+      if (!rec || rec.key !== day || rec.v !== BOT_RECORD_VERSION || typeof rec.score !== 'number' || !Array.isArray(rec.steps)) return; // the card and the sheet are left as they are: another run would only fail the same way
       ctx.store.word.gridBot ||= {};
-      if (!ctx.store.word.gridBot[day]) {
+      if (!gridBotRecord(day)) { // an older engine's record, or none, gives way; a current one (none can have landed: botRuns holds the day) stays
         ctx.store.word.gridBot[day] = rec;
         ctx.saveStore(ctx.store);
       }
       syncGridBot();
       if (ctx.leaderboard && ctx.leaderboard.gridBotReady) ctx.leaderboard.gridBotReady(day);
     });
+  }
+  /** GridBot's records for the days the leaderboard opens on (today and yesterday), computed ahead for the days this device has played, so the row is there the moment the sheet opens. */
+  function prefetchGridBot(days) {
+    if (!gridBotOn() || typeof Worker === 'undefined' || w.botWorkerDown) return; // on the main thread the run would stall the home screen: those devices compute on demand, as before
+    const recs = dailyRecords(ctx.store.word);
+    for (const day of days) if (isDailyKey(day) && dayPlayed(recs, day)) ensureGridBot(day); // the worker takes them one after the other
   }
   /** The result card's GridBot line: the figure against the player's, a tap for the walk-through; 'playing' while the line is computed. */
   function syncGridBot() {
@@ -585,7 +592,7 @@ export function initWordMode(ctx) {
     w.over = false;
     w.first = null;
     w.pending = null;
-    w.showBag = false;
+    w.showBag = padOn() && !(w.game && w.game.bagOff); // under Slide controls D the bag's letters share the pad's row from the start (unless this board's player closed them)
     cancelGesture();
     clearTimeout(w.finishTimer);
     w.finishTimer = null;
@@ -723,22 +730,6 @@ export function initWordMode(ctx) {
     }
   }
 
-  /** The small badge on a tile with a letter square (×2, ×3) or a sticker (+5); none clears it. */
-  function setBadge(tile, text, cls) {
-    let b = tile.querySelector('.pbadge');
-    if (!text) {
-      if (b) b.remove();
-      return;
-    }
-    if (!b) {
-      b = document.createElement('span');
-      b.setAttribute('aria-hidden', 'true');
-      tile.appendChild(b);
-    }
-    b.className = `pbadge ${cls}`;
-    b.textContent = text;
-  }
-
   function renderBoard() {
     const pv = previewView(); // a card's choice on show: the board draws that state, its cells ringed
     const st = pv && pv.state ? pv.state : w.game.state;
@@ -760,17 +751,11 @@ export function initWordMode(ctx) {
       t.classList.toggle('region', !!pendingCells && pendingCells.has(i));
       t.classList.toggle('first-pick', w.first === i);
       t.classList.toggle('inert', inert);
-      const sq = pk && pk.squares && pk.squares[i];
-      const stick = pk && pk.stickers && pk.stickers[i];
-      const dw = !!pk && pk.doubleWord !== null && pk.doubleWord !== undefined && Number(pk.doubleWord) === i; // the Double Word relic's tile
-      const tw = !!pk && pk.tripleWord !== null && pk.tripleWord !== undefined && Number(pk.tripleWord) === i; // the daily Double Word twist's W×3 tile
-      setBadge(t, sq ? `×${sq}` : stick ? `+${stick}` : dw ? 'W×2' : tw ? 'W×3' : '', sq ? `sq${sq}` : stick ? 'sticker' : 'dw');
-      t.classList.toggle('bline', !!pk && !!pk.bonusLine && (pk.bonusLine.axis === 'row' ? rowOf(i) : colOf(i)) === pk.bonusLine.index); // the Bonus Line relic's line
+      const extra = markTwist(t, pk, i, grid().size); // the twist's badge and the Bonus Line, as the walk-through draws them too
       t.classList.toggle('perk-ok', !!valid && valid.has(i));
       t.classList.toggle('perk-picked', !!w.perk && w.perk.picked.includes(i));
       t.classList.toggle('hinted', !!hint && hint.cells.includes(i));
       t.classList.toggle('preview-on', !!pv && !!pv.cells && pv.cells.includes(i));
-      const extra = sq ? `, letter ×${sq}` : stick ? `, +${stick} when locked` : dw ? ', Double Word tile' : tw ? ', Triple Word tile' : '';
       t.setAttribute('aria-label', `Row ${rowOf(i) + 1} column ${colOf(i) + 1}: ${st.board[i] === WILD ? 'wild' : st.board[i]}${locked ? ', locked' : ''}${extra}`);
     }
     boardEl.classList.toggle('frozen', goalReached() && !w.over);
@@ -787,7 +772,12 @@ export function initWordMode(ctx) {
     frameEl.classList.toggle('on', frameWanted());
     frameEl.classList.toggle('tap', opt === 'tap');
     frameEl.classList.toggle('two', opt === 'two');
-    $('#screen-word').classList.toggle('pad', opt === 'pad'); // the pad's row in the strip, and the board's room for it
+    $('#screen-word').classList.toggle('pad', opt === 'pad'); // the pad's row above the legend, and the board's room for it
+    if (opt === 'pad' && w.game && !w.over && !w.showBag && !w.game.bagOff) { // D chosen mid-game: the bag joins the pad's row (unless this board's player closed it)
+      w.showBag = true;
+      renderBag();
+      renderHud();
+    }
     $('#w-legend-slide').innerHTML = opt === 'flick' ? 'Flick<small>slide</small>' : opt === 'pad' ? 'Pad<small>slide</small>' : 'Arrows<small>slide</small>'; // one word: the row has no room for more at phone widths
     const menu = $('#w-tilemenu');
     menu.classList.toggle('tiles', menuOption() !== 'words');
@@ -852,12 +842,24 @@ export function initWordMode(ctx) {
       say('That line is locked in place', 'bad');
       return;
     }
-    if (slideOption() === 'arrows' || slideOption() === 'two') return doAction({ type: 'slide', axis, index, dir });
-    w.pending = null;
-    return doAction({ type: 'slide', axis, index, dir }, w.first); // B and D: one step a press; the tapped tile stays picked where the step took it, for the next
+    const action = { type: 'slide', axis, index, dir };
+    if (slideOption() === 'tap' || slideOption() === 'pad') { // B and D: one step a press, and the tapped tile is let go with it (a tap picks it again for another)
+      const control = document.activeElement && (document.activeElement.closest('#w-frame') || document.activeElement.closest('#w-dpad'));
+      const moved = control && w.first !== null ? slideMoves(w.game.state, action).find((m) => m.from === w.first) : null; // the arrow or sector that has the keyboard's focus goes with the pick
+      const to = control && w.first !== null ? (moved ? moved.to : w.first) : null; // a locked pick stays where it is
+      w.pending = null;
+      w.first = null;
+      const done = doAction(action);
+      if (to !== null) done.then(() => { // the focus follows the tile, so Enter can pick it again (the control it sat on is hidden or disabled now)
+        const a = document.activeElement;
+        if (!a || a === document.body || !a.isConnected || a.disabled || getComputedStyle(a).visibility === 'hidden') { const t = $(`#wboard .tile[data-cell="${to}"]`); if (t) t.focus({ preventScroll: true }); }
+      });
+      return done;
+    }
+    return doAction(action);
   }
 
-  /** Slide controls D: the four-way pad under the legend. Shown while D is on and the board live; its sectors work once a tile is tapped (its row and column); a sector is dimmed when its line cannot slide. */
+  /** Slide controls D: the four-way pad between the board and the legend. Shown while D is on and the board live; its sectors work once a tile is tapped (its row and column); a sector is dimmed when its line cannot slide. */
   function syncPad() {
     const pad = $('#w-dpad');
     const on = padOn() && !!w.game && !w.over;
@@ -1899,7 +1901,7 @@ export function initWordMode(ctx) {
     return Object.assign(snapshotForUndo(state), { card: id, bought: id, paid }, record ? { record: true } : {});
   }
 
-  async function doAction(action, keep = null) {
+  async function doAction(action) {
     if (!canInteract()) {
       renderBoard(); // drop any drag or preview visuals
       return;
@@ -1942,12 +1944,6 @@ export function initWordMode(ctx) {
     }
     if (action.type === 'boggle') say(`Boggle! ${(next.lastRedraw || []).length} tiles redrawn`, 'good', 2200);
     afterTurn(next, 0);
-    if (keep !== null && canInteract()) { // Slide controls B and D: the tile picked for the slide stays picked where the step took it (not when the board is finishing)
-      const moved = action.type === 'slide' ? slideMoves(before, action).find((m) => m.from === keep) : null;
-      w.first = moved ? moved.to : keep;
-      renderBoard();
-      renderStrip();
-    }
   }
 
   /** Boggle's show: the tray rattles while every redrawn tile spins to its new letter. */
@@ -4179,6 +4175,10 @@ export function initWordMode(ctx) {
   });
   $('#w-bag-btn').addEventListener('click', () => {
     w.showBag = !w.showBag;
+    if (w.game && !w.over) { // the choice is the board's: a resume under D keeps the list as it was left
+      w.game.bagOff = !w.showBag;
+      persist();
+    }
     renderHud();
     renderBag();
   });
@@ -4340,5 +4340,5 @@ export function initWordMode(ctx) {
   });
   window.addEventListener('resize', positionMenu);
 
-  return { start, prefetch, state: w, render: renderAll, syncControls, gridBot, openBotWalk, syncGridBot };
+  return { start, prefetch, state: w, render: renderAll, syncControls, gridBot, prefetchGridBot, openBotWalk, syncGridBot };
 }

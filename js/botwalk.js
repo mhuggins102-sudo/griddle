@@ -3,8 +3,8 @@
 // replayBot), and a last page with the score broken down as a result card does. Opened from the result card
 // of a finished daily grid and from the GridBot row at the foot of the day's leaderboard.
 import { openSheet, closeSheet, trapTab } from './sheet.js';
-import { buildBoardSkeleton, tileIn, animateAction, animateMoves, removeGhosts, clearTileEffects, wait } from './board.js';
-import { letterValue, slideMoves, WILD, WILD_COST } from './words.js';
+import { buildBoardSkeleton, tileIn, animateAction, animateMoves, removeGhosts, clearTileEffects, markTwist, wait } from './board.js';
+import { letterValue, slideMoves, isBoardFull, WILD, WILD_COST } from './words.js';
 import { dayPossessive } from './daily.js';
 import { play } from './sound.js';
 
@@ -28,6 +28,8 @@ export function initBotWalk() {
   let index = 1; // i shows the board after step i; pages() + 1 is the final page when there is one
   let animating = false;
   let animRun = 0;
+  let anim = Promise.resolve(); // a swap, nudge or draw playing: its face writes land late, so a page change waits for them before repainting (a lock, slide or wild is cut at once)
+  let pageSeq = 0;
 
   function makeLetterFace() {
     const face = document.createElement('div');
@@ -144,7 +146,12 @@ export function initBotWalk() {
     return `${parts.join(', ')}.`;
   }
 
-  /** Draw a board on the tiles (locked cells, and a step's cells outlined). */
+  /** Whether the record's locks filled the board: the end of a line whose tail cannot be shown is read off the record, not the last board shown. */
+  const recordFilled = () => new Set(view.rec.steps.filter((s) => Array.isArray(s) && s[0] === 'L' && Array.isArray(s[2])).flatMap((s) => s[2])).size >= view.size * view.size;
+  /** The board's end as the game sounds it for a daily: a fanfare for a full board, else the closing thud. */
+  const endSound = (st) => play(isBoardFull(st) || recordFilled() ? 'fanfare' : 'lock');
+
+  /** Draw a board on the tiles (locked cells, the twist's badges and line as the game board has them, and a step's cells outlined). */
   function paint(st, marked = []) {
     removeGhosts(boardEl);
     st.board.forEach((ch, i) => {
@@ -155,6 +162,7 @@ export function initBotWalk() {
       t.classList.toggle('wild', ch === WILD);
       t.classList.toggle('demo-word', marked.includes(i));
       t.classList.remove('first-pick');
+      markTwist(t, st.perk || null, i, view.size);
     });
   }
 
@@ -164,11 +172,11 @@ export function initBotWalk() {
     if (off && document.activeElement === prev) $('#w-bot-next').focus(); // a disabled button drops the focus to the body
     prev.disabled = off;
     $('#w-bot-next').textContent = index >= lastPage() ? 'Done' : 'Next ▶';
-    sheet.setAttribute('aria-busy', animating ? 'true' : 'false'); // the buttons stay enabled (and focused) while a step plays; a press meanwhile is ignored
+    sheet.setAttribute('aria-busy', animating ? 'true' : 'false'); // the buttons stay enabled (and focused) while a step plays; a press meanwhile cuts to the next page
   }
 
-  /** The page for `index`: the board as the step left it, the step's line and reason, or the final page's breakdown. */
-  function render() {
+  /** The words of page `index`: the turn, the score after its step, what the step did and why; on the final page the tally. The board is painted apart (showPage, animateStep). */
+  function renderText() {
     const { states, steps: done, tail, rec, final } = view;
     const total = pages();
     const turns = totalTurns();
@@ -181,7 +189,6 @@ export function initBotWalk() {
     const end = $('#w-bot-end');
     const tally = $('#w-bot-tally');
     if (onFinal) {
-      paint(final.state);
       $('#w-bot-count').textContent = 'Final score';
       $('#w-bot-score').textContent = plural(turns, 'turn');
       text.hidden = why.hidden = true;
@@ -198,23 +205,46 @@ export function initBotWalk() {
       totalTile.className = 'rs-tile total';
       totalTile.innerHTML = `<b>${rec.score}</b><small>Total</small>`;
       tally.appendChild(totalTile);
-      syncButtons();
       return;
     }
     text.hidden = why.hidden = false;
     tally.hidden = true;
     const s = replayed ? done[index - 1] : tail[index - done.length - 1];
-    if (replayed) paint(states[index], markedCells(s));
     $('#w-bot-count').textContent = `${turnLabel(index)} of ${turns}`;
     $('#w-bot-score').textContent = `Score ${s.score}`;
     text.textContent = stepText(s, replayed ? states[index - 1] : null, replayed ? states[index] : null);
     why.textContent = stepWhy(s, replayed ? states[index] : null);
     end.hidden = !!final || index !== total; // without a final page (the line could not be replayed to its end), the last turn carries the figure
     if (!end.hidden) end.textContent = view.broken ? `The rest of GridBot’s line could not be read. It finished on ${rec.score}.` : `Final score ${rec.score} in ${plural(turns, 'turn')}${rec.banked !== undefined ? `, ${rec.banked} of it banked` : ''}.`;
-    syncButtons();
   }
 
-  /** Step i (from the board before it, already painted) as a player's move would look and sound, then its page. */
+  /**
+   * Page `index`: its words at once, then its board. A replayed step plays from the board before it, Prev or
+   * Next alike; the final page plays the board's end as the game sounds it. A step still playing is cut, and
+   * its last touches (a face set mid-flip) are waited for before the board is painted again.
+   */
+  async function showPage() {
+    const seq = ++pageSeq;
+    $('#w-bot-float').replaceChildren(); // a word's points never outlive its page
+    renderText();
+    if (animating) {
+      animRun++;
+      animating = false;
+    }
+    syncButtons();
+    await anim;
+    if (seq !== pageSeq || !view || sheet.hidden) return; // another page was asked for meanwhile, or the sheet closed
+    const { states, steps: done, final } = view;
+    if (final && index === pages() + 1) {
+      paint(final.state);
+      endSound(final.state);
+    } else if (index <= done.length) {
+      paint(states[index - 1]); // the board before the step, then the step plays
+      animateStep(index);
+    } else if (!final && index === pages()) endSound(states[done.length]); // the last page of a line whose end could not be shown
+  }
+
+  /** Step i (from the board before it, already painted) as a player's move would look and sound, then the board as it left it. */
   async function animateStep(i) {
     const run = ++animRun;
     const alive = () => run === animRun && !!view && !sheet.hidden;
@@ -224,42 +254,43 @@ export function initBotWalk() {
     animating = true;
     syncButtons();
     const motion = reduceMotion() ? 0 : 1;
+    let played;
     if (s.t === 'lock') {
       play('lock');
       s.cells.forEach((c, k) => setTimeout(() => {
         if (alive()) tileEl(c).classList.add('lock-pop', 'locked');
       }, k * LOCK_STAGGER_MS * motion));
       floatAt(s.cells[Math.floor(s.cells.length / 2)], `${s.w} +${s.pts}`, 'good');
-      await wait(motion ? 420 + s.cells.length * LOCK_STAGGER_MS : 0);
+      played = wait(motion ? 420 + s.cells.length * LOCK_STAGGER_MS : 0);
     } else if (s.t === 'slide') {
       play('slide');
-      await animateMoves(boardEl, slideMoves(before, s.m));
+      played = animateMoves(boardEl, slideMoves(before, s.m)); // paint() clears the moving tiles and ghosts, so a cut needs no wait
     } else if (s.t === 'wild') {
       play('wild');
       const t = tileEl(cellOf(s.m.r, s.m.c));
       setFace(t, WILD);
       t.classList.add('wild-pop', 'wild');
-      await wait(motion ? 500 : 0);
+      played = wait(motion ? 500 : 0);
     } else {
       play(s.t === 'nudge' ? (s.m.delta === -1 ? 'nudgeDown' : 'nudge') : s.t); // swap, draw
-      await animateAction(boardEl, s.m, before.board, after.board, setFace);
+      played = animateAction(boardEl, s.m, before.board, after.board, setFace);
+      anim = played;
     }
+    await played;
     if (!alive()) return;
     animating = false;
-    render();
+    paint(after, markedCells(s));
+    if (!view.final && i === pages()) endSound(after); // the last page of a line whose end could not be shown
+    syncButtons();
   }
 
   function step(d) {
-    if (!view || animating) return;
+    if (!view) return;
     const next = index + d;
     if (next < 1) return;
     if (next > lastPage()) return close();
     index = next;
-    $('#w-bot-float').replaceChildren(); // a word's points never outlive its page
-    if (d > 0 && next <= view.steps.length) {
-      paint(view.states[next - 1]); // the board before the step, then the step plays
-      animateStep(next);
-    } else render();
+    showPage();
   }
 
   function open(v) {
@@ -272,10 +303,7 @@ export function initBotWalk() {
     resetPage();
     openSheet(sheet);
     $('#w-bot-next').focus();
-    if (v.steps.length) {
-      paint(v.states[0]);
-      animateStep(1); // straight into turn 1
-    } else render();
+    showPage(); // straight into turn 1
   }
 
   /** The page's chrome as turn 1 finds it (the last visit may have left the final page's tally or the notice). */
@@ -293,6 +321,7 @@ export function initBotWalk() {
   function close() {
     if (sheet.hidden) return;
     animRun++;
+    pageSeq++;
     animating = false;
     closeSheet(sheet);
     view = null;

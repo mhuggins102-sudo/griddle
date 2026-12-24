@@ -224,11 +224,11 @@ export function initTutorial() {
     const slideHow = opts.slide === 'two'
       ? '<p><strong>Press the arrow</strong> at the right end of a row, or under a column. The whole line moves one step that way and the tile pushed off the end wraps round to the start, so a few presses bring it back the other way. Dragging a tile swaps instead.</p>'
       : opts.slide === 'pad'
-        ? '<p><strong>Tap</strong> a tile, then <strong>press the pad</strong> under the legend: left or right moves its row one step, up or down its column. Each press is one turn, and the tile stays picked where it went, ready for the next. The tile pushed off the end wraps round to the start.</p>'
+        ? '<p><strong>Tap</strong> a tile, then <strong>press the pad</strong> between the board and the legend: left or right moves its row one step, up or down its column. Each press is one turn and lets the tile go; tap a tile again for another step. The tile pushed off the end wraps round to the start.</p>'
       : opts.slide === 'arrows'
       ? '<p><strong>Press an arrow</strong> at the end of a row or column. The whole line moves one step and the tile pushed off the end wraps round to the start. Dragging a tile swaps instead.</p>'
       : opts.slide === 'tap'
-        ? '<p><strong>Tap</strong> a tile, then <strong>press an arrow</strong> at the end of its row or column: the line moves one step, one turn, and the tile stays picked where it went, ready for the next. The tile pushed off the end wraps round to the start.</p>'
+        ? '<p><strong>Tap</strong> a tile, then <strong>press an arrow</strong> at the end of its row or column: the line moves one step, one turn, and the arrows go until the next tap. The tile pushed off the end wraps round to the start.</p>'
         : '<p><strong>Flick</strong> a row or column: a quick swipe of any of its tiles, letting go while your finger is still moving. The whole line moves one step and the tile pushed off the end wraps round to the start. A slow drag swaps instead, as does a tile held a moment before it moves.</p>';
     return [
       {

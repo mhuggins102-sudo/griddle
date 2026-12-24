@@ -44,6 +44,8 @@ export function closestToTarget(results, target) {
 
 /** The daily bot's vocabulary: the 8000 most common words of the list (the goal bot plays the whole common tier). */
 export const DAILY_WORD_RANK_CAP = 8000;
+/** Bumped when the engine's play changes enough that a stored line should be played again (2: draws and wilds considered); a record from an older engine is recomputed on its next look. */
+export const BOT_RECORD_VERSION = 2;
 
 /**
  * Whether the bot may play a word: it must be in the dictionary's common tier (everyday words, so goals stay
@@ -457,7 +459,7 @@ export function replayBot(state0, compact, dict) {
 }
 
 /**
- * GridBot's line for a day's grid, as stored and shared: { v: 1, dict, key, size, twist, score, banked,
+ * GridBot's line for a day's grid, as stored and shared: { v: BOT_RECORD_VERSION, dict, key, size, twist, score, banked,
  * perkPoints, line, steps }, steps compact (compactSteps) and dict the word list's version. The bot plays
  * the day's board with the DAILY_WORD_RANK_CAP vocabulary. On a twisted day it plays two lines: one aware
  * of the twist (the perk record on the board, so it steers for the twist's points) and one blind to it
@@ -491,5 +493,5 @@ export function botDaily(key, dict, opts = {}) {
       if (score > best.score) best = { line: 'plain', score, banked: end.score, perkPoints: end.perkPoints || 0, steps: compactSteps(replayed.steps) };
     }
   }
-  return { v: 1, dict: DICT_VERSION, key, size: spec.size, twist: spec.twist || null, score: best.score, banked: best.banked, perkPoints: best.perkPoints, line: best.line, steps: best.steps };
+  return { v: BOT_RECORD_VERSION, dict: DICT_VERSION, key, size: spec.size, twist: spec.twist || null, score: best.score, banked: best.banked, perkPoints: best.perkPoints, line: best.line, steps: best.steps };
 }
