@@ -196,6 +196,11 @@
           <button id="w-advance" class="btn btn-primary btn-advance" hidden>Next level ▸</button>
         </div>
         <div id="w-rule" class="rule-line" hidden><b id="w-rule-name"></b><span id="w-rule-text"></span></div>
+        <!-- the guided first game's card: the step asked for, and Next on the pages that explain -->
+        <div id="w-coach" class="coach" role="region" aria-label="Tutorial" aria-live="polite" hidden>
+          <div class="coach-body"><span id="w-coach-step" class="coach-step">Step 1 of 12</span><p id="w-coach-text" class="coach-text"></p></div>
+          <button id="w-coach-next" class="btn btn-small btn-primary" hidden>Next</button>
+        </div>
         <div id="w-locked" class="locked-line" aria-label="Locked words"></div>
       </div>
 
@@ -615,7 +620,7 @@
                 <li><strong>Wild</strong> (two turns, so it needs two turns left, and only once per board): press and hold a <em>locked</em> tile and choose ★. A wild tile reads as any letter in any word but scores no points itself.</li>
               </ul>
               <p>In <strong>Practice mode</strong> (settings), the <strong>Undo</strong> button in the header takes back your moves and locks one at a time, as far back as you like. It cannot go back past a Draw, since the draw was random<span class="perk-only">, or past a perk card you played</span>. With Practice mode off there is no undo. The board is scored the moment the last turn is spent, the last tile is locked or, with a goal on show, the goal is reached.</p>
-              <p>The <strong>?</strong> button during a game opens a step-by-step tutorial that shows each move on a board.</p>
+              <p><strong>Play the tutorial</strong> (the button under these rules) starts a guided first game: a small board that asks for each kind of move in turn, then leaves the rest of the turns to you; it counts for nothing. The <strong>?</strong> button during a game opens a step-by-step tutorial that shows each move on a board.</p>
             </div>
           </details>
           <details class="chapter">
@@ -712,8 +717,22 @@
         </div>
         </div>
         <div class="sheet-foot btn-row">
-          <button id="btn-help-tutorial" class="btn">Watch the tutorial</button>
+          <button id="btn-help-tutorial" class="btn">Play the tutorial</button>
           <button id="btn-help-done" class="btn btn-primary">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- A new player's first board: the guided game offered first -->
+    <div id="tut-offer" class="sheet" role="dialog" aria-modal="true" aria-labelledby="tut-offer-title" hidden>
+      <div class="sheet-body">
+        <div class="sheet-head"><h2 id="tut-offer-title">New here?</h2><button id="tut-offer-close" class="btn btn-icon" aria-label="Close">✕</button></div>
+        <div class="sheet-scroll">
+          <p class="hint">Play the tutorial first: a guided game on a small board that asks for each kind of move in turn, then leaves the rest of the turns to you. It takes a couple of minutes and counts for nothing. It is always there under How to play.</p>
+        </div>
+        <div class="sheet-foot resume-foot">
+          <button id="tut-offer-play" class="btn btn-primary btn-wide">Play the tutorial</button>
+          <button id="tut-offer-skip" class="btn btn-wide">Skip</button>
         </div>
       </div>
     </div>

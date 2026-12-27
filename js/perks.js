@@ -86,7 +86,7 @@ export function perkLabel(card) {
 }
 
 /** The scoring lines that belong to Relics (js/relics.js) or a daily twist (js/daily.js) rather than to a card. */
-const RELIC_LABELS = { heavy: 'Heavy Hitters', 'double-word': 'Double Word', 'triple-word': 'Triple Word', 'bonus-line': 'Bonus Line', 'premium-squares': 'Premium Squares' };
+const RELIC_LABELS = { heavy: 'Heavy Hitters', 'double-word': 'Double Word', 'triple-word': 'Triple Word', 'bonus-line': 'Bonus Line', 'premium-squares': 'Premium Squares', 'lesson-square': '×2 square' };
 
 /** The empty per-board perk record (state.perk). */
 export function emptyPerk() {

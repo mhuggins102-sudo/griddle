@@ -595,6 +595,35 @@ player's outbox and is retried later (the plain scores and the daily grids still
   damaged record), marks.cjs part two (the card's bar), settle.cjs parts two to four (the word list
   unreachable, an untouched daily, a pending start), gridbot.cjs counting pages in turns (a wild is two).
 
+- 27 Dec: the guided first game. How to Play's "Watch the tutorial" is "Play the tutorial" and starts
+  `ui.word.start(false, { mode: 'tutorial' })` (`startTutorial` in js/ui.js); a device's first board (any mode) no
+  longer opens the walk-through but the offer sheet `#tut-offer` ("New here?": Play the tutorial / Skip; ✕ and a tap
+  outside skip; `ctx.offerTutorial` from `startGame`'s end, `answerOffer` in js/ui.js), Play clearing the fresh board's
+  slot (untouched, a daily deals the same again) and either choice setting `tutorialSeen`; the twist dialog or run intro
+  follows a Skip as before. js/lesson.js holds the board (`LESSON_ROWS` READB / RUOTE / WNIEM / TSONE / SLAMP, chosen
+  so the slide makes BREAD, the swap ROUTE, the nudge M→N makes DEN down column 5 through two locked tiles, the
+  draw at seed 7 turns the W into an A for BRATS later, the wild on ROUTE's O makes R?N read RUN), `lessonPerk()`
+  (one ×2 square on cell 0, `squareCard` 'lesson-square', labelled '×2 square' in js/perks.js RELIC_LABELS and by
+  `extrasLabel`), `LESSON_STEPS` (kind move / lock / note; `text(opts, state)` HTML per Slide controls setting,
+  `short(opts)` the reminder, `cells` the tiles that ring) and the checks `lessonMatches(step, action)` /
+  `lessonLockMatches(step, cand)`. In js/wordui.js: `startGame` rewrites a tutorial's opts to the fixed board, draw
+  seed, size 5, no practice, no twist; `w.game.lesson = { step }`; `isLesson()`, `lessonStep()` (null once the twelve
+  are done), `lessonRefuse(step)` (shake, buzz, the reminder in the strip), `lessonAdvance()`; the gates in `doAction`
+  and `commitLock` (advance after the move lands) and in `onTileTap` (any lock tried during a step, the lesson's word
+  from its far end included, gets the reminder rather than "not in the word list": words read one way); Undo and
+  Boggle hidden during a step, `undo()` refusing; `renderCoach()` fills `#w-coach` (step n of 12, the text written once
+  per step so the live region reads it once, Next on a note; `w.coachKey`), `renderBoard` sets `.coach-target`;
+  `persist()` skips the lesson (js/game.js `gameSlot('tutorial')` is 'tutorialGame', never written); `finish` keeps it
+  out of `boards`, the history block, the leaderboard and the slot clearing, titles the card Tutorial done with "Tap a
+  figure for its breakdown · not counted", again = Play again (the handler starts the lesson afresh), no Share
+  (`showResult` takes `share: false`), no Replay. CSS: `.topcard .coach` (tinted, under the rule line; `grid-area: goal`
+  in the landscape panel), `.coach-target` pulse (`coachPulse`, off under reduced motion). The rulebook's Help
+  chapter names the button. Tests: test/lesson.test.js (the steps on the engine with the shipped list, the matching
+  checks, the wording per control). Probe: lesson.cjs (the offer on a first Daily and a first Free Play, Play / Skip /
+  ✕, the whole lesson under the default controls with every refusal, the free tail, ? still the walk-through, the
+  result card, nothing recorded or queued, Play again, How to Play's button with a daily saved, A's arrow wording and
+  refusal, landscape placement).
+
 ## The background checks (all findings now verified)
 
 Two workflows read the rulebook, the tutorial and the daily-grid commit and raised findings; a third
@@ -620,7 +649,7 @@ retry of a perk-run board (undoable() already refuses a draw snapshot).
 
 ## How to verify things here
 
-- `npm test` (136 node:test tests).
+- `npm test` (139 node:test tests).
 - Browser probes in `.scratch/*.cjs` (gitignored): start the dev server with `node tools/serve.js 8080`,
   then `node .scratch/<name>.cjs`; they print PASS/FAIL lines and screenshots next to themselves. The ones
   touched this session: leaderboard, tutorial, undo, endscreens, resultshots, round5, perks, search, shop,

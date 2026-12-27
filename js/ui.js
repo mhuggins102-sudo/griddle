@@ -207,7 +207,7 @@ async function boot() {
     gridBot: (day) => (ui.word ? ui.word.gridBot(day) : null), // GridBot's record for the day (computed when missing: the sheet is told when it lands)
     openBotWalk: (day) => ui.word && ui.word.openBotWalk(day),
   }); // Multi Round runs stay on the device: no level boards
-  ui.word = initWordMode({ store: ui.store, saveStore, showScreen, showHome, showChallenges, showToast, openHelp, openTutorial: (size, opts) => ui.tutorial.open(size, opts), leaderboard: ui.leaderboard });
+  ui.word = initWordMode({ store: ui.store, saveStore, showScreen, showHome, showChallenges, showToast, openHelp, openTutorial: (size, opts) => ui.tutorial.open(size, opts), offerTutorial, leaderboard: ui.leaderboard });
   showHome();
   // a link that names a grid (a shared board, a day's grid): read once, then the address is plain again
   const asked = parseShareLink(location.search, dailyKey());
@@ -1431,6 +1431,28 @@ function openHelp() {
   openSheet($('#help'));
 }
 
+/** The guided first game (js/lesson.js): How to Play's button, and the offer before a new player's first board. */
+function startTutorial() {
+  ui.store.settings.tutorialSeen = true; // the offer is for the first game only
+  saveStore(ui.store);
+  ui.word.start(false, { mode: 'tutorial' });
+}
+
+let offerAnswer = null; // the first game's offer in progress: its callbacks, answered once
+/** Before a new player's first board: Play the tutorial first, or Skip (✕ and a tap outside skip too). */
+function offerTutorial(callbacks) {
+  offerAnswer = callbacks;
+  openSheet($('#tut-offer'));
+}
+function answerOffer(choice) {
+  const cb = offerAnswer;
+  offerAnswer = null;
+  closeSheet($('#tut-offer'));
+  if (!cb) return;
+  if (choice === 'play') cb.onPlay();
+  else cb.onSkip();
+}
+
 function closeHelp() {
   closeSheet($('#help'));
 }
@@ -1514,11 +1536,13 @@ function wireEvents() {
   $('#btn-help-done').addEventListener('click', closeHelp);
   $('#btn-help-tutorial').addEventListener('click', () => {
     closeHelp();
-    const saved = ui.store.wordGame; // the saved game's mode, if any, so page 1 names the right one
-    const perks = saved ? !!(saved.perks && !saved.perks.retry) : ui.store.settings.freeMode === 'levels' && !relicsOn() && !ui.store.settings.practice; // the perk page for a saved run with cards, or when Multi Round (Gold) is what Play would start
-    const relics = saved ? !!saved.relics : ui.store.settings.freeMode === 'levels' && relicsOn();
-    const slide = slideSetting(); // the Slide page describes the controls in use
-    ui.tutorial.open(boardSize(), saved ? { slide, mode: saved.mode, goal: saved.goal, perks, relics, twist: saved.twist || null } : { slide, mode: ui.store.settings.freeMode === 'levels' ? 'levels' : 'free', perks, relics }); // no saved game: the mode Play would start
+    startTutorial();
+  });
+  $('#tut-offer-play').addEventListener('click', () => answerOffer('play'));
+  $('#tut-offer-skip').addEventListener('click', () => answerOffer('skip'));
+  $('#tut-offer-close').addEventListener('click', () => answerOffer('skip'));
+  $('#tut-offer').addEventListener('click', (e) => {
+    if (e.target === $('#tut-offer')) answerOffer('skip');
   });
   // the rules read as chapters: opening one closes the others, and its title snaps to the top of the sheet
   const chapters = document.querySelectorAll('#help .chapter');

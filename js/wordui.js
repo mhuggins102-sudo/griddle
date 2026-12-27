@@ -35,6 +35,8 @@ import {
 } from './relics.js';
 import { play } from './sound.js';
 import { encodeBoard, decodeBoard, shareLink, bagForBoard, renderShareCard } from './share.js';
+import { LESSON_BOARD, LESSON_DRAW_SEED, LESSON_SIZE, LESSON_STEPS, lessonPerk, lessonMatches, lessonLockMatches } from './lesson.js';
+import { cellKey } from './words.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -180,6 +182,20 @@ export function initWordMode(ctx) {
   const practiceLive = () => !!(w.game && w.game.practice && !NO_PRACTICE.has(w.game.mode) && practiceOption());
   /** Mamacita mode: practice mode's house rules (a word may lock on locked tiles alone; Boggle redraws every unlocked tile). */
   const mamacitaLive = () => practiceLive() && !!(ctx.store.settings && ctx.store.settings.mamacita);
+  /** The guided first game (js/lesson.js): a fixed board, never saved, recorded or posted; its scripted steps refuse any other move. */
+  const isLesson = () => !!(w.game && w.game.mode === 'tutorial');
+  /** The lesson's step in play, or null once the scripted part is done (the rest of the board is the player's). */
+  const lessonStep = () => (isLesson() && w.game.lesson && w.game.lesson.step < LESSON_STEPS.length ? LESSON_STEPS[w.game.lesson.step] : null);
+  const lessonOpts = () => ({ slide: slideOption() }); // the step's words follow the controls in use
+  /** A move other than the step's: refused, the reminder in the strip, the step's tiles shaken. */
+  function lessonRefuse(step) {
+    if (step.cells.length) shakeCells(step.cells);
+    play('buzz');
+    say(step.short(lessonOpts()), 'bad', 2800);
+  }
+  function lessonAdvance() {
+    if (isLesson() && w.game.lesson) w.game.lesson.step++;
+  }
   const isChallenge = () => !!(w.game && w.game.mode === 'challenge');
   const challenge = () => (isChallenge() && CHALLENGE_BY_ID[w.game.challenge]) || null; // the challenge in play, from the catalogue
   const rules = () => (w.game && w.game.state.rules) || null; // a challenge's rules, as the engine reads them
@@ -200,7 +216,7 @@ export function initWordMode(ctx) {
   const perkRun = () => !!(w.game && w.game.perks && !w.game.perks.retry);
   const relics = () => (w.game && w.game.relics) || null; // the Relics run record (what is kept, what is used this level), or null
   const dailyTwist = () => (w.game && w.game.twist && TWIST_BY_ID[w.game.twist]) || null; // the board's twist (a daily grid's, or one chosen under Free Play), from the catalogue, or null
-  const extrasLabel = () => (isChallenge() || dailyTwist() ? 'twist' : 'perks'); // what the extra points are called on the tally and the result card
+  const extrasLabel = () => (isLesson() ? '×2 square' : isChallenge() || dailyTwist() ? 'twist' : 'perks'); // what the extra points are called on the tally and the result card
   const relicsEnabled = () => runKind() === 'relics';
   const nameOf = (id) => (CARD_BY_ID[id] && CARD_BY_ID[id].name) || (RELIC_BY_ID[id] && RELIC_BY_ID[id].name) || 'A card';
   const offerPending = () => relicOfferPending(relics()); // a passed level still waiting for its relic to be chosen
@@ -220,7 +236,7 @@ export function initWordMode(ctx) {
   }
 
   function persist() {
-    if (w.over) return; // a finished board has already been recorded and cleared from the store
+    if (w.over || isLesson()) return; // a finished board has already been recorded and cleared from the store; the guided game is never saved
     ctx.store[gameSlot(w.game.mode)] = w.game; // each kind of game keeps its own slot
     ctx.saveStore(ctx.store);
   }
@@ -462,6 +478,7 @@ export function initWordMode(ctx) {
 
   async function startGame(resume, opts) {
     if (!opts.settle && !(await ensureDict())) return; // a settle scores the save as it is: no word list needed, nothing fetched
+    if (opts.mode === 'tutorial') opts = { ...opts, size: LESSON_SIZE, board: LESSON_BOARD.slice(), drawSeed: LESSON_DRAW_SEED, practice: false, twist: undefined, replay: false, retry: undefined, perks: undefined, relics: undefined }; // the guided first game: its own board and draws, no twist, never saved
     const slot = gameSlot(opts.mode || 'free'); // start(true, { mode }) resumes that kind of game; without a mode, a Single or Multi Round
     if (resume && ctx.store[slot]) {
       w.game = ctx.store[slot];
@@ -589,6 +606,10 @@ export function initWordMode(ctx) {
         w.game.goal = opts.retry.goal;
         w.game.botScore = opts.retry.botScore ?? 0;
       }
+      if (opts.mode === 'tutorial') {
+        state.perk = lessonPerk(); // the one ×2 square, under BREAD's B once row 1 has slid
+        w.game.lesson = { step: 0 }; // the scripted step in play; past the last, the rest of the board is free play
+      }
       w.over = false; // before the save: persist() skips a finished board
       persist();
     }
@@ -646,12 +667,25 @@ export function initWordMode(ctx) {
     if (!goalReached() && (isBoardFull(st) || st.turns >= turnLimit(st) || (w.game.retry && finalScore(st) >= w.game.goal) || deadEnd(st))) finish(true); // any mode: a board saved with its last turn spent (or run dry under a challenge's rules) is scored on resume
     const twistToShow = !!dailyTwist() && !w.game.twistSeen && !w.over; // the twist explained once, over the fresh board (after the tutorial, when this is the first game)
     const runToShow = !resume && !opts.replay && !opts.retry && !w.over && isLevels() && w.game.level === 1 && !!((w.game.perks && !w.game.perks.retry) || w.game.relics); // a new run's first board: the kind of run explained the same way
-    // the very first game on this device opens the tutorial once; the ? button brings it back any time
-    if (!resume && !ctx.store.settings.tutorialSeen) {
-      ctx.store.settings.tutorialSeen = true;
-      ctx.saveStore(ctx.store);
+    // the very first game on this device offers the guided tutorial first (Play drops this fresh board for the lesson's; Skip plays
+    // it); the ? button has the walk-through any time
+    if (!resume && !isLesson() && !ctx.store.settings.tutorialSeen && ctx.offerTutorial) {
       const game = w.game;
-      ctx.openTutorial(w.game.size, { slide: slideOption(), mode: w.game.mode, goal: w.game.goal, perks: !!w.game.perks, relics: !!w.game.relics, twist: w.game.twist || null, turns: turnLimit(w.game.state), freeMoves: !!(rules() && rules().freeMoves), onClose: twistToShow ? () => { if (w.game === game && dailyTwist() && !w.game.twistSeen && !w.over) openTwistDialog(); } : runToShow ? () => { if (w.game === game && !w.over) openRunIntro(); } : null }); // unless the twist was read meanwhile (the board left and resumed under the tutorial)
+      ctx.offerTutorial({
+        onPlay: () => {
+          ctx.store.settings.tutorialSeen = true;
+          if (w.game === game && !w.over) ctx.store[gameSlot(game.mode)] = null; // untouched: nothing to keep (a daily deals the same again)
+          ctx.saveStore(ctx.store);
+          start(false, { mode: 'tutorial' });
+        },
+        onSkip: () => {
+          ctx.store.settings.tutorialSeen = true;
+          ctx.saveStore(ctx.store);
+          if (w.game !== game || w.over) return;
+          if (twistToShow) openTwistDialog();
+          else if (runToShow) openRunIntro();
+        },
+      });
     } else if (twistToShow) openTwistDialog();
     else if (runToShow) openRunIntro();
   }
@@ -683,6 +717,28 @@ export function initWordMode(ctx) {
     renderWords();
     renderLocked();
     renderStrip();
+    renderCoach();
+  }
+
+  /** The guided game's card under the top bar: the step's words (for the controls in use), Next on a page that only explains. */
+  function renderCoach() {
+    const card = $('#w-coach');
+    const step = lessonStep();
+    const show = !!step && !w.over;
+    card.hidden = !show;
+    if (!show) {
+      w.coachKey = null;
+      return;
+    }
+    const n = w.game.lesson.step;
+    const html = step.text(lessonOpts(), w.game.state);
+    const key = `${w.game.runId}:${n}:${html}`;
+    if (w.coachKey !== key) { // written once per step, so the live region reads it once
+      w.coachKey = key;
+      $('#w-coach-step').textContent = `Step ${n + 1} of ${LESSON_STEPS.length}`;
+      $('#w-coach-text').innerHTML = html;
+    }
+    $('#w-coach-next').hidden = step.kind !== 'note';
   }
 
   function renderHud() {
@@ -705,11 +761,11 @@ export function initWordMode(ctx) {
       seg.classList.toggle('last', urgent && i >= st.turns);
     });
     const boggle = $('#w-boggle');
-    boggle.hidden = w.over || !mamacitaLive(); // Boggle belongs to Mamacita mode
+    boggle.hidden = w.over || !mamacitaLive() || !!lessonStep(); // Boggle belongs to Mamacita mode (and waits for the lesson's steps)
     $('#w-restart').hidden = w.over || !isChallenge(); // a challenge can be started over on a fresh board
     boggle.disabled = !canInteract() || bagTotal(st.bag) === 0 || st.locked.length === st.board.length;
     const undo = $('#w-undo');
-    undo.hidden = w.over || !practiceLive(); // Undo belongs to practice mode
+    undo.hidden = w.over || !practiceLive() || !!lessonStep(); // Undo belongs to practice mode (and waits for the lesson's steps)
     undo.disabled = !undoable() || goalReached(); // a level passed is settled: no taking the pass back
     undo.title = undoable() ? 'Undo the last move' : 'Nothing to undo (a draw or a card cannot be undone)';
     const bagBtn = $('#w-bag-btn');
@@ -742,6 +798,7 @@ export function initWordMode(ctx) {
     const valid = w.perk && !w.preview ? perkValidCells() : null;
     const pk = st.perk || null;
     const hint = pv || w.perk ? null : hintWord(st); // Hint's word stays lit while nothing else is being chosen on the board
+    const step = lessonStep(); // the lesson's step: its tiles ring
     removeGhosts(boardEl);
     for (let i = 0; i < st.board.length; i++) {
       const t = tileEl(i);
@@ -758,6 +815,7 @@ export function initWordMode(ctx) {
       t.classList.toggle('perk-ok', !!valid && valid.has(i));
       t.classList.toggle('perk-picked', !!w.perk && w.perk.picked.includes(i));
       t.classList.toggle('hinted', !!hint && hint.cells.includes(i));
+      t.classList.toggle('coach-target', !!step && step.cells.includes(i));
       t.classList.toggle('preview-on', !!pv && !!pv.cells && pv.cells.includes(i));
       t.setAttribute('aria-label', `Row ${rowOf(i) + 1} column ${colOf(i) + 1}: ${st.board[i] === WILD ? 'wild' : st.board[i]}${locked ? ', locked' : ''}${extra}`);
     }
@@ -1240,6 +1298,13 @@ export function initWordMode(ctx) {
     const cand = findWordAt(st, w.dict, first, cell);
     if (cand.error) {
       const span = spanCells(first, cell);
+      const step = lessonStep();
+      if (step && span && span.length >= 3) { // a lock tried during a lesson step (its word from the far end, or another line): the reminder, not "not in the word list"
+        w.first = null;
+        renderBoard();
+        lessonRefuse(step);
+        return;
+      }
       if (span && span.length >= 3) {
         // in line but not a word: shake it off
         w.first = null;
@@ -1916,6 +1981,12 @@ export function initWordMode(ctx) {
       return;
     }
     syncRules();
+    const step = lessonStep();
+    if (step && !lessonMatches(step, action)) { // the lesson asks for one move at a time
+      renderBoard();
+      lessonRefuse(step);
+      return;
+    }
     const before = w.game.state;
     let next;
     try {
@@ -1925,6 +1996,7 @@ export function initWordMode(ctx) {
       say(e.message, 'bad');
       return;
     }
+    if (step) lessonAdvance();
     // A draw (or a Boggle) is random, so Undo cannot go back past one; a perk run keeps the snapshot for Rewind and
     // a Relics run for Second Wind, which reroll the next draw when they take one back.
     const random = action.type === 'draw' || action.type === 'boggle';
@@ -1976,6 +2048,14 @@ export function initWordMode(ctx) {
 
   function commitLock(cand) {
     if (!cand || !canInteract()) return;
+    const step = lessonStep();
+    if (step && !lessonLockMatches(step, cand)) { // the lesson asks for one word at a time
+      setPending(null);
+      w.first = null;
+      renderBoard();
+      lessonRefuse(step);
+      return;
+    }
     let next;
     try {
       next = lockWord(w.game.state, cand);
@@ -1984,6 +2064,7 @@ export function initWordMode(ctx) {
       say(e.message, 'bad');
       return;
     }
+    if (step) lessonAdvance();
     w.game.history.push(snapshotForUndo(w.game.state));
     w.game.state = next;
     w.pending = null;
@@ -2063,7 +2144,7 @@ export function initWordMode(ctx) {
   /** Practice mode's Undo: the last move or lock comes back, as far back as the last draw or card. */
   function undo() {
     const g = w.game;
-    if (!g || w.over || w.animating || w.perk || goalReached() || !practiceLive() || !undoable()) return;
+    if (!g || w.over || w.animating || w.perk || goalReached() || !practiceLive() || !undoable() || lessonStep()) return;
     cancelGesture();
     g.state = g.history.pop();
     persist();
@@ -3313,6 +3394,7 @@ export function initWordMode(ctx) {
     }
     w.over = true;
     const perkGame = !!(g.perks && !g.perks.retry); // a run with perk cards: its own best level and its own leaderboard boards
+    const lesson = g.mode === 'tutorial'; // the guided first game: scored on its card, recorded nowhere, posted nowhere
     const relicGame = !!rr; // a Relics run: its own ladder and best in the stats, no leaderboard (no run has one), no retry
     const handSnap = perkGame ? { gold: g.perks.levelStart.gold, deck: (g.perks.levelStart.deck || g.perks.deck).slice() } : g.retry && g.retry.perks ? g.retry.perks : null;
     w.lastBoard = { seed: g.seed, drawSeed: g.drawSeed, size: g.size, startBoard: g.startBoard || null, challenge: g.challenge || null, practice: !!g.practice, daily: g.mode === 'daily' ? g.daily : g.ofDay || null, twist: g.twist || null, twistPick: g.twistPick || null, retry: g.mode === 'levels' && !relicGame ? { level: g.level, goal: g.goal, botScore: g.botScore, perks: handSnap } : g.retry ? { ...g.retry, botScore: g.botScore } : null };
@@ -3336,11 +3418,11 @@ export function initWordMode(ctx) {
     let chRec = null;
     let chNewBest = false;
     let marathon = null; // the marathon's standing after this run, when one is in progress
-    if (!g.practice && !perkGame && !ch && !relicGame && (previousOnBoard === undefined || total > previousOnBoard)) store.word.boards[boardKey] = total;
+    if (!g.practice && !perkGame && !ch && !relicGame && !lesson && (previousOnBoard === undefined || total > previousOnBoard)) store.word.boards[boardKey] = total;
     const passed = g.mode === 'levels' && (total >= g.goal || !!g.netPass);
     let isBest = false;
     let twistBest = false; // a twisted board's own best: per size and twist
-    if (!g.replay && !g.practice) {
+    if (!g.replay && !g.practice && !lesson) {
       isBest = !perkGame && !relicGame && !ch && !g.twist && g.mode !== 'levels' && (store.word[bestKey] == null || total > store.word[bestKey]); // the personal best is the base game's: no cards, no relics, no twist, and no run (a run started in practice mode plays plain; Multi Round keeps its boards to itself)
       if (isBest) store.word[bestKey] = total;
       store.word.gamesPlayed++;
@@ -3422,12 +3504,12 @@ export function initWordMode(ctx) {
       store.word.history.unshift(entry);
       store.word.history = store.word.history.slice(0, 200);
     }
-    store[gameSlot(g.mode)] = null;
+    if (!lesson) store[gameSlot(g.mode)] = null;
     ctx.saveStore(store);
     // the leaderboard hears about every finished Single Round and daily grid; replays, retries and practice never
     // count, a Multi Round run stays on the device (its levels and scores are the stats' alone), a daily grid goes
     // to its day's board as well, and the name question waits for a board whose result is on screen
-    if (ctx.leaderboard && !ch && g.mode !== 'levels') {
+    if (ctx.leaderboard && !ch && g.mode !== 'levels' && !lesson) {
       ctx.leaderboard.afterBoard({
         size: g.size,
         score: total,
@@ -3472,6 +3554,10 @@ export function initWordMode(ctx) {
       if (g.mode === 'daily') title = 'Daily Grid';
     }
     if (g.practice) line = `${levelsRun ? (passed ? `Goal ${g.goal} reached` : `Reached level ${g.level}`) + ' · ' : ''}Practice board · not counted in stats`;
+    if (lesson) { // the scoring explained once, at the end: the tally's rows are the explanation, each with its breakdown
+      title = 'Tutorial done';
+      line = 'Tap a figure for its breakdown · not counted';
+    }
     let badge = null; // a challenge's standing beside the title: passed, or how far short; the marathon's tier when this run completes it
     w.nextChallenge = null;
     if (ch) {
@@ -3504,9 +3590,10 @@ export function initWordMode(ctx) {
       board: st,
       next: showNext,
       again: !showNext && g.mode !== 'daily', // the daily grid is one try
-      againText: levelsRun || g.retry ? 'New run' : ch ? (w.nextChallenge ? 'Next challenge' : 'Play again') : 'New board',
+      againText: lesson ? 'Play again' : levelsRun || g.retry ? 'New run' : ch ? (w.nextChallenge ? 'Next challenge' : 'Play again') : 'New board',
+      share: !lesson, // the lesson's board is nobody's to share
       lb: g.mode === 'daily' && !g.replay ? g.daily : g.ofDay || null, // the trophy: that day's leaderboard (a replay of the day opens it too, to compare; its score is not on it)
-      replay: ch ? true : relicGame ? false : !(showNext || (g.retry && total >= g.goal)), // a lost board can be retried (never in Relics); a beaten retry cannot; a challenge's button goes to the list
+      replay: ch ? true : relicGame || lesson ? false : !(showNext || (g.retry && total >= g.goal)), // a lost board can be retried (never in Relics); a beaten retry cannot; a challenge's button goes to the list
       replayText: ch ? 'Challenges' : null,
       badge,
     });
@@ -3729,6 +3816,7 @@ export function initWordMode(ctx) {
     $('#w-again').hidden = !data.again;
     $('#w-again').textContent = data.againText || 'New board';
     $('#w-replay').hidden = !data.replay;
+    $('#w-share').hidden = data.share === false;
     $('#w-result-lb').hidden = !data.lb;
     $('#w-replay').textContent = data.replayText || (data.lb ? 'Replay' : 'Replay board'); // four buttons share the row when the trophy is there
     w.resultDay = data.lb || null;
@@ -4217,6 +4305,13 @@ export function initWordMode(ctx) {
   });
   $('#w-undo').addEventListener('click', undo);
   $('#w-share').addEventListener('click', copyShare);
+  $('#w-coach-next').addEventListener('click', () => { // a page that only explains: on to the next step
+    const step = lessonStep();
+    if (!step || step.kind !== 'note' || w.animating) return;
+    lessonAdvance();
+    play('tap');
+    renderAll();
+  });
   $('#w-result-bot').addEventListener('click', () => {
     if (w.resultDay) openBotWalk(w.resultDay);
   });
@@ -4314,6 +4409,7 @@ export function initWordMode(ctx) {
     const size = g ? g.size : 5;
     const tw = nextTwist(g);
     if (g && g.mode === 'challenge') start(false, { mode: 'challenge', challenge: w.nextChallenge || g.challenge }); // under a marathon, the next challenge to beat
+    else if (g && g.mode === 'tutorial') start(false, { mode: 'tutorial' }); // the lesson again, from the top
     else if (g && (g.mode === 'levels' || g.retry)) start(false, { mode: 'levels', level: 1, size }); // a run never carries a twist, whatever an older save had
     else start(false, { mode: 'free', size, ...tw });
   });

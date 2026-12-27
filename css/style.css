@@ -741,6 +741,16 @@ svg { display: block; }
 /* a challenge's twist, written over the board for the whole game */
 .topcard .rule-line { display: flex; gap: 6px; align-items: baseline; border-top: 1px solid var(--line); padding: 5px 12px 5px 20px; font-size: 13px; color: var(--muted); line-height: 1.3; } /* in the wide layout its text is in line with the words' chip text under it, not the chip's edge; the portrait block below sets it on the figures' edge */
 .rule-line b { color: var(--ink); white-space: nowrap; }
+/* The guided first game's card under the top bar: the step asked for, Next on the pages that explain; the tiles concerned ring on the board */
+.topcard .coach { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); padding: 8px 12px 9px; background: color-mix(in srgb, var(--accent) 7%, var(--panel)); }
+.coach-body { flex: 1 1 auto; min-width: 0; }
+.coach-step { display: block; font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+.coach-text { margin: 0; font-size: 14px; line-height: 1.35; }
+.coach-text b { color: var(--ink); }
+.coach .btn-small { flex: 0 0 auto; }
+.tile.coach-target { box-shadow: 0 0 0 3px var(--accent), inset 0 calc(-1 * var(--tile-edge-h)) 0 rgba(0, 0, 0, 0.08); z-index: 2; animation: coachPulse 1.4s ease-in-out infinite; }
+@keyframes coachPulse { 0%, 100% { box-shadow: 0 0 0 3px var(--accent), inset 0 calc(-1 * var(--tile-edge-h)) 0 rgba(0, 0, 0, 0.08); } 50% { box-shadow: 0 0 0 1px var(--accent), inset 0 calc(-1 * var(--tile-edge-h)) 0 rgba(0, 0, 0, 0.08); } }
+@media (prefers-reduced-motion: reduce) { .tile.coach-target { animation: none; } }
 
 /* Challenges: the list of fixed boards with a twist, each with its three trophies */
 .challenges-screen { gap: 10px; }
@@ -1468,6 +1478,7 @@ button.rs-tile:active { background: var(--line); }
   .turntrack { grid-area: track; height: auto; margin: 0; padding: 0 12px 8px; background: var(--panel); border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
   .turntrack span { height: 4px; }
   .topcard .goalbar { grid-area: goal; background: var(--panel); border: 1px solid var(--line); border-bottom: 0; }
+  .topcard .coach { grid-area: goal; background: var(--panel); border: 1px solid var(--line); border-bottom: 0; } /* the lesson's card takes the goal bar's row (a lesson has no goal) */
   .topcard .locked-line { grid-area: words; align-self: stretch; min-height: 0; flex-direction: column; align-items: stretch; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 0 0 var(--radius) var(--radius); }
   .locked-line .lw-list { flex: 0 1 auto; min-height: 0; flex-direction: column; gap: 4px; overflow: hidden auto; padding: 0; margin: 0; -webkit-mask-image: none; mask-image: none; }
   .locked-line .lw { display: flex; justify-content: space-between; padding: 3px 10px; font-size: 14px; }

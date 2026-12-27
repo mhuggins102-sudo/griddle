@@ -19,7 +19,7 @@ export const LB_EPOCH = 6;
  */
 export const GAME_SLOTS = ['wordGame', 'challengeGame', 'dailyGame'];
 export function gameSlot(mode) {
-  return mode === 'challenge' ? 'challengeGame' : mode === 'daily' ? 'dailyGame' : 'wordGame';
+  return mode === 'challenge' ? 'challengeGame' : mode === 'daily' ? 'dailyGame' : mode === 'tutorial' ? 'tutorialGame' : 'wordGame'; // the tutorial's slot is never written: a guided game is not saved
 }
 export const HISTORY_LIMIT = 50;
 
