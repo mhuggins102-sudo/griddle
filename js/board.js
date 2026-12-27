@@ -241,6 +241,7 @@ export function syncMarks(boardEl, pk, size) {
     const m = document.createElement('span');
     m.className = `mark${line ? ' bline' : ''}`;
     m.style.gridArea = `${Math.floor(i / size) + 1} / ${(i % size) + 1}`;
+    m.dataset.cell = String(i); // the board mirrors its tile's focus and targeting classes onto it
     if (text) {
       const badge = document.createElement('span');
       badge.className = `pbadge ${cls}`;
@@ -251,13 +252,14 @@ export function syncMarks(boardEl, pk, size) {
   }));
 }
 
-/** The words a tile's label adds for the twist's mark on its cell (`pk` is state.perk). */
-export function twistLabel(pk, i) {
+/** The words a tile's label adds for the twist's marks on its cell (`pk` is state.perk): its badge, and the Bonus Line when the cell is on it. */
+export function twistLabel(pk, i, size) {
   const sq = pk && pk.squares && pk.squares[i];
   const stick = pk && pk.stickers && pk.stickers[i];
   const dw = !!pk && pk.doubleWord !== null && pk.doubleWord !== undefined && Number(pk.doubleWord) === i;
   const tw = !!pk && pk.tripleWord !== null && pk.tripleWord !== undefined && Number(pk.tripleWord) === i;
-  return sq ? `, letter ×${sq}` : stick ? `, +${stick} when locked` : dw ? ', Double Word tile' : tw ? ', Triple Word tile' : '';
+  const line = !!pk && !!pk.bonusLine && (pk.bonusLine.axis === 'row' ? Math.floor(i / size) : i % size) === pk.bonusLine.index;
+  return (sq ? `, letter ×${sq}` : stick ? `, +${stick} when locked` : dw ? ', Double Word tile' : tw ? ', Triple Word tile' : '') + (line ? ', on the Bonus Line' : '');
 }
 
 /** Reset per-tile animation styles and classes (call before re-rendering faces). */

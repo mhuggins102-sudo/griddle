@@ -191,7 +191,7 @@ export function twistTag(spec, state) {
 }
 
 /**
- * The days this device has played (or given up), as a map key → { size, score, abandoned, at }, from the
+ * The days this device has played (a day given up is scored as it stands), as a map key → { size, score, at }, from the
  * word stats: the dailies map, plus the single daily field older saves kept.
  */
 export function dailyRecords(word) {
@@ -201,7 +201,7 @@ export function dailyRecords(word) {
   return out;
 }
 
-/** Whether a day's grid has been played to a score (a grid given up has none, and stays open to play). */
+/** Whether a day's grid has been played to a score (a day given up is scored as it stands; only an older build's abandoned record, score null, is open again). */
 export function dayPlayed(recs, key) {
   const r = recs[key];
   return !!r && typeof r.score === 'number';
@@ -275,7 +275,7 @@ export function calendarWeeks(year, month) {
 
 /**
  * A day's standing in the archive: 'future' (not yet), 'before' (before the first daily), 'live' (the grid in
- * progress), 'played' (a score) or 'open' (still to play; a grid given up without a score is open again).
+ * progress), 'played' (a score; a day given up is scored as it stands) or 'open' (still to play; an older build's abandoned record, without a score, is open again).
  */
 export function dayState(recs, key, today = dailyKey(), live = null) {
   if (key > today) return 'future';

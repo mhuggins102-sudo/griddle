@@ -741,6 +741,18 @@ svg { display: block; }
 /* a challenge's twist, written over the board for the whole game */
 .topcard .rule-line { display: flex; gap: 6px; align-items: baseline; border-top: 1px solid var(--line); padding: 5px 12px 5px 20px; font-size: 13px; color: var(--muted); line-height: 1.3; } /* in the wide layout its text is in line with the words' chip text under it, not the chip's edge; the portrait block below sets it on the figures' edge */
 .rule-line b { color: var(--ink); white-space: nowrap; }
+/* The guided first game's card under the top bar: the step asked for, Next on the pages that explain; the tiles concerned ring on the board */
+.topcard .coach { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); padding: 8px 12px 9px; background: color-mix(in srgb, var(--accent) 7%, var(--panel)); }
+.coach-body { flex: 1 1 auto; min-width: 0; }
+.coach-step { display: block; font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+.coach-text { margin: 0; font-size: 14px; line-height: 1.35; }
+.coach-text b { color: var(--ink); }
+.coach .btn-small { flex: 0 0 auto; }
+.board .tile.coach-target, .board .tile.locked.coach-target { box-shadow: 0 0 0 3px var(--accent), inset 0 calc(-1 * var(--tile-edge-h)) 0 rgba(0, 0, 0, 0.08); z-index: 2; animation: coachPulse 1.4s ease-in-out infinite; } /* outranks the locked tile's shadow, so a locked target rings without the animation too */
+.coach-warn { margin: 4px 0 0; font-size: 13px; font-weight: 700; color: var(--danger); }
+@media (max-width: 340px) { .topcard .coach { padding: 6px 10px 7px; } .coach-text { font-size: 13px; } } /* the smallest phones: the card gives a few pixels so the strip stays on screen under the arrow controls */
+@keyframes coachPulse { 0%, 100% { box-shadow: 0 0 0 3px var(--accent), inset 0 calc(-1 * var(--tile-edge-h)) 0 rgba(0, 0, 0, 0.08); } 50% { box-shadow: 0 0 0 1px var(--accent), inset 0 calc(-1 * var(--tile-edge-h)) 0 rgba(0, 0, 0, 0.08); } }
+@media (prefers-reduced-motion: reduce) { .tile.coach-target { animation: none; } }
 
 /* Challenges: the list of fixed boards with a twist, each with its three trophies */
 .challenges-screen { gap: 10px; }
@@ -1049,16 +1061,23 @@ div.ch-row:active { transform: none; }
 .bot-sheet .bot-tally { margin-top: 8px; grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)); } /* wraps where five tiles would not fit (landscape); outweighs .rs-tiles below */
 .bot-tally .rs-tile { padding: 8px 2px; }
 .bot-tally .rs-tile small { font-size: 11px; letter-spacing: 0.02em; }
-@media (max-width: 359px) { /* the narrowest phones: five tiles in a row, as the result card has them, tighter */
+@media (max-width: 363px) { /* the narrowest phones (five tiles need 332px of the 328-332px scroll width): five in a row, as the result card has them, tighter */
   .bot-sheet .bot-tally { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 6px; }
   .bot-tally .rs-tile small { letter-spacing: 0; }
 }
 .bot-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-@media (orientation: landscape) and (min-width: 640px) {
+@media (orientation: landscape) and (min-width: 560px) { /* a phone on its side: the board beside the words, sized so the day's pages fit under the sheet's 92dvh cap (head + foot + padding ≈ 136px) */
   .bot-sheet .bot-scroll { flex-direction: row; align-items: flex-start; justify-content: center; gap: 18px; }
-  .bot-boardwrap { width: min(42%, 230px); flex: 0 0 auto; }
+  .bot-boardwrap { width: min(42%, 230px, calc(92dvh - 140px)); flex: 0 0 auto; }
+  .bot-sheet .bot-tally { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 6px; } /* five tiles in one row of the narrow text column */
   .bot-step { flex: 1 1 auto; }
 }
+/* A phone on its side: the lesson's card scrolls rather than squeeze the words row to nothing */
+@media (orientation: landscape) and (min-width: 560px) and (max-height: 420px) {
+  .topcard .coach { max-height: calc(100dvh - 300px); overflow: auto; }
+  .coach-text { font-size: 13px; line-height: 1.3; }
+}
+
 
 /* Slide controls D: a four-way pad in the strip for a tapped tile's row and column (a circle in four sectors) */
 .dpad { position: relative; flex: none; width: 88px; height: 88px; margin: 0; border-radius: 50%; overflow: hidden; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
@@ -1172,6 +1191,11 @@ div.ch-row:active { transform: none; }
   .word-screen:has(#w-found-wrap:not([hidden])) .arrow-frame.on { max-width: min(100%, max(calc(230px + var(--fx)), calc(100vh - 310px))); max-width: min(100%, max(calc(230px + var(--fx)), calc(100dvh - 310px))); }
 }
 
+/* The lesson's card adds a row to the top card: on a short screen the board gives up height so the strip (a refusal's reminder) stays on screen */
+@media (max-height: 700px) {
+  .word-screen:has(#w-coach:not([hidden])) .board.plain { max-width: min(100%, max(230px, calc(100vh - 320px - var(--below, 0px)))); max-width: min(100%, max(230px, calc(100dvh - 320px - var(--below, 0px)))); }
+  .word-screen:has(#w-coach:not([hidden])) .arrow-frame.on { max-width: min(100%, max(calc(230px + var(--fx)), calc(100vh - 320px - var(--below, 0px)))); max-width: min(100%, max(calc(230px + var(--fx)), calc(100dvh - 320px - var(--below, 0px)))); }
+}
 /* Board over: the board stays full size; only the strip goes */
 /* A challenge's rule line adds a row to the top card: in portrait, while a panel is open under the board (a Choice Draw, a preview), the board gives up height so the panel stays on screen; it is full size again once the panel closes */
 @media (orientation: portrait) {
@@ -1343,7 +1367,7 @@ div.ch-row:active { transform: none; }
 .lb-controls { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 8px; }
 .lb-controls .seg { flex: 1 1 0; min-width: 0; }
 .lb-controls .seg.lb-kind { flex-basis: 100%; } /* daily / high scores / top level take the first row; size and perk cards (or the day) share the second */
-#resume .sheet-foot { display: grid; grid-template-columns: 1fr; gap: 8px; }
+#resume .sheet-foot, #tut-offer .sheet-foot { display: grid; grid-template-columns: 1fr; gap: 8px; }
 .lb-controls .seg span { padding: 0 6px; white-space: nowrap; }
 .lb-controls .lb-twist { flex-basis: 100%; width: 100%; } /* the twist, under the switches, on the Twist board */
 /* The day picker over the leaderboard: the archive's calendar, every day up to today open to pick, the day shown outlined */
@@ -1467,6 +1491,7 @@ button.rs-tile:active { background: var(--line); }
   .turntrack { grid-area: track; height: auto; margin: 0; padding: 0 12px 8px; background: var(--panel); border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
   .turntrack span { height: 4px; }
   .topcard .goalbar { grid-area: goal; background: var(--panel); border: 1px solid var(--line); border-bottom: 0; }
+  .topcard .coach { grid-area: goal; background: var(--panel); border: 1px solid var(--line); border-bottom: 0; } /* the lesson's card takes the goal bar's row (a lesson has no goal) */
   .topcard .locked-line { grid-area: words; align-self: stretch; min-height: 0; flex-direction: column; align-items: stretch; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 0 0 var(--radius) var(--radius); }
   .locked-line .lw-list { flex: 0 1 auto; min-height: 0; flex-direction: column; gap: 4px; overflow: hidden auto; padding: 0; margin: 0; -webkit-mask-image: none; mask-image: none; }
   .locked-line .lw { display: flex; justify-content: space-between; padding: 3px 10px; font-size: 14px; }
@@ -1545,7 +1570,7 @@ button.rs-tile:active { background: var(--line); }
 .gold-chip.relic-chip { color: var(--relic); background: var(--relic-bg); }
 .tile .pbadge.dw, .mark .pbadge.dw { background: #6b4fbb; font-size: max(8px, 13cqw); }
 /* the Bonus Line relic's row or column: a gold bar along the foot of each of its tiles, left of the letter value */
-.mark.bline::before { content: ""; position: absolute; left: 18%; right: 36%; bottom: max(2px, 7cqw); height: max(2px, 4cqw); border-radius: 999px; background: #7d5f0a; opacity: 0.6; pointer-events: none; z-index: 1; }
+.tile.bline::before, .mark.bline::before { content: ""; position: absolute; left: 18%; right: 36%; bottom: max(2px, 7cqw); height: max(2px, 4cqw); border-radius: 999px; background: #7d5f0a; opacity: 0.6; pointer-events: none; z-index: 1; }
 /* a relic card: the level it enters the pool where a shop card shows its price */
 .mk-card .mk-cost.relic-from { color: var(--relic); font-size: 12px; font-weight: 700; }
 .perk-list .relic-from { color: var(--relic); font-weight: 700; font-size: 12px; }
@@ -1604,7 +1629,11 @@ button.rs-tile:active { background: var(--line); }
 .tile .pbadge.sticker, .mark .pbadge.sticker { background: var(--gold); }
 /* The twist's marks live in a layer over the grid, one cell each (syncMarks in js/board.js), so a tile slides, drags or swaps out from under its badge and the Bonus Line */
 .board.plain .marks { position: absolute; inset: 0; padding: inherit; display: grid; grid-template-columns: repeat(var(--n, 5), 1fr); grid-template-rows: repeat(var(--n, 5), 1fr); gap: inherit; pointer-events: none; z-index: 6; } /* over a dragged tile too: the marks are the board's, never a tile's */
-.marks .mark { position: relative; container-type: inline-size; }
+.marks .mark { position: relative; container-type: inline-size; transition: opacity 0.2s ease; }
+/* the marks dim with their tiles: a line held in focus, a card being aimed, a frozen board */
+.board.line-focus .marks .mark:not(.line-on) { opacity: 0.28; }
+.board.targeting .marks .mark:not(.perk-ok):not(.perk-picked) { opacity: 0.45; }
+.board.frozen .marks { opacity: 0.9; }
 /* the walk-through's small board: the marks scaled down with its letters */
 .board.plain.mini .mark .pbadge { font-size: max(6.5px, 16cqw); padding: max(1px, 2.5cqw) max(2px, 4.5cqw); top: max(1.5px, 5cqw); right: max(1.5px, 5cqw); }
 .board.plain.mini .mark .pbadge.dw { font-size: max(5.5px, 13cqw); }

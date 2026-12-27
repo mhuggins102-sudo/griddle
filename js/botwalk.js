@@ -180,15 +180,18 @@ export function initBotWalk() {
     const was = index;
     body.style.height = 'auto';
     let max = 0;
-    for (let i = 1; i <= lastPage(); i++) {
-      index = i;
+    try {
+      for (let i = 1; i <= lastPage(); i++) {
+        index = i;
+        renderText();
+        max = Math.max(max, body.offsetHeight);
+      }
+      index = was;
       renderText();
-      max = Math.max(max, body.offsetHeight);
+      body.style.height = `${Math.ceil(max)}px`; // the sheet's own max-height (92dvh) still caps it
+    } finally {
+      stepEl.setAttribute('aria-live', live); // whatever a page's rendering did
     }
-    index = was;
-    renderText();
-    body.style.height = `${Math.ceil(max)}px`; // the sheet's own max-height (92dvh) still caps it
-    stepEl.setAttribute('aria-live', live);
   }
 
   function syncButtons() {

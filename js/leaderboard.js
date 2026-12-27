@@ -166,7 +166,7 @@ export function localBests(word) {
     out.push({ size: Number(size), kind: 'score', perks: true, twist, value: best });
   }
   // the levels reached in Multi Round stay on the device: no level board
-  // every daily grid played, back to the first (an archive day joins its day's board); a grid given up has no score
+  // every daily grid played, back to the first (an archive day joins its day's board); a day given up is scored as it stands, an older build's abandoned record has no score
   const recs = dailyRecords(word);
   const floor = DAILY_FIRST;
   for (const day of Object.keys(recs).sort()) {

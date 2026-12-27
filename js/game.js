@@ -19,7 +19,7 @@ export const LB_EPOCH = 6;
  */
 export const GAME_SLOTS = ['wordGame', 'challengeGame', 'dailyGame'];
 export function gameSlot(mode) {
-  return mode === 'challenge' ? 'challengeGame' : mode === 'daily' ? 'dailyGame' : 'wordGame';
+  return mode === 'challenge' ? 'challengeGame' : mode === 'daily' ? 'dailyGame' : mode === 'tutorial' ? 'tutorialGame' : 'wordGame'; // the tutorial's slot is never written: a guided game is not saved
 }
 export const HISTORY_LIMIT = 50;
 
@@ -115,7 +115,7 @@ export function migrateScoreBoards(store) {
     const raised = new Set();
     for (const day of Object.keys(store.word.dailyPosted)) {
       const r = recs[day];
-      if (!r || typeof r.score !== 'number' || r.score < 0) continue; // a day given up, or without a record, has nothing to post
+      if (!r || typeof r.score !== 'number' || r.score < 0) continue; // an older build's abandoned day, or a day without a record, has nothing to post (a day given up is scored as it stands)
       const size = r.size === 6 ? 6 : 5;
       if (named) queueResult(store.leaderboard.pending, { kind: 'daily', day, size, value: r.score });
       if (dailySpec(day).twist) continue;

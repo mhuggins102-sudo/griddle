@@ -541,8 +541,8 @@ player's outbox and is retried later (the plain scores and the daily grids still
   animation's promise; `pageSeq` drops a stale continuation); the final page sounds the board's end as the
   game does for a daily (`endSound`: `fanfare` for a full board, else the closing `lock` thud; a line whose tail
   cannot be shown reads its end off the record's locks, `recordFilled`); and
-  `paint` marks the twist on the mini board with `markTwist` (js/board.js, shared with `renderBoard`:
-  ×2/×3 squares, +5 stickers, W×2/W×3 tiles, the Bonus Line's underline). Probes: .scratch/controls.cjs
+  `paint` marks the twist on the mini board as `renderBoard` does (×2/×3 squares, +5 stickers, W×2/W×3
+  tiles, the Bonus Line's underline; first `markTwist` per tile, since 25 Dec evening the marks layer, below). Probes: .scratch/controls.cjs
   and controls-cd.cjs (the tile let go, the bag on from the start beside the pad), .scratch/padfit.cjs
   (the row above the legend at three sizes and in landscape), .scratch/gridbot.cjs (words before the
   step, Prev animates, a mid-step press, the twist's badges), .scratch/botprefetch.cjs (today and
@@ -573,6 +573,76 @@ player's outbox and is retried later (the plain scores and the daily grids still
   .scratch/settle.cjs (two turns, Home, leaderboard → Earlier → an unplayed day → Play → the sheet's
   wording, the settled record, the posts, the new day from turn 1, today's list shown), and the GridBot
   probe's scale and fit checks.
+  Review (three finders, three verifiers; 12 findings, all confirmed, all fixed): the word card's Bonus Line
+  bar had gone with the renamed selector (`.tile.bline::before, .mark.bline::before` now); the marks did
+  not dim with their tiles (each `.mark` carries `data-cell`, `applyLineFocus` and `renderBoard` mirror
+  `line-on`/`perk-ok`/`perk-picked` onto them, CSS dims them under `.line-focus`, `.targeting` and
+  `.frozen`); `twistLabel(pk, i, size)` names the Bonus Line on a tile's aria-label; the settle ran
+  `ensureDict` first, so with the word list unreachable it failed and the old abandoned path reopened the
+  day (`startGame` skips the dictionary for a settle, and `giveUpSaved` now returns false, the save kept
+  and a toast shown, when the settle cannot run, which is also the answer while another start is pending:
+  `w.starting` refuses the settle rather than clearing a slot a pending `start(true)` would deal again);
+  an untouched daily (no turn taken) is dropped unscored and the day stays open (`settleSaved` returns
+  `{ day, score: null }`, the sheet says 'Nothing played yet, so it stays open to play later'); the settled
+  figure's toast waits until no sheet is open (`announceWhenClear`, so it neither covers the new board's
+  twist dialog nor is hidden by it) and `#toast` is a `role=status` region, its text set a frame after it
+  shows; stale 'stays open to play again' comments reworded; the walk-through sheet overflowed the 92dvh
+  cap on phones held sideways (the row layout now starts at 560px wide, the board
+  `min(42%, 230px, calc(92dvh - 140px))`, the tally one row there); the five-tile tally wrapped at 360-363px
+  (the narrow rule is `max-width: 363px`); `fitSheet` restores `aria-live` in a finally, and
+  `gridBotRecord` rejects a record with an unknown step code, so a damaged record is computed again
+  instead of opening a broken sheet. Probes: .scratch/botland.cjs (landscape fits, the tally row, the
+  damaged record), marks.cjs part two (the card's bar), settle.cjs parts two to four (the word list
+  unreachable, an untouched daily, a pending start), gridbot.cjs counting pages in turns (a wild is two).
+
+- 27 Dec: the guided first game. How to Play's "Watch the tutorial" is "Play the tutorial" and starts
+  `ui.word.start(false, { mode: 'tutorial' })` (`startTutorial` in js/ui.js); a device's first board (any mode) no
+  longer opens the walk-through but the offer sheet `#tut-offer` ("New here?": Play the tutorial / Skip; ✕ and a tap
+  outside skip; `ctx.offerTutorial` from `startGame`'s end, `answerOffer` in js/ui.js), Play clearing the fresh board's
+  slot (untouched, a daily deals the same again) and either choice setting `tutorialSeen`; the twist dialog or run intro
+  follows a Skip as before. js/lesson.js holds the board (`LESSON_ROWS` READB / RUOTE / WNIEM / TSONE / SLAMP, chosen
+  so the slide makes BREAD, the swap ROUTE, the nudge M→N makes DEN down column 5 through two locked tiles, the
+  draw at seed 7 turns the W into an A for BRATS later, the wild on ROUTE's O makes R?N read RUN), `lessonPerk()`
+  (one ×2 square on cell 0, `squareCard` 'lesson-square', labelled '×2 square' in js/perks.js RELIC_LABELS and by
+  `extrasLabel`), `LESSON_STEPS` (kind move / lock / note; `text(opts, state)` HTML per Slide controls setting,
+  `short(opts)` the reminder, `cells` the tiles that ring) and the checks `lessonMatches(step, action)` /
+  `lessonLockMatches(step, cand)`. In js/wordui.js: `startGame` rewrites a tutorial's opts to the fixed board, draw
+  seed, size 5, no practice, no twist; `w.game.lesson = { step }`; `isLesson()`, `lessonStep()` (null once the twelve
+  are done), `lessonRefuse(step)` (shake, buzz, the reminder in the strip), `lessonAdvance()`; the gates in `doAction`
+  and `commitLock` (advance after the move lands) and in `onTileTap` (any lock tried during a step, the lesson's word
+  from its far end included, or one the engine would refuse, gets the reminder rather than the engine's words: words
+  read one way); a lesson is never a practice board (practice false in the opts rewrite), so Undo, Boggle and the word list
+  never show in it; `renderCoach()` fills `#w-coach` (step n of 12, the text written once
+  per step so the live region reads it once, Next on a note; `w.coachKey`), `renderBoard` sets `.coach-target`;
+  `persist()` skips the lesson (js/game.js `gameSlot('tutorial')` is 'tutorialGame', never written); `finish` keeps it
+  out of `boards`, the history block, the leaderboard and the slot clearing, titles the card Tutorial done with "Tap a
+  figure for its breakdown · not counted", again = Play again (the handler starts the lesson afresh), no Share
+  (`showResult` takes `share: false`), no Replay. CSS: `.topcard .coach` (tinted, under the rule line; `grid-area: goal`
+  in the landscape panel), `.coach-target` pulse (`coachPulse`, off under reduced motion). The rulebook's Help
+  chapter names the button. Tests: test/lesson.test.js (the steps on the engine with the shipped list, the matching
+  checks, the wording per control). Probe: lesson.cjs (the offer on a first Daily and a first Free Play, Play / Skip /
+  ✕, the whole lesson under the default controls with every refusal, the free tail, ? still the walk-through, the
+  result card, nothing recorded or queued, Play again, How to Play's button with a daily saved, A's arrow wording and
+  refusal, landscape placement).
+  Review (three finders, three verifiers; 21 findings, all confirmed, all fixed): the step words follow the Tile
+  menu look too (`lessonOpts` passes `tileMenu`; `drawItem` / `wildItem` name the ? and ★ tiles under A and B); the
+  card's refusal line (`#w-coach-warn`, `w.coachWarn`, cleared by its timer or the next step) because the strip
+  sits below the fold on a 320x568 phone; a board cap while the card is up on screens under 700px tall
+  (`.word-screen:has(#w-coach:not([hidden])) .board.plain`, 320px off the height, `--below` subtracted); the bag closed
+  at a lesson's start under Slide controls D; the card capped and its text 13px in a landscape under 420px tall; the
+  ring on a locked target (`.board .tile.locked.coach-target` outranks `.tile.locked`, so reduced motion keeps it);
+  the offer a real dialog (focus on Play, Tab trapped, Escape skips with `stopImmediatePropagation`, the answer
+  deferred a tick so the twist dialog it opens never sees the same key; `ctx.dismissOffer` from the Home button);
+  `tutorialSeen` spent when the offer opens, the offer only over a fresh first board (`firstBoard`: level 1, no
+  replay / retry / perks / relics), Play keeping a shared or beat board's slot and clearing another only at turn 0,
+  Skip opening the twist dialog only with the word screen up; the lesson gate ahead of the engine's reason in
+  `onTileTap`; the focus after Next (the new step's first tile, Next again, or the card, `tabindex=-1`); the Home
+  button's label in a lesson; the walk-through's page 1 naming the tutorial (js/tutorial.js `goalLine`); the offer
+  foot's gap (`#tut-offer .sheet-foot`); the wording of step 3 (locked tiles change colour) and step 10 (the wild's
+  two turns are its price); the README's stale first-game clause. Probes: lesson.cjs part five (the fixes), lesson2.cjs
+  (B, C, D and the tile looks A, B, C through the whole lesson). Later: the bag also kept closed when the controls
+  sync under D mid-lesson, and the card's padding and text trimmed under 340px wide (`@media (max-width: 340px)`)
+  so the strip fits a 320x568 phone under every control at step 1.
 
 ## The background checks (all findings now verified)
 
@@ -599,7 +669,7 @@ retry of a perk-run board (undoable() already refuses a draw snapshot).
 
 ## How to verify things here
 
-- `npm test` (136 node:test tests).
+- `npm test` (139 node:test tests).
 - Browser probes in `.scratch/*.cjs` (gitignored): start the dev server with `node tools/serve.js 8080`,
   then `node .scratch/<name>.cjs`; they print PASS/FAIL lines and screenshots next to themselves. The ones
   touched this session: leaderboard, tutorial, undo, endscreens, resultshots, round5, perks, search, shop,

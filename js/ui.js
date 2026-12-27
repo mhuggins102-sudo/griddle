@@ -207,7 +207,7 @@ async function boot() {
     gridBot: (day) => (ui.word ? ui.word.gridBot(day) : null), // GridBot's record for the day (computed when missing: the sheet is told when it lands)
     openBotWalk: (day) => ui.word && ui.word.openBotWalk(day),
   }); // Multi Round runs stay on the device: no level boards
-  ui.word = initWordMode({ store: ui.store, saveStore, showScreen, showHome, showChallenges, showToast, openHelp, openTutorial: (size, opts) => ui.tutorial.open(size, opts), leaderboard: ui.leaderboard });
+  ui.word = initWordMode({ store: ui.store, saveStore, showScreen, showHome, showChallenges, showToast, openHelp, openTutorial: (size, opts) => ui.tutorial.open(size, opts), offerTutorial, dismissOffer, leaderboard: ui.leaderboard });
   showHome();
   // a link that names a grid (a shared board, a day's grid): read once, then the address is plain again
   const asked = parseShareLink(location.search, dailyKey());
@@ -671,13 +671,15 @@ function openShared(asked) {
 /**
  * The saved game of a kind is given up for another of that kind. A daily grid given up is scored as it stands (the turns
  * left are passed): the day is played, its figure recorded and posted, and it cannot be started again. Returns the day
- * and score settled, or null.
+ * and score settled; null with nothing to announce (a daily untouched stays open to play, any other kind is dropped);
+ * false when the daily could not be scored now (a board still being set up): its save is kept, nothing starts.
  */
 async function giveUpSaved(mode) {
   const g = ui.store[gameSlot(mode)];
   if (g && g.mode === 'daily' && g.daily && g.state && ui.word) {
     const settled = await ui.word.settleSaved(mode);
-    if (settled) return settled;
+    if (!settled) return false;
+    return settled.score === null ? null : settled;
   }
   if (g && g.mode === 'daily' && g.daily && !dayPlayed(dailyRecords(ui.store.word), g.daily)) { // a save without a board to score (never from this build)
     ui.store.word ||= { gamesPlayed: 0, best: null, history: [] };
@@ -714,7 +716,7 @@ function chooseMode(mode, id = null, beat = null) {
   $('#resume-title').textContent = `${saved} in progress`;
   // the day named as the home screen and the leaderboard name it; a daily given up is scored as it stands, the turns left passed
   const dayName = !dailySaved ? '' : dayPossessive(g.daily);
-  $('#resume-detail').textContent = (dailySaved ? `${dayName} grid · ` : '') + describeSaved(g) + (dailySaved ? '. Given up, it is scored as it stands: its turns left are passed.' : '');
+  $('#resume-detail').textContent = (dailySaved ? `${dayName} grid · ` : '') + describeSaved(g) + (dailySaved ? (g.state.turns ? '. Given up, it is scored as it stands: its turns left are passed.' : '. Nothing played yet, so it stays open to play later.') : '');
   $('#btn-resume-continue').textContent = `Continue ${saved}`;
   const chosen = mode === 'challenge' ? `the ${CHALLENGE_BY_ID[id] ? CHALLENGE_BY_ID[id].name : ''} challenge` : mode === 'daily' ? `${dayPossessive(wantDay)} grid` : mode === 'free' && id && id.replayDay ? `a replay of ${dayPossessive(id.replayDay)} grid` : MODE_NAMES[mode];
   const sameGame = mode === g.mode && (mode !== 'challenge' || g.challenge === id) && !(id && id.replayDay); // the game in progress itself: continue it, or start it over (a day's replay is another board, not the Single Round saved)
@@ -1429,6 +1431,34 @@ function openHelp() {
   openSheet($('#help'));
 }
 
+/** The guided first game (js/lesson.js): How to Play's button, and the offer before a new player's first board. */
+function startTutorial() {
+  ui.store.settings.tutorialSeen = true; // the offer is for the first game only
+  saveStore(ui.store);
+  ui.word.start(false, { mode: 'tutorial' });
+}
+
+let offerAnswer = null; // the first game's offer in progress: its callbacks, answered once
+/** Before a new player's first board: Play the tutorial first, or Skip (✕ and a tap outside skip too). */
+function offerTutorial(callbacks) {
+  offerAnswer = callbacks;
+  openSheet($('#tut-offer'));
+  $('#tut-offer-play').focus(); // a dialog: the focus inside, Tab held (keydown below), Escape skips
+}
+function answerOffer(choice) {
+  const cb = offerAnswer;
+  offerAnswer = null;
+  closeSheet($('#tut-offer'));
+  if (!cb) return;
+  setTimeout(() => (choice === 'play' ? cb.onPlay() : cb.onSkip()), 0); // after the key or tap that answered: the twist dialog it may open must not see the same Escape
+}
+/** The offer dropped without an answer (Home pressed under it): the game is left alone and How to Play keeps the tutorial. */
+function dismissOffer() {
+  if (!offerAnswer) return;
+  offerAnswer = null;
+  closeSheet($('#tut-offer'));
+}
+
 function closeHelp() {
   closeSheet($('#help'));
 }
@@ -1436,10 +1466,17 @@ function closeHelp() {
 let toastTimer = null;
 function showToast(msg, ms = 2200) {
   const t = $('#toast');
-  t.textContent = msg;
+  t.textContent = '';
   t.hidden = false;
+  requestAnimationFrame(() => { t.textContent = msg; }); // set once shown, so the status region announces it
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => (t.hidden = true), ms);
+}
+
+/** A toast held back while a board is being set up or a sheet is open (the new board's twist dialog), so it neither covers nor is covered by it; given up after half a minute. */
+function announceWhenClear(msg, tries = 120) {
+  if (!(ui.word && ui.word.state.starting) && !document.querySelector('.sheet:not([hidden])')) return showToast(msg, 2600);
+  if (tries > 0) setTimeout(() => announceWhenClear(msg, tries - 1), 250);
 }
 
 function escapeHtml(s) {
@@ -1487,7 +1524,8 @@ function wireEvents() {
     closeResume();
     if (!choice) return;
     const settled = await giveUpSaved(choice.mode);
-    if (settled) showToast(`${dayPossessive(settled.day)} grid finished on ${settled.score} points`, 2600);
+    if (settled === false) return showToast('That grid is still being set up: try again in a moment', 2600); // its save is kept
+    if (settled) announceWhenClear(`${dayPossessive(settled.day)} grid finished on ${settled.score} points`);
     startMode(choice.mode, choice.id, choice.beat);
   });
   $('#btn-challenges').addEventListener('click', showChallenges);
@@ -1504,11 +1542,13 @@ function wireEvents() {
   $('#btn-help-done').addEventListener('click', closeHelp);
   $('#btn-help-tutorial').addEventListener('click', () => {
     closeHelp();
-    const saved = ui.store.wordGame; // the saved game's mode, if any, so page 1 names the right one
-    const perks = saved ? !!(saved.perks && !saved.perks.retry) : ui.store.settings.freeMode === 'levels' && !relicsOn() && !ui.store.settings.practice; // the perk page for a saved run with cards, or when Multi Round (Gold) is what Play would start
-    const relics = saved ? !!saved.relics : ui.store.settings.freeMode === 'levels' && relicsOn();
-    const slide = slideSetting(); // the Slide page describes the controls in use
-    ui.tutorial.open(boardSize(), saved ? { slide, mode: saved.mode, goal: saved.goal, perks, relics, twist: saved.twist || null } : { slide, mode: ui.store.settings.freeMode === 'levels' ? 'levels' : 'free', perks, relics }); // no saved game: the mode Play would start
+    startTutorial();
+  });
+  $('#tut-offer-play').addEventListener('click', () => answerOffer('play'));
+  $('#tut-offer-skip').addEventListener('click', () => answerOffer('skip'));
+  $('#tut-offer-close').addEventListener('click', () => answerOffer('skip'));
+  $('#tut-offer').addEventListener('click', (e) => {
+    if (e.target === $('#tut-offer')) answerOffer('skip');
   });
   // the rules read as chapters: opening one closes the others, and its title snaps to the top of the sheet
   const chapters = document.querySelectorAll('#help .chapter');
@@ -1556,6 +1596,12 @@ function wireEvents() {
     if (e.key === 'Tab') { // the dialogs hold the focus
       if (!$('#twistpick').hidden) trapTab(e, $('#twistpick'));
       else if (!$('#stats-cards').hidden) trapTab(e, $('#stats-cards'));
+      else if (!$('#tut-offer').hidden) trapTab(e, $('#tut-offer'));
+      return;
+    }
+    if (e.key === 'Escape' && !$('#tut-offer').hidden) {
+      e.stopImmediatePropagation();
+      answerOffer('skip');
       return;
     }
     if (e.key === 'Escape' && !$('#stats-cards').hidden) closeStatsCards();
