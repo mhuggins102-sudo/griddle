@@ -291,7 +291,9 @@ export function initWordMode(ctx) {
   /** The stored record for a day, or null. A record, once kept, is never computed again while the engine's version matches: it is the line the player saw. */
   function gridBotRecord(day) {
     const rec = ctx.store.word.gridBot && ctx.store.word.gridBot[day];
-    return rec && rec.v === BOT_RECORD_VERSION && typeof rec.score === 'number' && Array.isArray(rec.steps) ? rec : null; // an older engine's line is played again
+    const wellFormed = rec && rec.v === BOT_RECORD_VERSION && typeof rec.score === 'number' && Array.isArray(rec.steps)
+      && rec.steps.every((s) => Array.isArray(s) && typeof s[0] === 'string' && s[0].length === 1 && 'LSWNDX'.includes(s[0])); // every step a known kind
+    return wellFormed ? rec : null; // an older engine's line, or a damaged one, is played again
   }
   /** The record for a day; with none, GridBot plays the day now (off the main thread) and the card and the sheet are refreshed when it lands. */
   function gridBot(day) {
@@ -459,7 +461,7 @@ export function initWordMode(ctx) {
   }
 
   async function startGame(resume, opts) {
-    if (!(await ensureDict())) return;
+    if (!opts.settle && !(await ensureDict())) return; // a settle scores the save as it is: no word list needed, nothing fetched
     const slot = gameSlot(opts.mode || 'free'); // start(true, { mode }) resumes that kind of game; without a mode, a Single or Multi Round
     if (resume && ctx.store[slot]) {
       w.game = ctx.store[slot];
@@ -752,7 +754,7 @@ export function initWordMode(ctx) {
       t.classList.toggle('region', !!pendingCells && pendingCells.has(i));
       t.classList.toggle('first-pick', w.first === i);
       t.classList.toggle('inert', inert);
-      const extra = twistLabel(pk, i); // the twist's mark on the cell, named on the tile; drawn in the marks layer below
+      const extra = twistLabel(pk, i, grid().size); // the twist's mark on the cell, named on the tile; drawn in the marks layer below
       t.classList.toggle('perk-ok', !!valid && valid.has(i));
       t.classList.toggle('perk-picked', !!w.perk && w.perk.picked.includes(i));
       t.classList.toggle('hinted', !!hint && hint.cells.includes(i));
@@ -760,6 +762,11 @@ export function initWordMode(ctx) {
       t.setAttribute('aria-label', `Row ${rowOf(i) + 1} column ${colOf(i) + 1}: ${st.board[i] === WILD ? 'wild' : st.board[i]}${locked ? ', locked' : ''}${extra}`);
     }
     syncMarks(boardEl, pk, grid().size); // the twist's marks over the grid: a sliding or dragged tile leaves them where the cell is
+    for (const m of boardEl.querySelectorAll('.marks .mark[data-cell]')) { // a mark dims with its tile while a card is aimed
+      const i = Number(m.dataset.cell);
+      m.classList.toggle('perk-ok', !!valid && valid.has(i));
+      m.classList.toggle('perk-picked', !!w.perk && w.perk.picked.includes(i));
+    }
     boardEl.classList.toggle('frozen', goalReached() && !w.over);
     boardEl.classList.toggle('targeting', !!w.perk && !w.preview);
     boardEl.classList.toggle('previewing', !!w.preview);
@@ -1582,7 +1589,7 @@ export function initWordMode(ctx) {
   function applyLineFocus() {
     const f = w.lineFocus;
     boardEl.classList.toggle('line-focus', !!f);
-    for (const t of boardEl.querySelectorAll('.tile[data-cell]')) t.classList.toggle('line-on', !!f && f.cells.includes(Number(t.dataset.cell)));
+    for (const t of boardEl.querySelectorAll('.tile[data-cell], .marks .mark[data-cell]')) t.classList.toggle('line-on', !!f && f.cells.includes(Number(t.dataset.cell))); // the marks dim with their tiles
   }
 
   function lineFocusRelease(pointerId) {
@@ -2263,7 +2270,7 @@ export function initWordMode(ctx) {
 
   function clearTargeting() {
     boardEl.classList.remove('targeting');
-    for (const t of boardEl.querySelectorAll('.tile')) t.classList.remove('perk-ok', 'perk-picked');
+    for (const t of boardEl.querySelectorAll('.tile, .marks .mark')) t.classList.remove('perk-ok', 'perk-picked');
   }
 
   async function animatePerk(action, before, next) {
@@ -3248,13 +3255,20 @@ export function initWordMode(ctx) {
 
   /**
    * A saved daily given up for another game is scored as it stands, its turns left passed: the day's record, the stats
-   * and the leaderboard's post as finish() keeps them, nothing shown. Returns { day, score }, or null with nothing to settle.
+   * and the leaderboard's post as finish() keeps them, nothing shown. Returns { day, score }; { day, score: null } for a
+   * board untouched (no turn taken: the save is dropped and the day stays open, there is nothing to score); null when the
+   * settle cannot run now (a board still being set up, or nothing to settle), the save kept.
    */
   async function settleSaved(mode) {
     const slot = gameSlot(mode);
     const g = ctx.store[slot];
     if (!g || !g.state || g.mode !== 'daily' || !g.daily) return null;
-    if (w.starting) return null;
+    if (w.starting) return null; // a start pending on this slot would deal the day again over a cleared slot
+    if (!g.state.turns) { // opened and left at turn 1: nothing played, nothing to score, the day is still to play
+      ctx.store[slot] = null;
+      ctx.saveStore(ctx.store);
+      return { day: g.daily, score: null };
+    }
     await startGame(true, { mode, settle: true }); // the save becomes w.game with its usual defaults (the next start replaces it)
     if (w.game !== g) return null;
     w.over = false;

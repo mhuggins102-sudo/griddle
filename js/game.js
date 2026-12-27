@@ -115,7 +115,7 @@ export function migrateScoreBoards(store) {
     const raised = new Set();
     for (const day of Object.keys(store.word.dailyPosted)) {
       const r = recs[day];
-      if (!r || typeof r.score !== 'number' || r.score < 0) continue; // a day given up, or without a record, has nothing to post
+      if (!r || typeof r.score !== 'number' || r.score < 0) continue; // an older build's abandoned day, or a day without a record, has nothing to post (a day given up is scored as it stands)
       const size = r.size === 6 ? 6 : 5;
       if (named) queueResult(store.leaderboard.pending, { kind: 'daily', day, size, value: r.score });
       if (dailySpec(day).twist) continue;

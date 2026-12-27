@@ -1049,14 +1049,15 @@ div.ch-row:active { transform: none; }
 .bot-sheet .bot-tally { margin-top: 8px; grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)); } /* wraps where five tiles would not fit (landscape); outweighs .rs-tiles below */
 .bot-tally .rs-tile { padding: 8px 2px; }
 .bot-tally .rs-tile small { font-size: 11px; letter-spacing: 0.02em; }
-@media (max-width: 359px) { /* the narrowest phones: five tiles in a row, as the result card has them, tighter */
+@media (max-width: 363px) { /* the narrowest phones (five tiles need 332px of the 328-332px scroll width): five in a row, as the result card has them, tighter */
   .bot-sheet .bot-tally { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 6px; }
   .bot-tally .rs-tile small { letter-spacing: 0; }
 }
 .bot-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-@media (orientation: landscape) and (min-width: 640px) {
+@media (orientation: landscape) and (min-width: 560px) { /* a phone on its side: the board beside the words, sized so the day's pages fit under the sheet's 92dvh cap (head + foot + padding ≈ 136px) */
   .bot-sheet .bot-scroll { flex-direction: row; align-items: flex-start; justify-content: center; gap: 18px; }
-  .bot-boardwrap { width: min(42%, 230px); flex: 0 0 auto; }
+  .bot-boardwrap { width: min(42%, 230px, calc(92dvh - 140px)); flex: 0 0 auto; }
+  .bot-sheet .bot-tally { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 6px; } /* five tiles in one row of the narrow text column */
   .bot-step { flex: 1 1 auto; }
 }
 
@@ -1545,7 +1546,7 @@ button.rs-tile:active { background: var(--line); }
 .gold-chip.relic-chip { color: var(--relic); background: var(--relic-bg); }
 .tile .pbadge.dw, .mark .pbadge.dw { background: #6b4fbb; font-size: max(8px, 13cqw); }
 /* the Bonus Line relic's row or column: a gold bar along the foot of each of its tiles, left of the letter value */
-.mark.bline::before { content: ""; position: absolute; left: 18%; right: 36%; bottom: max(2px, 7cqw); height: max(2px, 4cqw); border-radius: 999px; background: #7d5f0a; opacity: 0.6; pointer-events: none; z-index: 1; }
+.tile.bline::before, .mark.bline::before { content: ""; position: absolute; left: 18%; right: 36%; bottom: max(2px, 7cqw); height: max(2px, 4cqw); border-radius: 999px; background: #7d5f0a; opacity: 0.6; pointer-events: none; z-index: 1; }
 /* a relic card: the level it enters the pool where a shop card shows its price */
 .mk-card .mk-cost.relic-from { color: var(--relic); font-size: 12px; font-weight: 700; }
 .perk-list .relic-from { color: var(--relic); font-weight: 700; font-size: 12px; }
@@ -1604,7 +1605,11 @@ button.rs-tile:active { background: var(--line); }
 .tile .pbadge.sticker, .mark .pbadge.sticker { background: var(--gold); }
 /* The twist's marks live in a layer over the grid, one cell each (syncMarks in js/board.js), so a tile slides, drags or swaps out from under its badge and the Bonus Line */
 .board.plain .marks { position: absolute; inset: 0; padding: inherit; display: grid; grid-template-columns: repeat(var(--n, 5), 1fr); grid-template-rows: repeat(var(--n, 5), 1fr); gap: inherit; pointer-events: none; z-index: 6; } /* over a dragged tile too: the marks are the board's, never a tile's */
-.marks .mark { position: relative; container-type: inline-size; }
+.marks .mark { position: relative; container-type: inline-size; transition: opacity 0.2s ease; }
+/* the marks dim with their tiles: a line held in focus, a card being aimed, a frozen board */
+.board.line-focus .marks .mark:not(.line-on) { opacity: 0.28; }
+.board.targeting .marks .mark:not(.perk-ok):not(.perk-picked) { opacity: 0.45; }
+.board.frozen .marks { opacity: 0.9; }
 /* the walk-through's small board: the marks scaled down with its letters */
 .board.plain.mini .mark .pbadge { font-size: max(6.5px, 16cqw); padding: max(1px, 2.5cqw) max(2px, 4.5cqw); top: max(1.5px, 5cqw); right: max(1.5px, 5cqw); }
 .board.plain.mini .mark .pbadge.dw { font-size: max(5.5px, 13cqw); }

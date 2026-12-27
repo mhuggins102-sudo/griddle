@@ -541,8 +541,8 @@ player's outbox and is retried later (the plain scores and the daily grids still
   animation's promise; `pageSeq` drops a stale continuation); the final page sounds the board's end as the
   game does for a daily (`endSound`: `fanfare` for a full board, else the closing `lock` thud; a line whose tail
   cannot be shown reads its end off the record's locks, `recordFilled`); and
-  `paint` marks the twist on the mini board with `markTwist` (js/board.js, shared with `renderBoard`:
-  ×2/×3 squares, +5 stickers, W×2/W×3 tiles, the Bonus Line's underline). Probes: .scratch/controls.cjs
+  `paint` marks the twist on the mini board as `renderBoard` does (×2/×3 squares, +5 stickers, W×2/W×3
+  tiles, the Bonus Line's underline; first `markTwist` per tile, since 25 Dec evening the marks layer, below). Probes: .scratch/controls.cjs
   and controls-cd.cjs (the tile let go, the bag on from the start beside the pad), .scratch/padfit.cjs
   (the row above the legend at three sizes and in landscape), .scratch/gridbot.cjs (words before the
   step, Prev animates, a mid-step press, the twist's badges), .scratch/botprefetch.cjs (today and
@@ -573,6 +573,27 @@ player's outbox and is retried later (the plain scores and the daily grids still
   .scratch/settle.cjs (two turns, Home, leaderboard → Earlier → an unplayed day → Play → the sheet's
   wording, the settled record, the posts, the new day from turn 1, today's list shown), and the GridBot
   probe's scale and fit checks.
+  Review (three finders, three verifiers; 12 findings, all confirmed, all fixed): the word card's Bonus Line
+  bar had gone with the renamed selector (`.tile.bline::before, .mark.bline::before` now); the marks did
+  not dim with their tiles (each `.mark` carries `data-cell`, `applyLineFocus` and `renderBoard` mirror
+  `line-on`/`perk-ok`/`perk-picked` onto them, CSS dims them under `.line-focus`, `.targeting` and
+  `.frozen`); `twistLabel(pk, i, size)` names the Bonus Line on a tile's aria-label; the settle ran
+  `ensureDict` first, so with the word list unreachable it failed and the old abandoned path reopened the
+  day (`startGame` skips the dictionary for a settle, and `giveUpSaved` now returns false, the save kept
+  and a toast shown, when the settle cannot run, which is also the answer while another start is pending:
+  `w.starting` refuses the settle rather than clearing a slot a pending `start(true)` would deal again);
+  an untouched daily (no turn taken) is dropped unscored and the day stays open (`settleSaved` returns
+  `{ day, score: null }`, the sheet says 'Nothing played yet, so it stays open to play later'); the settled
+  figure's toast waits until no sheet is open (`announceWhenClear`, so it neither covers the new board's
+  twist dialog nor is hidden by it) and `#toast` is a `role=status` region, its text set a frame after it
+  shows; stale 'stays open to play again' comments reworded; the walk-through sheet overflowed the 92dvh
+  cap on phones held sideways (the row layout now starts at 560px wide, the board
+  `min(42%, 230px, calc(92dvh - 140px))`, the tally one row there); the five-tile tally wrapped at 360-363px
+  (the narrow rule is `max-width: 363px`); `fitSheet` restores `aria-live` in a finally, and
+  `gridBotRecord` rejects a record with an unknown step code, so a damaged record is computed again
+  instead of opening a broken sheet. Probes: .scratch/botland.cjs (landscape fits, the tally row, the
+  damaged record), marks.cjs part two (the card's bar), settle.cjs parts two to four (the word list
+  unreachable, an untouched daily, a pending start), gridbot.cjs counting pages in turns (a wild is two).
 
 ## The background checks (all findings now verified)
 
