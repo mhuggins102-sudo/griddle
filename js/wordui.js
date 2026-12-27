@@ -186,15 +186,26 @@ export function initWordMode(ctx) {
   const isLesson = () => !!(w.game && w.game.mode === 'tutorial');
   /** The lesson's step in play, or null once the scripted part is done (the rest of the board is the player's). */
   const lessonStep = () => (isLesson() && w.game.lesson && w.game.lesson.step < LESSON_STEPS.length ? LESSON_STEPS[w.game.lesson.step] : null);
-  const lessonOpts = () => ({ slide: slideOption() }); // the step's words follow the controls in use
-  /** A move other than the step's: refused, the reminder in the strip, the step's tiles shaken. */
+  const lessonOpts = () => ({ slide: slideOption(), tileMenu: menuOption() }); // the step's words follow the controls and the menu look in use
+  /** A move other than the step's: refused, the reminder in the strip and on the card (the strip can sit below the fold on a small phone), the step's tiles shaken. */
   function lessonRefuse(step) {
     if (step.cells.length) shakeCells(step.cells);
     play('buzz');
-    say(step.short(lessonOpts()), 'bad', 2800);
+    const text = step.short(lessonOpts());
+    say(text, 'bad', 2800);
+    w.coachWarn = text;
+    clearTimeout(w.coachWarnTimer);
+    w.coachWarnTimer = setTimeout(() => {
+      w.coachWarn = null;
+      if (w.game) renderCoach();
+    }, 2800);
+    renderCoach();
   }
   function lessonAdvance() {
-    if (isLesson() && w.game.lesson) w.game.lesson.step++;
+    if (!isLesson() || !w.game.lesson) return;
+    w.game.lesson.step++;
+    w.coachWarn = null;
+    clearTimeout(w.coachWarnTimer);
   }
   const isChallenge = () => !!(w.game && w.game.mode === 'challenge');
   const challenge = () => (isChallenge() && CHALLENGE_BY_ID[w.game.challenge]) || null; // the challenge in play, from the catalogue
@@ -616,7 +627,8 @@ export function initWordMode(ctx) {
     w.over = false;
     w.first = null;
     w.pending = null;
-    w.showBag = padOn() && !(w.game && w.game.bagOff); // under Slide controls D the bag's letters share the pad's row from the start (unless this board's player closed them)
+    w.showBag = padOn() && !(w.game && w.game.bagOff) && !isLesson(); // under Slide controls D the bag's letters share the pad's row from the start (unless this board's player closed them; a lesson's card wants the room)
+    w.coachWarn = null;
     cancelGesture();
     clearTimeout(w.finishTimer);
     w.finishTimer = null;
@@ -669,19 +681,19 @@ export function initWordMode(ctx) {
     const runToShow = !resume && !opts.replay && !opts.retry && !w.over && isLevels() && w.game.level === 1 && !!((w.game.perks && !w.game.perks.retry) || w.game.relics); // a new run's first board: the kind of run explained the same way
     // the very first game on this device offers the guided tutorial first (Play drops this fresh board for the lesson's; Skip plays
     // it); the ? button has the walk-through any time
-    if (!resume && !isLesson() && !ctx.store.settings.tutorialSeen && ctx.offerTutorial) {
+    const firstBoard = !resume && !isLesson() && !opts.replay && !opts.retry && !opts.perks && !opts.relics && w.game.level === 1; // a fresh board, not a run's next level or a board played again
+    if (firstBoard && !ctx.store.settings.tutorialSeen && ctx.offerTutorial) {
+      ctx.store.settings.tutorialSeen = true; // spent on sight: a reload with the offer up leaves it to How to Play
+      ctx.saveStore(ctx.store);
       const game = w.game;
       ctx.offerTutorial({
         onPlay: () => {
-          ctx.store.settings.tutorialSeen = true;
-          if (w.game === game && !w.over) ctx.store[gameSlot(game.mode)] = null; // untouched: nothing to keep (a daily deals the same again)
+          if (w.game === game && !w.over && game.state.turns === 0 && !game.shared && game.beat == null) ctx.store[gameSlot(game.mode)] = null; // untouched and dealt again on demand (a daily the same): nothing to keep; a board from a link stays, to continue after
           ctx.saveStore(ctx.store);
           start(false, { mode: 'tutorial' });
         },
         onSkip: () => {
-          ctx.store.settings.tutorialSeen = true;
-          ctx.saveStore(ctx.store);
-          if (w.game !== game || w.over) return;
+          if (w.game !== game || w.over || $('#screen-word').hidden) return;
           if (twistToShow) openTwistDialog();
           else if (runToShow) openRunIntro();
         },
@@ -739,6 +751,9 @@ export function initWordMode(ctx) {
       $('#w-coach-text').innerHTML = html;
     }
     $('#w-coach-next').hidden = step.kind !== 'note';
+    const warn = $('#w-coach-warn');
+    warn.hidden = !w.coachWarn;
+    warn.textContent = w.coachWarn || '';
   }
 
   function renderHud() {
@@ -761,11 +776,12 @@ export function initWordMode(ctx) {
       seg.classList.toggle('last', urgent && i >= st.turns);
     });
     const boggle = $('#w-boggle');
-    boggle.hidden = w.over || !mamacitaLive() || !!lessonStep(); // Boggle belongs to Mamacita mode (and waits for the lesson's steps)
+    boggle.hidden = w.over || !mamacitaLive(); // Boggle belongs to Mamacita mode (a lesson is never a practice board)
     $('#w-restart').hidden = w.over || !isChallenge(); // a challenge can be started over on a fresh board
     boggle.disabled = !canInteract() || bagTotal(st.bag) === 0 || st.locked.length === st.board.length;
     const undo = $('#w-undo');
-    undo.hidden = w.over || !practiceLive() || !!lessonStep(); // Undo belongs to practice mode (and waits for the lesson's steps)
+    undo.hidden = w.over || !practiceLive(); // Undo belongs to practice mode (a lesson is never a practice board)
+    $('#w-quit').setAttribute('aria-label', isLesson() ? 'Home (the tutorial is not saved)' : 'Home (the game is saved)');
     undo.disabled = !undoable() || goalReached(); // a level passed is settled: no taking the pass back
     undo.title = undoable() ? 'Undo the last move' : 'Nothing to undo (a draw or a card cannot be undone)';
     const bagBtn = $('#w-bag-btn');
@@ -840,7 +856,7 @@ export function initWordMode(ctx) {
     frameEl.classList.toggle('tap', opt === 'tap');
     frameEl.classList.toggle('two', opt === 'two');
     $('#screen-word').classList.toggle('pad', opt === 'pad'); // the pad's row above the legend, and the board's room for it
-    if (opt === 'pad' && w.game && !w.over && !w.showBag && !w.game.bagOff) { // D chosen mid-game: the bag joins the pad's row (unless this board's player closed it)
+    if (opt === 'pad' && w.game && !w.over && !w.showBag && !w.game.bagOff && !isLesson()) { // D chosen mid-game: the bag joins the pad's row (unless this board's player closed it; a lesson's card wants the room)
       w.showBag = true;
       renderBag();
       renderHud();
@@ -1296,9 +1312,9 @@ export function initWordMode(ctx) {
     }
     const first = w.first;
     const cand = findWordAt(st, w.dict, first, cell);
+    const step = lessonStep();
     if (cand.error) {
       const span = spanCells(first, cell);
-      const step = lessonStep();
       if (step && span && span.length >= 3) { // a lock tried during a lesson step (its word from the far end, or another line): the reminder, not "not in the word list"
         w.first = null;
         renderBoard();
@@ -1319,6 +1335,12 @@ export function initWordMode(ctx) {
         renderBoard();
         renderStrip();
       }
+      return;
+    }
+    if (step && !lessonLockMatches(step, cand)) { // another word during a step (one the engine would refuse too, a locked word again): the reminder
+      w.first = null;
+      renderBoard();
+      lessonRefuse(step);
       return;
     }
     if (!cand.lockable) {
@@ -2144,7 +2166,7 @@ export function initWordMode(ctx) {
   /** Practice mode's Undo: the last move or lock comes back, as far back as the last draw or card. */
   function undo() {
     const g = w.game;
-    if (!g || w.over || w.animating || w.perk || goalReached() || !practiceLive() || !undoable() || lessonStep()) return;
+    if (!g || w.over || w.animating || w.perk || goalReached() || !practiceLive() || !undoable()) return;
     cancelGesture();
     g.state = g.history.pop();
     persist();
@@ -4311,6 +4333,9 @@ export function initWordMode(ctx) {
     lessonAdvance();
     play('tap');
     renderAll();
+    const after = lessonStep(); // the focus follows: the new step's first tile, Next again on another note, else the card
+    const target = after && after.kind !== 'note' && after.cells.length ? $(`#wboard .tile[data-cell="${after.cells[0]}"]`) : after && after.kind === 'note' ? $('#w-coach-next') : $('#w-coach');
+    if (target) target.focus({ preventScroll: true });
   });
   $('#w-result-bot').addEventListener('click', () => {
     if (w.resultDay) openBotWalk(w.resultDay);
@@ -4449,6 +4474,7 @@ export function initWordMode(ctx) {
   }
   $('#w-restart').addEventListener('click', restartChallenge);
   $('#w-quit').addEventListener('click', () => {
+    if (ctx.dismissOffer) ctx.dismissOffer(); // Home under the first game's offer (a screen reader's cursor can reach it): the offer goes, How to Play keeps the game
     cancelGesture();
     closeMenu();
     cancelPerk();

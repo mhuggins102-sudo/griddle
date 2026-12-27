@@ -94,4 +94,13 @@ test('the words follow the slide controls', () => {
   assert.match(slide.text({ slide: 'two' }, st), /arrow/);
   assert.match(LESSON_STEPS[3].text({ slide: 'flick' }, st), /quick swipe/, 'the flick needs the swap told apart');
   assert.doesNotMatch(LESSON_STEPS[3].text({ slide: 'arrows' }, st), /quick swipe/);
+  const draw = LESSON_STEPS[7];
+  const wild = LESSON_STEPS[9];
+  assert.match(draw.text({ slide: 'flick' }, st), /choose <b>Draw<\/b>/, 'the default look shows the words');
+  assert.match(draw.text({ slide: 'flick', tileMenu: 'inline' }, st), /choose <b>Draw<\/b>/, 'C shows the words too');
+  assert.match(draw.text({ slide: 'flick', tileMenu: 'corner' }, st), /choose the <b>\?<\/b> tile/, 'A shows tiles alone');
+  assert.match(draw.short({ slide: 'flick', tileMenu: 'beside' }), /choose the \? tile/);
+  assert.match(wild.text({ slide: 'flick', tileMenu: 'beside' }, st), /choose the <b>★<\/b> tile/);
+  assert.match(wild.short({ slide: 'flick' }), /choose Wild/);
+  assert.match(wild.text({ slide: 'flick' }, st), /costs 2 turns, and from then on/);
 });

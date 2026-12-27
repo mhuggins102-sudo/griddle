@@ -218,6 +218,8 @@ export function initTutorial() {
         ? '<p>This is the <strong>Daily Grid</strong>: one board, the same for everyone today, and one try at it. Score as much as you can before the turns run out.</p>'
         : opts.mode === 'challenge'
           ? '<p>This is a <strong>Challenge</strong>: a board with a rule of its own, written over the board, passed by reaching its target score. Score as much as you can before the turns run out.</p>'
+        : opts.mode === 'tutorial'
+          ? '<p>This is the <strong>tutorial</strong>: a guided game that counts for nothing. The card over the board asks for one move at a time; after its steps the rest of the turns are yours.</p>'
         : '<p>This is a <strong>Single Round</strong>: no goal, just score as much as you can before the turns run out.</p>';
     const twistLine = tw ? `<p>This board carries the <strong>${tw.name}</strong> twist: ${tw.text(n)} (more on the last page).</p>` : '';
     // how a line slides, as set under Settings › Slide controls
@@ -290,7 +292,7 @@ export function initTutorial() {
 
   let onClose = null; // told when the tutorial closes (the twist dialog of a first daily waits for it)
 
-  /** Open the tutorial for a board size; opts: { mode: 'levels'|'free'|'daily'|'challenge', goal, perks, relics, twist, turns, freeMoves, onClose } from the game in play (perks or relics swaps the last page for that mode's; twist names the board's twist). */
+  /** Open the tutorial for a board size; opts: { mode: 'levels'|'free'|'daily'|'challenge'|'tutorial', goal, perks, relics, twist, turns, freeMoves, onClose } from the game in play (perks or relics swaps the last page for that mode's; twist names the board's twist). */
   function open(n, opts = {}) {
     unlockAudio();
     onClose = typeof opts.onClose === 'function' ? opts.onClose : null;

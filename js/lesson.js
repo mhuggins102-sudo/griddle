@@ -33,7 +33,13 @@ function slideHow(o) {
     default: return '<b>flick</b> row 1 to the right: a quick swipe across its tiles, letting go while your finger is still moving';
   }
 }
-const slideShort = (o) => (o.slide === 'arrows' || o.slide === 'two' ? 'Press the arrow at the right end of row 1 first' : o.slide === 'tap' ? 'Tap a tile in row 1, then its right arrow' : o.slide === 'pad' ? 'Tap a tile in row 1, then the pad\'s right button' : 'Flick row 1 to the right first');
+const slideShort = (o) => (o.slide === 'arrows' || o.slide === 'two' ? 'Press the arrow at the right end of row 1 first' : o.slide === 'tap' ? 'Tap a tile in row 1, then its right arrow' : o.slide === 'pad' ? 'Tap a tile in row 1, then the pad\'s right arrow' : 'Flick row 1 to the right first');
+/** The hold menu's items, as set under Settings › Tile menu (o.tileMenu): words beside the tiles by default and under C (inline); tiles alone under A (corner) and B (beside). */
+const tileWords = (o) => !o.tileMenu || o.tileMenu === 'words' || o.tileMenu === 'inline';
+const drawItem = (o) => (tileWords(o) ? '<b>Draw</b>' : 'the <b>?</b> tile');
+const wildItem = (o) => (tileWords(o) ? '<b>Wild</b>' : 'the <b>★</b> tile');
+const drawShort = (o) => (tileWords(o) ? 'Draw' : 'the ? tile');
+const wildShort = (o) => (tileWords(o) ? 'Wild' : 'the ★ tile');
 /** A swap is a drag onto a neighbour; under the default controls a quick swipe would slide the row instead. */
 const dragNote = (o) => (o.slide === 'flick' ? ' Rest your finger on the U a moment first, or move at an easy pace: a quick swipe would slide the row.' : '');
 
@@ -61,7 +67,7 @@ export const LESSON_STEPS = [
     text: (o, st) => {
       const w = st.words[st.words.length - 1];
       const extra = (w.extras || []).reduce((a, x) => a + x.pts, 0);
-      return `BREAD banked <b>${w.score}</b>: its letters (${letterSum(w)}) + ${LENGTH_BONUS[5]} for five letters${extra ? `, and the ×2 square doubled its B (+${extra})` : ''}. Locked tiles turn green and stay where they are.`;
+      return `BREAD banked <b>${w.score}</b>: its letters (${letterSum(w)}) + ${LENGTH_BONUS[5]} for five letters${extra ? `, and the ×2 square doubled its B (+${extra})` : ''}. Locked tiles change colour, with a dot in the corner, and stay where they are.`;
     },
     short: () => 'Press Next to go on',
   },
@@ -87,8 +93,8 @@ export const LESSON_STEPS = [
   },
   {
     kind: 'move', move: 'draw', cell: cell(2, 0), cells: [cell(2, 0)],
-    text: () => 'The W at the start of row 3 is hard to place. <b>Hold</b> it and choose <b>Draw</b>: it goes back in the bag and a random letter takes its place. A draw cannot be undone.',
-    short: () => 'Hold the W at the start of row 3 and choose Draw',
+    text: (o) => `The W at the start of row 3 is hard to place. <b>Hold</b> it and choose ${drawItem(o)}: it goes back in the bag and a random letter takes its place. A draw cannot be undone.`,
+    short: (o) => `Hold the W at the start of row 3 and choose ${drawShort(o)}`,
   },
   {
     kind: 'note', cells: [cell(2, 0)],
@@ -97,8 +103,8 @@ export const LESSON_STEPS = [
   },
   {
     kind: 'move', move: 'wild', cell: cell(1, 1), cells: [cell(1, 1)],
-    text: () => `A locked tile can be made <b>wild</b>. <b>Hold</b> the O of ROUTE and choose <b>Wild</b>: for ${WILD_COST} turns it becomes a wild that stands for any letter, so new words can run through it (one wild per board).`,
-    short: () => 'Hold the O of ROUTE and choose Wild',
+    text: (o) => `A locked tile can be made <b>wild</b>. <b>Hold</b> the O of ROUTE and choose ${wildItem(o)}: it costs ${WILD_COST} turns, and from then on the tile is a wild that stands for any letter, so new words can run through it (one wild per board).`,
+    short: (o) => `Hold the O of ROUTE and choose ${wildShort(o)}`,
   },
   {
     kind: 'lock', word: 'RUN', cells: [cell(0, 1), cell(1, 1), cell(2, 1)],

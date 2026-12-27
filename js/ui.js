@@ -207,7 +207,7 @@ async function boot() {
     gridBot: (day) => (ui.word ? ui.word.gridBot(day) : null), // GridBot's record for the day (computed when missing: the sheet is told when it lands)
     openBotWalk: (day) => ui.word && ui.word.openBotWalk(day),
   }); // Multi Round runs stay on the device: no level boards
-  ui.word = initWordMode({ store: ui.store, saveStore, showScreen, showHome, showChallenges, showToast, openHelp, openTutorial: (size, opts) => ui.tutorial.open(size, opts), offerTutorial, leaderboard: ui.leaderboard });
+  ui.word = initWordMode({ store: ui.store, saveStore, showScreen, showHome, showChallenges, showToast, openHelp, openTutorial: (size, opts) => ui.tutorial.open(size, opts), offerTutorial, dismissOffer, leaderboard: ui.leaderboard });
   showHome();
   // a link that names a grid (a shared board, a day's grid): read once, then the address is plain again
   const asked = parseShareLink(location.search, dailyKey());
@@ -1443,14 +1443,20 @@ let offerAnswer = null; // the first game's offer in progress: its callbacks, an
 function offerTutorial(callbacks) {
   offerAnswer = callbacks;
   openSheet($('#tut-offer'));
+  $('#tut-offer-play').focus(); // a dialog: the focus inside, Tab held (keydown below), Escape skips
 }
 function answerOffer(choice) {
   const cb = offerAnswer;
   offerAnswer = null;
   closeSheet($('#tut-offer'));
   if (!cb) return;
-  if (choice === 'play') cb.onPlay();
-  else cb.onSkip();
+  setTimeout(() => (choice === 'play' ? cb.onPlay() : cb.onSkip()), 0); // after the key or tap that answered: the twist dialog it may open must not see the same Escape
+}
+/** The offer dropped without an answer (Home pressed under it): the game is left alone and How to Play keeps the tutorial. */
+function dismissOffer() {
+  if (!offerAnswer) return;
+  offerAnswer = null;
+  closeSheet($('#tut-offer'));
 }
 
 function closeHelp() {
@@ -1590,6 +1596,12 @@ function wireEvents() {
     if (e.key === 'Tab') { // the dialogs hold the focus
       if (!$('#twistpick').hidden) trapTab(e, $('#twistpick'));
       else if (!$('#stats-cards').hidden) trapTab(e, $('#stats-cards'));
+      else if (!$('#tut-offer').hidden) trapTab(e, $('#tut-offer'));
+      return;
+    }
+    if (e.key === 'Escape' && !$('#tut-offer').hidden) {
+      e.stopImmediatePropagation();
+      answerOffer('skip');
       return;
     }
     if (e.key === 'Escape' && !$('#stats-cards').hidden) closeStatsCards();

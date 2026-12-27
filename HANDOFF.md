@@ -610,8 +610,9 @@ player's outbox and is retried later (the plain scores and the daily grids still
   seed, size 5, no practice, no twist; `w.game.lesson = { step }`; `isLesson()`, `lessonStep()` (null once the twelve
   are done), `lessonRefuse(step)` (shake, buzz, the reminder in the strip), `lessonAdvance()`; the gates in `doAction`
   and `commitLock` (advance after the move lands) and in `onTileTap` (any lock tried during a step, the lesson's word
-  from its far end included, gets the reminder rather than "not in the word list": words read one way); Undo and
-  Boggle hidden during a step, `undo()` refusing; `renderCoach()` fills `#w-coach` (step n of 12, the text written once
+  from its far end included, or one the engine would refuse, gets the reminder rather than the engine's words: words
+  read one way); a lesson is never a practice board (practice false in the opts rewrite), so Undo, Boggle and the word list
+  never show in it; `renderCoach()` fills `#w-coach` (step n of 12, the text written once
   per step so the live region reads it once, Next on a note; `w.coachKey`), `renderBoard` sets `.coach-target`;
   `persist()` skips the lesson (js/game.js `gameSlot('tutorial')` is 'tutorialGame', never written); `finish` keeps it
   out of `boards`, the history block, the leaderboard and the slot clearing, titles the card Tutorial done with "Tap a
@@ -623,6 +624,25 @@ player's outbox and is retried later (the plain scores and the daily grids still
   ✕, the whole lesson under the default controls with every refusal, the free tail, ? still the walk-through, the
   result card, nothing recorded or queued, Play again, How to Play's button with a daily saved, A's arrow wording and
   refusal, landscape placement).
+  Review (three finders, three verifiers; 21 findings, all confirmed, all fixed): the step words follow the Tile
+  menu look too (`lessonOpts` passes `tileMenu`; `drawItem` / `wildItem` name the ? and ★ tiles under A and B); the
+  card's refusal line (`#w-coach-warn`, `w.coachWarn`, cleared by its timer or the next step) because the strip
+  sits below the fold on a 320x568 phone; a board cap while the card is up on screens under 700px tall
+  (`.word-screen:has(#w-coach:not([hidden])) .board.plain`, 320px off the height, `--below` subtracted); the bag closed
+  at a lesson's start under Slide controls D; the card capped and its text 13px in a landscape under 420px tall; the
+  ring on a locked target (`.board .tile.locked.coach-target` outranks `.tile.locked`, so reduced motion keeps it);
+  the offer a real dialog (focus on Play, Tab trapped, Escape skips with `stopImmediatePropagation`, the answer
+  deferred a tick so the twist dialog it opens never sees the same key; `ctx.dismissOffer` from the Home button);
+  `tutorialSeen` spent when the offer opens, the offer only over a fresh first board (`firstBoard`: level 1, no
+  replay / retry / perks / relics), Play keeping a shared or beat board's slot and clearing another only at turn 0,
+  Skip opening the twist dialog only with the word screen up; the lesson gate ahead of the engine's reason in
+  `onTileTap`; the focus after Next (the new step's first tile, Next again, or the card, `tabindex=-1`); the Home
+  button's label in a lesson; the walk-through's page 1 naming the tutorial (js/tutorial.js `goalLine`); the offer
+  foot's gap (`#tut-offer .sheet-foot`); the wording of step 3 (locked tiles change colour) and step 10 (the wild's
+  two turns are its price); the README's stale first-game clause. Probes: lesson.cjs part five (the fixes), lesson2.cjs
+  (B, C, D and the tile looks A, B, C through the whole lesson). Later: the bag also kept closed when the controls
+  sync under D mid-lesson, and the card's padding and text trimmed under 340px wide (`@media (max-width: 340px)`)
+  so the strip fits a 320x568 phone under every control at step 1.
 
 ## The background checks (all findings now verified)
 
