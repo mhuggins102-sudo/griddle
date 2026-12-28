@@ -644,6 +644,42 @@ player's outbox and is retried later (the plain scores and the daily grids still
   sync under D mid-lesson, and the card's padding and text trimmed under 340px wide (`@media (max-width: 340px)`)
   so the strip fits a 320x568 phone under every control at step 1.
 
+- 28 Dec: the guided game plays the whole board, and Slide controls E. js/lesson.js now has eighteen steps on the board
+  READB / RUOTE / WNIOM / TUPNI / SPEED (`LESSON_ROWS`): an intro page (20 turns, one per move; a hand on the turn
+  count), the slide, BREAD, a press on the score (`kind: 'tap'`, target 'score'), a press on BREAD's chip (target
+  'word', `word: 0`), the swap, ROUTE, the nudge, DEN down the last column, the draw (seed 7 still gives the A), a note
+  with a hand on the bag button, the wild, RUN, BRATS down the first column, INPUT read backwards along row 4 (its
+  `cells` in reading order, the I first; "words read forwards or backwards"), BLIND corner to corner through the wild,
+  TONE down column 4, SPEED along the last row: every tile locked at turn 15 of 20 (`LESSON_TURNS`), so the result
+  shows 9 words 150, ×2 square 3, 25 tiles 36, 5 turns 50, total 236. The step words are short (under 200 characters
+  of text, a unit test holds it) and follow the Slide controls (E included: `slideHow`, `swapHow`, `menuHow`) and
+  the Tile menu look. `lessonTapMatches(step, target, index)` is the third check. In js/wordui.js: `lessonTapped`
+  (from `showScorePop` / `showWordPop`) advances a tap step and re-renders the card only (a renderAll would close the
+  popup under the HUD); the pointing hands are `#w-fingers` (a fixed layer in `#screen-word`, z-index 15, under the
+  sheets at 20+ and the popup at 26), `FINGER_SVG`, `setFingers` / `placeFingers` (one hand per anchor at its lower
+  edge, hidden while `#w-tilepop` is up, re-placed on window resize and any scroll, capture), `stepAnchor(step)`
+  (`#w-turn-item`, `#w-score-item`, `#w-bag-btn`, the chip `#w-locked .lw[data-i]`), set from `renderCoach`; the
+  result card's figure buttons get an inline `.finger` in `showResult` when `isLesson()`, removed by their click; the
+  Next handler's focus goes to a tap step's anchor. Slide controls E (`settings.slide` 'hold'; `holdOn()`, and
+  `arrowsOn()` is false for it): `HOLD_MS` 250, `HOLD_PULSE_MS` 20; on pointerdown the timer runs `takeHold` instead
+  of the menu; in `onPointerMove` a `holdOn()` branch turns a press that moves into mode 'slide' (`slideHint`: the
+  tile follows along the finger's axis up to a tile, the line lights with `.flick-on` from 0.15 tiles) and a held tile
+  that moves into a grabbed drag (`g.grab`, the common swap path); `onPointerUp` opens the menu for 'held' and slides
+  one step for 'slide' when the travel is at least `FLICK_MIN_TRAVEL` (a locked line shakes with "locked in place");
+  `snapBack` and `cancelGesture` clear the new modes; `openMenu` skips its own buzz under E; the legend spans
+  `#w-legend-swap` / `#w-legend-slide` / `#w-legend-hold` read Hold, drag / Drag / Hold, lift; Settings option E with
+  its note (js/ui.js `SLIDE_NOTES.hold`); js/tutorial.js's Slide, Swap, Nudge and Draw pages say it under E; the
+  rulebook's Swap, Slide and Nudge bullets and the Help paragraph. CSS: `.tile.held` (scale 1.1, tinted, ringed),
+  `.fingers` / `.finger` (`fingerBob`, off under reduced motion), `.rs-tile .finger`, `.rs-tile` positioned. Tests:
+  test/lesson.test.js plays all eighteen steps (full board, 15 turns, +50, 236, INPUT read from cell 19, BLIND on the
+  diagonal) and checks the words under E. Probes: .scratch/lessonlib.cjs (shared: the gestures under every control,
+  `playLesson` through to the result card with the hands checked at each step), lesson.cjs (the offer, the whole game
+  under the default controls with every refusal, the result card's hands, nothing recorded, Skip, Free Play's offer,
+  landscape, the earlier review's fixes), lesson2.cjs (A, B, C, D, E through the whole game with the tile looks),
+  hold.cjs (E on a free board: early drags slide at any speed and in either axis, a wobble does nothing, the hold's
+  class, ring and buzz, hold then drag swaps, hold then release opens the menu, held and put back does nothing, a tap
+  picks; the setting, its note, the walk-through's pages).
+
 ## The background checks (all findings now verified)
 
 Two workflows read the rulebook, the tutorial and the daily-grid commit and raised findings; a third

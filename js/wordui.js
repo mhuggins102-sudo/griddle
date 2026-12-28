@@ -35,13 +35,15 @@ import {
 } from './relics.js';
 import { play } from './sound.js';
 import { encodeBoard, decodeBoard, shareLink, bagForBoard, renderShareCard } from './share.js';
-import { LESSON_BOARD, LESSON_DRAW_SEED, LESSON_SIZE, LESSON_STEPS, lessonPerk, lessonMatches, lessonLockMatches } from './lesson.js';
+import { LESSON_BOARD, LESSON_DRAW_SEED, LESSON_SIZE, LESSON_STEPS, lessonPerk, lessonMatches, lessonLockMatches, lessonTapMatches } from './lesson.js';
 import { cellKey } from './words.js';
 
 const $ = (sel) => document.querySelector(sel);
 
 /** Gesture tuning (CSS pixels, milliseconds, tile widths). */
 const LONG_PRESS_MS = 420; // hold this long without moving to open the tile menu
+const HOLD_MS = 250; // Slide controls E: a tile held still this long is taken in hand (it buzzes and changes colour); moved after that it swaps, let go it opens its menu; moved before that, its line slides
+const HOLD_PULSE_MS = 20; // the buzz that marks the hold
 const LINE_FOCUS_LINGER_MS = 1500; // a line held with two fingers stays lit this long after they lift
 const TAP_SLOP = 8; // movement below this is a tap
 const SWAP_TRAVEL = 0.4; // tiles: minimum travel towards a neighbour to drop onto it
@@ -169,9 +171,10 @@ export function initWordMode(ctx) {
   const tileEl = (cell) => tileIn(boardEl, cell);
   const practiceOption = () => !!(ctx.store.settings && ctx.store.settings.practice);
   const wordsOption = () => !!(ctx.store.settings && ctx.store.settings.showWords); // practice mode's word list
-  const SLIDE_OPTIONS = ['flick', 'arrows', 'tap', 'two', 'pad']; // Settings › Slide controls: Default (flick a tile), A (arrow buttons round the board), B (a tapped tile's arrows, one step a press), C (arrows at the right and the foot only), D (a tapped tile's row or column by a four-way pad between the board and the legend, one step a press)
+  const SLIDE_OPTIONS = ['flick', 'arrows', 'tap', 'two', 'pad', 'hold']; // Settings › Slide controls: Default (flick a tile), A (arrow buttons round the board), B (a tapped tile's arrows, one step a press), C (arrows at the right and the foot only), D (a tapped tile's row or column by a four-way pad between the board and the legend, one step a press)
   const slideOption = () => (ctx.store.settings && SLIDE_OPTIONS.includes(ctx.store.settings.slide) ? ctx.store.settings.slide : 'flick');
-  const arrowsOn = () => slideOption() !== 'flick'; // the flick is off: a line moves by its arrows, and any movement of a tile onto a neighbour is a swap
+  const holdOn = () => slideOption() === 'hold'; // E: a tile held till it buzzes is in hand (a drag swaps, a release opens its menu); moved before the buzz, its line slides
+  const arrowsOn = () => slideOption() !== 'flick' && !holdOn(); // the flick is off: a line moves by its arrows, and any movement of a tile onto a neighbour is a swap
   const sideBySideLayout = () => matchMedia('(orientation: landscape) and (min-width: 640px)').matches; // the landscape layout: the panel beside the board, where the result card docks
   const padOn = () => slideOption() === 'pad'; // D: no gutters, a four-way pad in the strip
   const frameWanted = () => arrowsOn() && !padOn() && !!w.game && (sideBySideLayout() || (!w.over && ($('#w-result').hidden || !$('#w-offer').hidden))); // the gutters show round a live board; under a result sheet that covers the board (a level passed, the board's end) their room goes back to the board, so a short phone still fits the whole board above the card; a relic offer lies over the board whole, and in landscape the card docks beside the board, so there the frame stays
@@ -206,6 +209,52 @@ export function initWordMode(ctx) {
     w.game.lesson.step++;
     w.coachWarn = null;
     clearTimeout(w.coachWarnTimer);
+  }
+  /** A press off the board (the score, a word's chip) during a lesson: the step that asked for it is done. */
+  function lessonTapped(target, index) {
+    if (!lessonTapMatches(lessonStep(), target, index)) return;
+    lessonAdvance();
+    renderCoach(); // the card only: a full render would close the popup the press just opened
+    const step = lessonStep(); // the next step's tiles ring now, under the popup
+    document.querySelectorAll('#wboard .tile[data-cell]').forEach((t) => t.classList.toggle('coach-target', !!step && step.cells.includes(Number(t.dataset.cell))));
+  }
+
+  // ---- the guided game's pointing hands: fixed over the screen at what a step asks the player to press (the turn count, the
+  // score, the bag button, a word's chip), re-placed on scroll and resize, out of the way while a popup is up; the result card's
+  // figures carry theirs inline (showResult)
+  const FINGER_SVG = '<svg viewBox="0 0 24 28" aria-hidden="true"><path d="M10 2.2c0-1 .8-1.7 1.7-1.7s1.7.7 1.7 1.7v9.3h.9V9.6c0-1 .8-1.7 1.7-1.7s1.7.7 1.7 1.7v2.4h.9v-1.2c0-1 .8-1.7 1.7-1.7s1.7.7 1.7 1.7v8.4c0 3.9-3.1 7-7 7h-1.4c-2.3 0-4.4-1.1-5.7-3l-3.7-5.3c-.5-.8-.3-1.9.5-2.4.8-.5 1.8-.3 2.3.5L10 16.8V2.2z"/></svg>';
+  let fingerAnchors = []; // () => the element each hand points at
+  function setFingers(anchors) {
+    fingerAnchors = anchors;
+    placeFingers();
+  }
+  function placeFingers() {
+    const layer = $('#w-fingers');
+    const blocked = !$('#w-tilepop').hidden;
+    const els = blocked ? [] : fingerAnchors.map((f) => f()).filter((el) => el && el.isConnected);
+    while (layer.children.length > els.length) layer.lastChild.remove();
+    while (layer.children.length < els.length) {
+      const d = document.createElement('div');
+      d.className = 'finger';
+      d.innerHTML = FINGER_SVG;
+      layer.appendChild(d);
+    }
+    els.forEach((el, i) => {
+      const r = el.getBoundingClientRect();
+      const f = layer.children[i];
+      f.hidden = r.width === 0 || r.bottom < 0 || r.top > window.innerHeight;
+      f.style.left = `${Math.round(r.left + r.width / 2)}px`;
+      f.style.top = `${Math.round(r.bottom - 6)}px`; // the fingertip over the anchor's lower edge
+    });
+  }
+  /** What a step's hand points at (and what the focus goes to after Next). */
+  function stepAnchor(step) {
+    if (!step || !step.target) return null;
+    if (step.target === 'turn') return $('#w-turn-item');
+    if (step.target === 'score') return $('#w-score-item');
+    if (step.target === 'bag') return $('#w-bag-btn');
+    if (step.target === 'word') return $(`#w-locked .lw[data-i="${step.word}"]`);
+    return null;
   }
   const isChallenge = () => !!(w.game && w.game.mode === 'challenge');
   const challenge = () => (isChallenge() && CHALLENGE_BY_ID[w.game.challenge]) || null; // the challenge in play, from the catalogue
@@ -740,6 +789,7 @@ export function initWordMode(ctx) {
     card.hidden = !show;
     if (!show) {
       w.coachKey = null;
+      setFingers([]);
       return;
     }
     const n = w.game.lesson.step;
@@ -754,6 +804,7 @@ export function initWordMode(ctx) {
     const warn = $('#w-coach-warn');
     warn.hidden = !w.coachWarn;
     warn.textContent = w.coachWarn || '';
+    setFingers(step.target ? [() => stepAnchor(step)] : []);
   }
 
   function renderHud() {
@@ -861,7 +912,9 @@ export function initWordMode(ctx) {
       renderBag();
       renderHud();
     }
-    $('#w-legend-slide').innerHTML = opt === 'flick' ? 'Flick<small>slide</small>' : opt === 'pad' ? 'Pad<small>slide</small>' : 'Arrows<small>slide</small>'; // one word: the row has no room for more at phone widths
+    $('#w-legend-slide').innerHTML = opt === 'flick' ? 'Flick<small>slide</small>' : opt === 'pad' ? 'Pad<small>slide</small>' : opt === 'hold' ? 'Drag<small>slide</small>' : 'Arrows<small>slide</small>'; // one word: the row has no room for more at phone widths
+    $('#w-legend-swap').innerHTML = opt === 'hold' ? 'Hold, drag<small>swap</small>' : 'Drag<small>swap</small>'; // under E the hold comes first
+    $('#w-legend-hold').innerHTML = opt === 'hold' ? 'Hold, lift<small>nudge · draw</small>' : 'Hold<small>nudge · draw</small>';
     const menu = $('#w-tilemenu');
     menu.classList.toggle('tiles', menuOption() !== 'words');
     menu.classList.toggle('beside', menuOption() === 'beside');
@@ -1454,7 +1507,7 @@ export function initWordMode(ctx) {
       axis: null,
       dir: 0,
       target: null,
-      timer: setTimeout(() => openMenuFromGesture(cell), LONG_PRESS_MS),
+      timer: holdOn() ? setTimeout(() => takeHold(cell), HOLD_MS) : setTimeout(() => openMenuFromGesture(cell), LONG_PRESS_MS), // under E the hold is the gesture's first half, not the menu
     };
     try {
       boardEl.setPointerCapture(e.pointerId);
@@ -1493,6 +1546,34 @@ export function initWordMode(ctx) {
     }
     const geo = geometry(g);
     const { dx, dy, travel } = geo;
+    if (holdOn()) { // Slide controls E: before the buzz any movement slides the line; after it the tile is in hand and a movement is a drag
+      if (g.mode === 'press' || g.mode === 'held') {
+        if (Math.hypot(dx, dy) < TAP_SLOP) return;
+        clearTimeout(g.timer);
+        if (w.first !== null || w.pending) {
+          w.first = null;
+          w.pending = null;
+          renderBoard();
+          renderStrip();
+        }
+        if (g.mode === 'press') {
+          g.mode = 'slide';
+          tileEl(g.cell).classList.add('dragging');
+        } else {
+          g.mode = 'drag';
+          g.tDrag = performance.now();
+          g.grab = true; // in hand: never a flick
+          g.lockedTile = w.game.state.locked.includes(g.cell);
+          const t = tileEl(g.cell);
+          t.classList.remove('held');
+          if (!g.lockedTile) t.classList.add('dragging');
+        }
+      }
+      if (g.mode === 'slide') {
+        slideHint(g, geo);
+        return;
+      }
+    }
     if (g.mode === 'press') {
       if (Math.hypot(dx, dy) < TAP_SLOP) return;
       clearTimeout(g.timer);
@@ -1713,7 +1794,7 @@ export function initWordMode(ctx) {
     } catch {
       // nothing captured
     }
-    if (g.mode === 'drag') snapBack(g);
+    if (g.mode === 'drag' || g.mode === 'slide' || g.mode === 'held') snapBack(g);
   }
 
   function endGesture(e) {
@@ -1733,7 +1814,7 @@ export function initWordMode(ctx) {
 
   function snapBack(g) {
     const t = tileEl(g.cell);
-    t.classList.remove('dragging');
+    t.classList.remove('dragging', 'held');
     t.style.transform = '';
     setDropTarget(g, null);
     clearFlickHint();
@@ -1753,11 +1834,28 @@ export function initWordMode(ctx) {
       onTileTap(g.cell);
       return;
     }
+    if (g.mode === 'held') { // Slide controls E: held till the buzz and let go where it was: the tile's menu
+      tileEl(g.cell).classList.remove('held');
+      openMenu(g.cell);
+      return;
+    }
     g.x = e.clientX;
     g.y = e.clientY;
     pushSample(g, e);
     const geo = geometry(g);
     const { axis, dir, travel, index } = geo;
+    if (g.mode === 'slide') { // E: moved before the buzz: the line slides one step the way the finger went, whatever its speed
+      snapBack(g);
+      if (travel < FLICK_MIN_TRAVEL) return; // a wobble
+      if (!canSlideLine(axis, index)) {
+        shakeCells(grid().lineCells(axis, index));
+        play('buzz');
+        say('That line is locked in place', 'bad');
+        return;
+      }
+      doAction({ type: 'slide', axis, index, dir });
+      return;
+    }
     const t = tileEl(g.cell);
     if (!arrowsOn() && g.intent !== 'drag' && wasFlick(g, travel)) {
       if (canSlideLine(axis, index)) {
@@ -1798,6 +1896,31 @@ export function initWordMode(ctx) {
 
   // ---------------------------------------------------------------------------
   // Long-press menu: nudge down / nudge up / draw / wild
+
+  /** Slide controls E, a tile moved before the buzz: the tile follows the finger along its dominant axis, up to a tile's width, and the line that will slide lights. */
+  function slideHint(g, geo) {
+    const t = tileEl(g.cell);
+    const along = Math.max(-g.step, Math.min(g.step, geo.axis === 'row' ? geo.dx : geo.dy));
+    t.style.transform = geo.axis === 'row' ? `translate(${along}px, 0) scale(1.06)` : `translate(0, ${along}px) scale(1.06)`;
+    const ok = geo.travel >= FLICK_MIN_TRAVEL / 2 && canSlideLine(geo.axis, geo.index) && !moveRefusal(w.game.state, 'slide');
+    const line = ok ? `${geo.axis}:${geo.index}` : null;
+    if (line === g.hintLine) return;
+    g.hintLine = line;
+    g.flickHint = !!line;
+    clearFlickHint();
+    if (line) for (const c of grid().lineCells(geo.axis, geo.index)) tileEl(c).classList.add('flick-on');
+  }
+
+  /** Slide controls E: the tile has been held still for HOLD_MS and is in hand. A buzz and a colour say so; moving it now swaps, letting go opens its menu. */
+  function takeHold(cell) {
+    const g = w.gesture;
+    if (!g || g.cell !== cell || g.mode !== 'press' || !canInteract()) return;
+    g.mode = 'held';
+    g.grab = true;
+    tileEl(cell).classList.add('held');
+    pulse(HOLD_PULSE_MS);
+    play('tap');
+  }
 
   function openMenuFromGesture(cell) {
     const g = w.gesture;
@@ -1855,13 +1978,7 @@ export function initWordMode(ctx) {
     tileEl(cell).classList.add('selected');
     positionMenu();
     play('tap');
-    if (navigator.vibrate) {
-      try {
-        navigator.vibrate(12);
-      } catch {
-        // optional
-      }
-    }
+    if (!holdOn()) pulse(12); // under E the hold itself buzzed a moment ago
   }
 
   /** The menu's tile look (Settings › Tile menu A to C): the nudge letters as tiles with their values, ? for Draw; the words go to the buttons' aria-labels, and what the Draw sub-label carries (Peek's letter, Pick of 3) to a note under the tiles. */
@@ -2532,7 +2649,7 @@ export function initWordMode(ctx) {
       'wild-card': 'Wild Card: tap any tile',
       exchange: `Exchange: tap up to three tiles (${pk.picked.length}/3)`,
       'fresh-line': 'Fresh Line: tap a tile in the row or column',
-      'long-flick': arrowsOn() && !padOn() ? 'Long Flick: press an arrow at the end of a row or column' : 'Long Flick: flick a row or column',
+      'long-flick': arrowsOn() && !padOn() ? 'Long Flick: press an arrow at the end of a row or column' : `Long Flick: ${holdOn() ? 'move a tile along its row or column' : 'flick a row or column'}`,
       'letter-change': 'Letter Change: pick the letter to change',
     };
     if (pk.id === 'exchange') return { text: texts.exchange, primary: { label: 'Done', fn: finishExchange, disabled: !pk.picked.length }, secondary: cancel };
@@ -2799,7 +2916,7 @@ export function initWordMode(ctx) {
     if (w.perk.id === 'long-flick') {
       const { axis, dir, travel, index } = geometry(g);
       if (travel >= FLICK_MIN_TRAVEL) return perkFlick(axis, index, dir);
-      if (moved < TAP_SLOP) say(arrowsOn() && !padOn() ? 'Press an arrow at the end of a row or column' : 'Flick a row or column, a quick swipe along the line', '');
+      if (moved < TAP_SLOP) say(arrowsOn() && !padOn() ? 'Press an arrow at the end of a row or column' : holdOn() ? 'Move a tile along its row or column' : 'Flick a row or column, a quick swipe along the line', '');
       return;
     }
     if (moved < TAP_SLOP * 2) perkTap(g.cell);
@@ -3578,7 +3695,7 @@ export function initWordMode(ctx) {
     if (g.practice) line = `${levelsRun ? (passed ? `Goal ${g.goal} reached` : `Reached level ${g.level}`) + ' · ' : ''}Practice board · not counted in stats`;
     if (lesson) { // the scoring explained once, at the end: the tally's rows are the explanation, each with its breakdown
       title = 'Tutorial done';
-      line = 'Tap a figure for its breakdown · not counted';
+      line = 'Tap each figure for its points · not counted';
     }
     let badge = null; // a challenge's standing beside the title: passed, or how far short; the marathon's tier when this run completes it
     w.nextChallenge = null;
@@ -3813,6 +3930,7 @@ export function initWordMode(ctx) {
     $('#w-rs-headtotal').textContent = String(data.total);
     const tally = $('#w-tally');
     tally.innerHTML = '';
+    tally.classList.toggle('handed', isLesson()); // room under each figure for the guided game's hand
     closeTilePop();
     for (const r of data.rows) {
       const el = document.createElement(r.pop ? 'button' : 'div');
@@ -3822,7 +3940,12 @@ export function initWordMode(ctx) {
         el.type = 'button';
         const hint = r.pop === 'words' ? 'show the words and their points' : r.pop === 'perks' ? `show the ${relics() ? 'relic' : extrasLabel() === 'twist' ? 'twist' : 'card'} points` : r.pop === 'turns' ? 'show how the spare turns pay' : 'show the tile bonus ladder';
         el.setAttribute('aria-label', `${r.label}: ${r.value}. Tap to ${hint}`); // the button's name would otherwise hide its figure
-        el.addEventListener('click', () => toggleTilePop(r.pop, el, data.board));
+        el.addEventListener('click', () => {
+          const hand = el.querySelector('.finger');
+          if (hand) hand.remove(); // the guided game's hand goes once its figure has been pressed
+          toggleTilePop(r.pop, el, data.board);
+        });
+        if (isLesson()) el.insertAdjacentHTML('beforeend', `<span class="finger">${FINGER_SVG}</span>`); // the guided game: a hand on each figure, to press each in turn
       }
       tally.appendChild(el);
     }
@@ -3899,6 +4022,7 @@ export function initWordMode(ctx) {
     tilePopAnchor = anchor;
     pop.classList.toggle('below', place === 'below');
     placePop();
+    placeFingers(); // the hands wait while the popup is up
   }
 
   /** Fit the open popup to its anchor and the screen: on opening, and again whenever what it shows grows (a definition written in). */
@@ -3931,6 +4055,7 @@ export function initWordMode(ctx) {
     if (anchor && anchor.isConnected && typeof anchor.focus === 'function' && pop.contains(document.activeElement)) anchor.focus({ preventScroll: true }); // the keyboard's place comes back to the chip that opened it
     pop.hidden = true;
     tilePopAnchor = null;
+    placeFingers();
   }
 
   /**
@@ -4079,6 +4204,7 @@ export function initWordMode(ctx) {
     const pop = $('#w-tilepop');
     if (!pop.hidden && tilePopAnchor === chip) return closeTilePop();
     openPopAt(wordPopHtml(entry, w.game.state), chip, 'below');
+    lessonTapped('word', i);
   }
 
   /** Show definition pressed: the word looked up (once a page), the first senses written into the card. */
@@ -4155,6 +4281,7 @@ export function initWordMode(ctx) {
     const pop = $('#w-tilepop');
     if (!pop.hidden && tilePopAnchor === anchor) return closeTilePop();
     openPopAt(scorePopHtml(w.game.state), anchor, 'below');
+    lessonTapped('score');
   }
 
   /** The letters a board started with: as recorded at its start, else dealt again from its seed (a save from before that record). */
@@ -4334,7 +4461,7 @@ export function initWordMode(ctx) {
     play('tap');
     renderAll();
     const after = lessonStep(); // the focus follows: the new step's first tile, Next again on another note, else the card
-    const target = after && after.kind !== 'note' && after.cells.length ? $(`#wboard .tile[data-cell="${after.cells[0]}"]`) : after && after.kind === 'note' ? $('#w-coach-next') : $('#w-coach');
+    const target = after && after.kind === 'tap' ? stepAnchor(after) : after && after.kind !== 'note' && after.cells.length ? $(`#wboard .tile[data-cell="${after.cells[0]}"]`) : after && after.kind === 'note' ? $('#w-coach-next') : $('#w-coach');
     if (target) target.focus({ preventScroll: true });
   });
   $('#w-result-bot').addEventListener('click', () => {
@@ -4494,6 +4621,8 @@ export function initWordMode(ctx) {
     ctx.openTutorial(g ? g.size : 5, g ? { slide: slideOption(), mode: g.mode, goal: g.goal, perks: !!(g.perks && !g.perks.retry), relics: !!g.relics, twist: g.twist || null, turns: turnLimit(g.state), freeMoves: !!(g.state.rules && g.state.rules.freeMoves) } : { slide: slideOption() }); // a retry keeps its shop but earns no gold
   });
   window.addEventListener('resize', positionMenu);
+  window.addEventListener('resize', placeFingers);
+  document.addEventListener('scroll', placeFingers, true); // the words row and the sheets scroll under the hands
 
   return { start, prefetch, state: w, render: renderAll, syncControls, gridBot, prefetchGridBot, openBotWalk, syncGridBot, settleSaved };
 }
