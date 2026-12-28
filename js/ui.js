@@ -1428,6 +1428,14 @@ function resetData() {
 // Help and toast
 
 function openHelp() {
+  const fresh = !ui.store.settings.tutorialSeen; // a new player: every chapter closed, the tutorial's button the one to press (startTutorial spends the first game's offer)
+  if (fresh) {
+    for (const d of document.querySelectorAll('#help .chapter[open]')) d.open = false;
+    $('#help .sheet-scroll').scrollTop = 0;
+  }
+  $('#btn-help-tutorial').classList.toggle('attn', fresh);
+  $('#btn-help-tutorial').classList.toggle('btn-primary', fresh);
+  $('#btn-help-done').classList.toggle('btn-primary', !fresh);
   openSheet($('#help'));
 }
 
@@ -1543,6 +1551,16 @@ function wireEvents() {
   $('#btn-help-tutorial').addEventListener('click', () => {
     closeHelp();
     startTutorial();
+  });
+  $('#btn-help-guide').addEventListener('click', () => { // the quick guide: the walk-through of every move (the ? on a board), for the game Play would start
+    closeHelp();
+    const saved = ui.store.wordGame; // the saved game's mode, if any, so page 1 names the right one
+    const perks = saved ? !!(saved.perks && !saved.perks.retry) : ui.store.settings.freeMode === 'levels' && !relicsOn() && !ui.store.settings.practice; // the card page for a saved run with cards, or when Multi Round (Gold) is what Play would start
+    const relics = saved ? !!saved.relics : ui.store.settings.freeMode === 'levels' && relicsOn();
+    const slide = slideSetting(); // the Slide page describes the controls in use
+    ui.tutorial.open(saved ? saved.size : boardSize(), saved
+      ? { slide, mode: saved.mode, goal: saved.goal, perks, relics, twist: saved.twist || null, turns: turnLimit(saved.state), freeMoves: !!(saved.state.rules && saved.state.rules.freeMoves) }
+      : { slide, mode: ui.store.settings.freeMode === 'levels' ? 'levels' : 'free', perks, relics }); // no saved game: the mode Play would start
   });
   $('#tut-offer-play').addEventListener('click', () => answerOffer('play'));
   $('#tut-offer-skip').addEventListener('click', () => answerOffer('skip'));

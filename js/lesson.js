@@ -1,4 +1,4 @@
-// The guided first game ("Play the tutorial" under How to Play, and offered before a new player's first
+// The guided first game ("Tutorial" under How to Play, and offered before a new player's first
 // board): a fixed 5x5 board and the scripted moves that play it from the first turn to the last, teaching
 // every kind of move, a word in each direction, where the points are shown, and at the end each figure of
 // the result card. Pure data and checks; js/wordui.js plays it on the real board with the real engine,
@@ -142,8 +142,13 @@ export const LESSON_STEPS = [
     short: () => 'Tap the B at the top left, then the S below it',
   },
   {
+    kind: 'note', cells: [LESSON_SQUARE], target: 'cell', cell: LESSON_SQUARE, // the ×2 square explained before the word that takes it, a hand on the tile
+    text: () => 'The P in row 4 sits on a <b>×2 square</b>: the first word locked through it scores that letter double, so the P is worth 6 rather than 3.',
+    short: () => 'Press Next to go on',
+  },
+  {
     kind: 'lock', word: 'INPUT', cells: row(3).slice().reverse(), // in reading order: the I at the right end first
-    text: () => 'Row 4 reads TUPNI; backwards, INPUT. <b>Tap</b> the I at its right end, then the T at its left. Words read either way, and the P sits on a ×2 square.',
+    text: () => 'Row 4 reads TUPNI; backwards, INPUT. <b>Tap</b> the I at its right end, then the T at its left: words read either way, and the P pays double.',
     short: () => 'Tap the I at the right end of row 4, then the T at its left',
   },
   {
@@ -174,8 +179,8 @@ export const LESSON_STEPS = [
   },
   {
     kind: 'tap', target: 'figure', pop: 'perks', cells: [],
-    text: () => '<b>Tap the ×2 square figure</b>: the twist points. A Daily Grid\'s twist and a board\'s ×2 squares pay here.',
-    short: () => 'Tap the ×2 square figure on the card',
+    text: () => '<b>Tap the twists figure</b>: the twist points. A Daily Grid\'s twist and a board\'s ×2 squares pay here.',
+    short: () => 'Tap the twists figure on the card',
   },
   {
     kind: 'tap', target: 'figure', pop: 'tiles', cells: [],
@@ -189,7 +194,7 @@ export const LESSON_STEPS = [
   },
   {
     kind: 'note', cells: [],
-    text: () => 'That is the whole game. Play again, or go Home for the Daily Grid and Free Play; the ? on the board has a walk-through of every move.',
+    text: () => 'That is the whole game. Play again, or go Home for the Daily Grid and Free Play; How to play has the rules, and the ? on a board a quick guide to every move.',
     short: () => 'The tutorial is done',
   },
 ];
