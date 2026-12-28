@@ -764,6 +764,39 @@ player's outbox and is retried later (the plain scores and the daily grids still
   step), lessonland.cjs (a phone held sideways at 844x390, 740x360, 667x375: Next whole on step 1, keyboard Prev's focus,
   the card under the board on the result steps, the popup clear of the next figure, Prev back onto the board; D's chip
   reachable at 740x360), the rest unchanged.
+- 28 Dec (evening): How to Play and the lesson's card. How to Play (`openHelp` in js/ui.js) for a new player (no
+  `settings.tutorialSeen`): every chapter closed, the scroll at the top, and the Tutorial button highlighted (`.btn.attn`:
+  the primary colour and a pulsing ring, `attnPulse`; a still ring under reduced motion) with Close plain for the while;
+  once the tutorial or the first game's offer has been seen, Close is primary again and the chapters are left as the
+  player had them (the first open on a fresh load). Entering the tutorial from there spends the offer (`startTutorial`
+  already set `tutorialSeen`). The foot has three buttons side by side down to 320px (`.help-foot`): Tutorial, Quick
+  guide (closes the sheet and opens the walk-through of js/tutorial.js for the game Play would start, with what the
+  in-game ? passes: the saved Free Play game's size, mode, goal, twist, turn count and free moves, else Single or Multi
+  Round per the Free Play setting; the old "Watch the tutorial" passed only the mode, goal and twist) and Close; `#help .sheet-body` is `min(92dvh, max(50dvh, 320px))` tall, so about half a
+  portrait screen with the chapters scrolling inside. The lesson (js/lesson.js, 24 steps): a page before INPUT explains
+  the ×2 square (the first word locked through it scores the letter double: the P worth 6 rather than 3) with the tile
+  ringed and a pointing hand on it (`target: 'cell'`, `cell: LESSON_SQUARE`; `stepAnchor` finds the board tile); INPUT's
+  words say the P pays double; the twists figure is asked for by that name; the closing page sends the player to How to
+  play and the ? on a board (the ? is hidden on the lesson's board, `#w-help` in the HUD render, and the walk-through's
+  tutorial line is gone). The card shows no "Step x of y" (`#w-coach-step` and `.coach-step` removed; Prev and Next at
+  the row's ends; `data-step` on `#w-coach` carries the number for the probes). The result card's figures are labelled
+  by their kind alone, words / twists / tiles / turns (`scoreRows` with `extrasName()`, which replaces `extrasLabel()`:
+  twists, or cards / relics for a run's extra points; `extrasNoun()` for the hints; the bot walk-through's final page
+  the same), the popups unchanged with the counts and detail, except that the tiles ladder says "N of M tiles locked"
+  when no rung carries the count. The review that followed (four finders, four verifiers) fixed: a first tap on the ×2
+  page's P (or any tile during a page or a press step) left a yellow pick that survived Next, so the asked-for tap on
+  INPUT's I was refused as a second tap (now a first tap on a page or press step gets the reminder, and `lessonAdvance`
+  drops any pick); the reduced-motion still ring on the Tutorial button lost to a theme's `.btn-primary` shadow (the
+  rules carry `#help`); the rulebook's and quick guide's "perks tile" now say cards / relics, README's "golden Perks
+  tile" too; the HUD score popup's extra row and the figures' hints use the same name (the lesson's popup keeps
+  "×2 square"); stale comments on the step count; the probes endpops, kbpop and gridbot that asserted "3 turns" / "twist=". Tests: lesson.test.js (24
+  steps, the ×2 page's target and words, the shifted indices, the closing page not naming the hidden button). Probes:
+  lessonlib.cjs (`coach().step` is the number from `data-step`; the ×2 page with its ring and hand, a lock refused on
+  it, Next to INPUT; the figures words 147 / twists 3 / tiles 36 / turns 50), lesson.cjs (the help foot's labels, no
+  highlight after the offer, Quick guide opening the walk-through, no ? in a lesson and back on an ordinary board; a new
+  player's How to Play: chapters closed, Tutorial pulsing, Close plain, half the screen, a chapter still opening, the
+  tutorial from there, then no offer on the first Daily and no highlight after; 320x568: the three buttons in one row,
+  nothing clipped), lessonland.cjs (Next on the ×2 page in its sequence).
 
 ## The background checks (all findings now verified)
 

@@ -2,7 +2,7 @@
 // scoring and a last page on the twists (on gold and the shop instead when a perk run is in play, on the
 // relics in a Relics run), each with a worked example on a small board of the game's own size, animated with
 // the game's tile animations and sounds. The move's result is outlined once it lands. Pure DOM; opened
-// from the in-game help button.
+// from the in-game help button and from How to Play's Quick guide.
 
 import { ANIM_MS, wait, buildBoardSkeleton, tileIn, animateAction, beginMoves, removeGhosts, clearTileEffects } from './board.js';
 import { createWordState, slideMoves, applyWordAction, letterValue, scoreWord, LENGTH_BONUS, COVERAGE_LADDER, TURNS_BY_SIZE, FULL_COVER_TURN_BONUS, WILD_COST } from './words.js';
@@ -197,13 +197,13 @@ export function initTutorial() {
       gold: 3,
       rows: lockEx.rows,
       locked: lockEx.cells,
-      html: `<p>This is a <strong>Gold</strong> run: every turn you have to spare when a level's goal is reached is one <strong>gold</strong> (◆): pass with 3 turns left and you earn 3. The gold button in the header opens the <strong>shop</strong> while a board is in play.</p><p>Each card is bought once per run, for ${Math.min(...costs)} to ${Math.max(...costs)} gold, and plays at once (a cancelled card is refunded). Cards that make a move for you cost that turn; the rest cost none. Extra Turn and Borrowed Time add turns, Rewind takes any number of moves back, and card points are added up in the result card's perks tile.</p>`,
+      html: `<p>This is a <strong>Gold</strong> run: every turn you have to spare when a level's goal is reached is one <strong>gold</strong> (◆): pass with 3 turns left and you earn 3. The gold button in the header opens the <strong>shop</strong> while a board is in play.</p><p>Each card is bought once per run, for ${Math.min(...costs)} to ${Math.max(...costs)} gold, and plays at once (a cancelled card is refunded). Cards that make a move for you cost that turn; the rest cost none. Extra Turn and Borrowed Time add turns, Rewind takes any number of moves back, and card points are added up in the result card's cards tile.</p>`,
     };
     const relicPage = {
       title: 'Relics run',
       rows: lockEx.rows,
       locked: lockEx.cells,
-      html: `<p>This is a <strong>Relics</strong> run. Beat a level and you are offered <strong>two relics</strong>: keep one, and it stays with you for the rest of the run. A relic is always on, laid on random tiles each level, or an <strong>active</strong> you use once per level from the ✦ button in the header, at no turn cost. Miss a goal and the run is over.</p><p>Each relic enters the pool from a certain level, so the stronger ones come later. Relic points are added up in the result card's perks tile. Stats keeps the top level reached with relics; no Multi Round run has a public leaderboard.</p>`,
+      html: `<p>This is a <strong>Relics</strong> run. Beat a level and you are offered <strong>two relics</strong>: keep one, and it stays with you for the rest of the run. A relic is always on, laid on random tiles each level, or an <strong>active</strong> you use once per level from the ✦ button in the header, at no turn cost. Miss a goal and the run is over.</p><p>Each relic enters the pool from a certain level, so the stronger ones come later. Relic points are added up in the result card's relics tile. Stats keeps the top level reached with relics; no Multi Round run has a public leaderboard.</p>`,
     };
     const tw = (opts.twist && TWIST_BY_ID[opts.twist]) || null; // the board's own twist, named on the first page and the last
     const twistPage = {
@@ -218,8 +218,6 @@ export function initTutorial() {
         ? '<p>This is the <strong>Daily Grid</strong>: one board, the same for everyone today, and one try at it. Score as much as you can before the turns run out.</p>'
         : opts.mode === 'challenge'
           ? '<p>This is a <strong>Challenge</strong>: a board with a rule of its own, written over the board, passed by reaching its target score. Score as much as you can before the turns run out.</p>'
-        : opts.mode === 'tutorial'
-          ? '<p>This is the <strong>tutorial</strong>: a guided game that counts for nothing. The card over the board asks for one move at a time, through to a full board; its pointing hands show where the points are explained.</p>'
         : '<p>This is a <strong>Single Round</strong>: no goal, just score as much as you can before the turns run out.</p>';
     const twistLine = tw ? `<p>This board carries the <strong>${tw.name}</strong> twist: ${tw.text(n)} (more on the last page).</p>` : '';
     // how a line slides, as set under Settings › Slide controls
@@ -294,7 +292,7 @@ export function initTutorial() {
 
   let onClose = null; // told when the tutorial closes (the twist dialog of a first daily waits for it)
 
-  /** Open the tutorial for a board size; opts: { mode: 'levels'|'free'|'daily'|'challenge'|'tutorial', goal, perks, relics, twist, turns, freeMoves, onClose } from the game in play (perks or relics swaps the last page for that mode's; twist names the board's twist). */
+  /** Open the tutorial for a board size; opts: { mode: 'levels'|'free'|'daily'|'challenge', goal, perks, relics, twist, turns, freeMoves, onClose } from the game in play (perks or relics swaps the last page for that mode's; twist names the board's twist). */
   function open(n, opts = {}) {
     unlockAudio();
     onClose = typeof opts.onClose === 'function' ? opts.onClose : null;

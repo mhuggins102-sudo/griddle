@@ -213,6 +213,7 @@ export function initWordMode(ctx) {
     L.history ||= [];
     L.history[L.step] = snapshotForUndo(w.game.state); // the state the step was shown on (a move's caller advances before it applies the move)
     L.step++;
+    w.first = null; // a pick made on one step never carries into the next (B and D drop theirs after a step in any case)
     clearTransient(); // a refusal's reminder in the strip would outlive the step it named
     renderStrip();
   }
@@ -295,6 +296,7 @@ export function initWordMode(ctx) {
     if (step.target === 'score') return $('#w-score-item');
     if (step.target === 'bag') return $('#w-bag-btn');
     if (step.target === 'word') return $(`#w-locked .lw[data-i="${step.word}"]`);
+    if (step.target === 'cell') return $(`#wboard .tile[data-cell="${step.cell}"]`); // a tile of the board (the ×2 square's page)
     if (step.target === 'figure') return $(`#w-tally .rs-tile[data-pop="${step.pop}"]`);
     return null;
   }
@@ -340,7 +342,8 @@ export function initWordMode(ctx) {
   const perkRun = () => !!(w.game && w.game.perks && !w.game.perks.retry);
   const relics = () => (w.game && w.game.relics) || null; // the Relics run record (what is kept, what is used this level), or null
   const dailyTwist = () => (w.game && w.game.twist && TWIST_BY_ID[w.game.twist]) || null; // the board's twist (a daily grid's, or one chosen under Free Play), from the catalogue, or null
-  const extrasLabel = () => (isLesson() ? '×2 square' : isChallenge() || dailyTwist() ? 'twist' : 'perks'); // what the extra points are called on the tally and the result card
+  const extrasName = () => (isLesson() || isChallenge() || dailyTwist() ? 'twists' : relics() ? 'relics' : 'cards'); // the result card's figure for the extra points (a challenge's rule and the lesson's ×2 square pay like a twist)
+  const extrasNoun = () => extrasName().replace(/s$/, ''); // its singular, for the hints ("the twist points")
   const relicsEnabled = () => runKind() === 'relics';
   const nameOf = (id) => (CARD_BY_ID[id] && CARD_BY_ID[id].name) || (RELIC_BY_ID[id] && RELIC_BY_ID[id].name) || 'A card';
   const offerPending = () => relicOfferPending(relics()); // a passed level still waiting for its relic to be chosen
@@ -511,7 +514,7 @@ export function initWordMode(ctx) {
     }
     const last = replay.states[replay.states.length - 1];
     const whole = !broken && replay.steps.length === rec.steps.length; // the final page only for a line replayed to its end
-    w.botWalk.open({ day, size: spec.size, rec, states: replay.states, steps: replay.steps, tail, broken, final: whole ? { state: last, rows: scoreRows(last, 'twist') } : null });
+    w.botWalk.open({ day, size: spec.size, rec, states: replay.states, steps: replay.steps, tail, broken, final: whole ? { state: last, rows: scoreRows(last, 'twists') } : null });
   }
 
   /** The bot's figures for a board: what the result card and the retry carry. */
@@ -845,9 +848,9 @@ export function initWordMode(ctx) {
   }
 
   /**
-   * The guided game's card under the top bar: the step's words (for the controls in use) across the card, then Prev,
-   * the step count and Next (seen on a page that only explains, and never on the last). It stays up on the result
-   * card for the closing steps.
+   * The guided game's card under the top bar: the step's words (for the controls in use) across the card, then Prev
+   * and Next (seen on a page that only explains, and never on the last); no counter is shown, the step's number goes on
+   * `data-step` for the probes. It stays up on the result card for the closing steps.
    */
   function renderCoach() {
     const card = $('#w-coach');
@@ -868,7 +871,7 @@ export function initWordMode(ctx) {
     const key = `${w.game.runId}:${n}:${html}`;
     if (w.coachKey !== key) { // written once per step, so the live region reads it once
       w.coachKey = key;
-      $('#w-coach-step').textContent = `Step ${n + 1} of ${LESSON_STEPS.length}`;
+      card.dataset.step = String(n + 1); // the step's number, for the probes (the card shows no counter)
       $('#w-coach-text').innerHTML = html;
     }
     const prev = $('#w-coach-prev');
@@ -922,6 +925,7 @@ export function initWordMode(ctx) {
     const boggle = $('#w-boggle');
     boggle.hidden = w.over || !mamacitaLive(); // Boggle belongs to Mamacita mode (a lesson is never a practice board)
     $('#w-restart').hidden = w.over || !isChallenge(); // a challenge can be started over on a fresh board
+    $('#w-help').hidden = isLesson(); // the walk-through is not offered inside the guided game (How to play has it as the quick guide)
     boggle.disabled = !canInteract() || bagTotal(st.bag) === 0 || st.locked.length === st.board.length;
     const undo = $('#w-undo');
     undo.hidden = w.over || !practiceLive(); // Undo belongs to practice mode (a lesson is never a practice board)
@@ -1446,6 +1450,11 @@ export function initWordMode(ctx) {
     if (w.pending) setPending(null);
     const st = w.game.state;
     if (w.first === null) {
+      const step = lessonStep();
+      if (step && (step.kind === 'note' || step.kind === 'tap')) { // a page, or a press off the board: no tile is the step's, so nothing to pick (the pointed-at tile of a page included)
+        lessonRefuse(step);
+        return;
+      }
       w.first = cell;
       play('tap');
       renderBoard();
@@ -3837,19 +3846,23 @@ export function initWordMode(ctx) {
     renderCoach(); // the lesson's closing steps: the card stays, its hand on the first figure
   }
 
-  /** The lines of a score breakdown: words, tiles, unused turns, any penalty (`extras` names the twist or card points' row). */
-  function scoreRows(st, extras = extrasLabel()) {
+  /**
+   * The lines of a score breakdown: words, tiles, unused turns, any penalty. Each figure is labelled with its kind of
+   * points alone (its popup has the count and the detail); `extras` names the extra points' figure (twists, cards or
+   * relics; the bot walk-through passes 'twists').
+   */
+  function scoreRows(st, extras = extrasName()) {
     const bonus = coverageBonusFor(st);
     const turnBonus = fullCoverTurnBonus(st);
     const penalty = shortfallPenalty(st.locked.length);
     const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
     const perkPts = st.perkPoints || 0;
     const rows = [
-      { label: plural(st.words.length, 'word'), value: st.score - perkPts, pop: 'words' },
-      { label: plural(st.locked.length, 'tile'), value: bonus, cls: bonus ? 'pos' : '', pop: 'tiles' },
+      { label: 'words', value: st.score - perkPts, pop: 'words' },
+      { label: 'tiles', value: bonus, cls: bonus ? 'pos' : '', pop: 'tiles' },
     ];
     if (st.perk && (perkPts || (st.perk.log || []).length)) rows.splice(1, 0, { label: extras, value: perkPts, cls: 'pos perk', pop: 'perks' }); // a challenge's or a daily grid's twist pays like a card
-    if (turnBonus) rows.push({ label: plural(Math.max(0, turnLimit(st) - st.turns), 'turn'), value: turnBonus, cls: 'pos', pop: 'turns' });
+    if (turnBonus) rows.push({ label: 'turns', value: turnBonus, cls: 'pos', pop: 'turns' });
     if (penalty) rows.push({ label: `${plural(COVERAGE_TARGET - st.locked.length, 'tile')} short`, value: -penalty, signed: true, cls: 'neg' });
     return rows;
   }
@@ -4039,7 +4052,7 @@ export function initWordMode(ctx) {
       if (r.pop) {
         el.type = 'button';
         el.dataset.pop = r.pop; // the lesson's closing steps name a figure by its popup's kind
-        const hint = r.pop === 'words' ? 'show the words and their points' : r.pop === 'perks' ? `show the ${relics() ? 'relic' : extrasLabel() === 'perks' ? 'card' : extrasLabel()} points` : r.pop === 'turns' ? 'show how the spare turns pay' : 'show the tile bonus ladder';
+        const hint = r.pop === 'words' ? 'show the words and their points' : r.pop === 'perks' ? `show the ${extrasNoun()} points` : r.pop === 'turns' ? 'show how the spare turns pay' : 'show the tile bonus ladder';
         el.setAttribute('aria-label', `${r.label}: ${r.value}. Tap to ${hint}`); // the button's name would otherwise hide its figure
         el.addEventListener('click', () => {
           toggleTilePop(r.pop, el, data.board);
@@ -4090,7 +4103,7 @@ export function initWordMode(ctx) {
     }
     if (kind === 'perks') {
       const lines = perkSummary(st);
-      if (!lines.length) return `<div class="tp-empty">No ${relics() ? 'relic' : extrasLabel() === 'perks' ? 'card' : extrasLabel()} points on this board</div>`;
+      if (!lines.length) return `<div class="tp-empty">No ${extrasNoun()} points on this board</div>`;
       return lines.map((x) => `<div class="tp-row"><span>${x.label}</span><b>+${x.pts}</b></div>`).join('');
     }
     const ladder = COVERAGE_LADDER[st.size] || {};
@@ -4100,7 +4113,8 @@ export function initWordMode(ctx) {
     const mine = Math.min(st.board.length, st.locked.length + lift);
     const row = (label, bonus, me) => `<tr class="${me ? 'me' : ''}${bonus ? '' : ' zero'}"><td>${label}</td><td>${bonus}</td></tr>`;
     const note = lift ? `<div class="tp-row"><span>Head Start: ${st.locked.length} tiles count as ${mine}</span></div>` : '';
-    return `<table><tr><th>Tiles</th><th>Bonus</th></tr>${row(`≤ ${first - 1}`, 0, mine < first)}${steps.map((k) => row(`${k}${k === st.board.length ? ' (all)' : ''}`, ladder[k], mine === k)).join('')}</table>${note}`;
+    const count = mine < first ? `<div class="tp-row"><span>${st.locked.length} of ${st.board.length} tiles locked</span></div>` : ''; // below the ladder no rung carries the count (the figure's label is its kind alone)
+    return `${count}<table><tr><th>Tiles</th><th>Bonus</th></tr>${row(`≤ ${first - 1}`, 0, mine < first)}${steps.map((k) => row(`${k}${k === st.board.length ? ' (all)' : ''}`, ladder[k], mine === k)).join('')}</table>${note}`;
   }
 
   /** Open the popup directly above its tile, or close it if that tile's popup is already up. */
@@ -4287,7 +4301,7 @@ export function initWordMode(ctx) {
     const penalty = shortfallPenalty(st.locked.length);
     const row = (label, value, cls = '') => `<div class="tp-row${cls ? ` ${cls}` : ''}"><span>${label}</span><b>${value}</b></div>`;
     let html = row(plural(st.words.length, 'word'), st.score - perkPts, 'plain');
-    if (perkPts) html += row(extrasLabel(), `+${perkPts}`, 'perk');
+    if (perkPts) html += row(isLesson() ? '×2 square' : extrasName(), `+${perkPts}`, 'perk'); // the lesson's line names the square its step explains
     html += row(plural(st.locked.length, 'tile'), bonus ? `+${bonus}` : 0, bonus ? '' : 'zero');
     if (turnBonus) html += row(plural(Math.max(0, turnLimit(st) - st.turns), 'turn'), `+${turnBonus}`);
     if (penalty) html += row(`${plural(COVERAGE_TARGET - st.locked.length, 'tile')} short`, `−${penalty}`, 'neg');

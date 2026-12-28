@@ -197,12 +197,11 @@
           <button id="w-advance" class="btn btn-primary btn-advance" hidden>Next level ▸</button>
         </div>
         <div id="w-rule" class="rule-line" hidden><b id="w-rule-name"></b><span id="w-rule-text"></span></div>
-        <!-- the guided first game's card: the step asked for across the card, then Prev, the step count and (on a page that only explains) Next -->
+        <!-- the guided first game's card: the step asked for across the card, then Prev and (on a page that only explains) Next -->
         <div id="w-coach" class="coach" role="region" aria-label="Tutorial" aria-live="polite" tabindex="-1" hidden>
           <div class="coach-body"><p id="w-coach-text" class="coach-text"></p><p id="w-coach-probe" class="coach-text coach-probe" aria-hidden="true"></p></div>
           <div class="coach-nav">
             <button id="w-coach-prev" class="btn btn-small" type="button" aria-label="Previous step" disabled>◀ Prev</button>
-            <span id="w-coach-step" class="coach-step">Step 1 of 23</span>
             <button id="w-coach-next" class="btn btn-small btn-primary" type="button" aria-label="Next step">Next ▶</button>
           </div>
         </div>
@@ -626,7 +625,7 @@
                 <li><strong>Wild</strong> (two turns, so it needs two turns left, and only once per board): press and hold a <em>locked</em> tile (under Slide controls E, let go once it lights up) and choose ★. A wild tile reads as any letter in any word but scores no points itself.</li>
               </ul>
               <p>In <strong>Practice mode</strong> (settings), the <strong>Undo</strong> button in the header takes back your moves and locks one at a time, as far back as you like. It cannot go back past a Draw, since the draw was random<span class="perk-only">, or past a perk card you played</span>. With Practice mode off there is no undo. The board is scored the moment the last turn is spent, the last tile is locked or, with a goal on show, the goal is reached.</p>
-              <p><strong>Play the tutorial</strong> (the button under these rules) starts a guided first game: a small board played through from the first turn to the last, one asked-for move at a time, with every kind of move, words in every direction and a pointing hand at each place the points are shown; it counts for nothing. The <strong>?</strong> button during a game opens a step-by-step tutorial that shows each move on a board.</p>
+              <p><strong>Tutorial</strong> (the button under these rules) starts a guided first game: a small board played through from the first turn to the last, one asked-for move at a time, with every kind of move, words in every direction and a pointing hand at each place the points are shown; it counts for nothing. <strong>Quick guide</strong> beside it, and the <strong>?</strong> button during a game, open a step-by-step guide that shows each move on a board.</p>
             </div>
           </details>
           <details class="chapter">
@@ -708,7 +707,7 @@
             <summary><span class="chapter-num">11</span><span class="chapter-title">Gold runs</span></summary>
             <div class="chapter-body">
               <p>Choose <strong>Gold</strong> under Free Play (Multi Round) and your run of levels earns <strong>gold</strong>: every turn you have to spare when a level's goal is reached is one gold coin. The gold button in the header opens the <strong>shop</strong> at any time: every card not yet bought this run is on sale, in one list by price or (on a phone) under type headings, and a card you buy is played at once (if you cancel a card that needs a target, its gold comes back).</p>
-              <p>Every card can be bought <strong>once per run</strong> and is <strong>one use</strong>; play as many as you like in a level. Cards the board cannot take right now are dimmed, most with the reason. A card that asks a question (how far to rotate or slide, which letter, how many moves back) shows each answer on the board first: step through the choices, then press Lock in. The goal is fixed by the level, and the board is chosen to fit it as always. Points from cards are added up in one perks tile on the result card; tap it to see each card's share. A few cards cost less on 6×6, where they are worth less. Gold runs keep their own best level and best score in Stats (Multi, Gold); no Multi Round run posts to the leaderboard.</p>
+              <p>Every card can be bought <strong>once per run</strong> and is <strong>one use</strong>; play as many as you like in a level. Cards the board cannot take right now are dimmed, most with the reason. A card that asks a question (how far to rotate or slide, which letter, how many moves back) shows each answer on the board first: step through the choices, then press Lock in. The goal is fixed by the level, and the board is chosen to fit it as always. Points from cards are added up in one cards tile on the result card; tap it to see each card's share. A few cards cost less on 6×6, where they are worth less. Gold runs keep their own best level and best score in Stats (Multi, Gold); no Multi Round run posts to the leaderboard.</p>
               <ul id="help-perk-cards" class="perk-list"></ul>
             </div>
           </details>
@@ -716,14 +715,15 @@
             <summary><span class="chapter-num">12</span><span class="chapter-title">Relics runs</span></summary>
             <div class="chapter-body">
               <p>A <strong>Relics run</strong> is the other kind of Multi Round run: choose <strong>Relics</strong> under Free Play (Multi Round) in place of Gold. Every board is dealt at random, and the goal climbs by a fixed step: 80 at level 1 and 10 more each level on 5×5, 120 and 15 more on 6×6. Beat a level and you are offered <strong>two relics</strong>; keep one, and it is yours for the rest of the run. Miss a goal and the run is over: there is no retry.</p>
-              <p>A relic is <strong>always on</strong> (Peek, Head Start, Heavy Hitters…), <strong>placed each level</strong> on random tiles (Gold Sticker, Power Pair, Bonus Line, Double Word…), or an <strong>active</strong> you use <strong>once per level</strong> from the relics button in the header, at <strong>no turn cost</strong> (Lock, Exchange, Letter Change, Second Wind…). Each relic enters the pool from a certain level, so the stronger ones come later. Relic points show in the result card's perks tile. Relics runs keep their own best level and best score in Stats (Multi, Relics); like every Multi Round run, they are not posted to the leaderboard.</p>
+              <p>A relic is <strong>always on</strong> (Peek, Head Start, Heavy Hitters…), <strong>placed each level</strong> on random tiles (Gold Sticker, Power Pair, Bonus Line, Double Word…), or an <strong>active</strong> you use <strong>once per level</strong> from the relics button in the header, at <strong>no turn cost</strong> (Lock, Exchange, Letter Change, Second Wind…). Each relic enters the pool from a certain level, so the stronger ones come later. Relic points show in the result card's relics tile. Relics runs keep their own best level and best score in Stats (Multi, Relics); like every Multi Round run, they are not posted to the leaderboard.</p>
               <ul id="help-relics" class="perk-list"></ul>
             </div>
           </details>
         </div>
         </div>
-        <div class="sheet-foot btn-row">
-          <button id="btn-help-tutorial" class="btn">Play the tutorial</button>
+        <div class="sheet-foot btn-row help-foot">
+          <button id="btn-help-tutorial" class="btn">Tutorial</button>
+          <button id="btn-help-guide" class="btn">Quick guide</button>
           <button id="btn-help-done" class="btn btn-primary">Close</button>
         </div>
       </div>
