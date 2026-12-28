@@ -74,10 +74,12 @@ function openMoves(state, g) {
 }
 
 /** One letter the bag could give, weighted by what it holds. */
-function sampleLetter(bag, rng) {
-  const total = bagTotal(bag);
+function sampleLetter(bag, rng, avoid = null) {
+  const total = bagTotal(bag) - (avoid ? bag[avoid] || 0 : 0); // a draw never gives a tile its own letter
+  if (total <= 0) return null;
   let pick = Math.floor(rng() * total);
   for (const ch of LETTERS) {
+    if (ch === avoid) continue;
     if (pick < bag[ch]) return ch;
     pick -= bag[ch];
   }
@@ -87,16 +89,20 @@ function sampleLetter(bag, rng) {
 /**
  * The draws open now, each valued by what it is likely to set up: with Choice Draw the three letters are known
  * and the best of them counts; with Peek the one letter coming is known; otherwise the average over a few
- * letters sampled from the bag.
+ * letters sampled from the bag. A draw never gives a tile its own letter, so the known letters are read per tile.
  */
 function openDraws(state, g, dict, rng) {
   if (moveRefusal(state, 'draw') || bagTotal(state.bag) === 0 || state.turns + 1 > turnLimit(state)) return [];
+  const drawable = (own) => bagTotal(state.bag) - (state.bag[own] || 0) > 0; // a bag holding only this tile's letter refuses the draw
   const out = [];
   const choice = !!(state.rules && state.rules.choiceDraws);
-  const options = choice ? peekDraws(state, 3) : null;
-  const known = !choice && state.perk && state.perk.peek ? peekDraws(state, 1)[0] : null; // Peek: the next letter is no secret
+  const peek = !choice && !!(state.perk && state.perk.peek);
   for (let cell = 0; cell < state.board.length; cell++) {
     if (isLocked(state, cell)) continue; // drawing over a locked tile is allowed, but rarely what a player wants
+    const own = state.board[cell];
+    if (!drawable(own)) continue;
+    const options = choice ? peekDraws(state, 3, own) : null; // what this tile would be offered
+    const known = peek ? peekDraws(state, 1, own)[0] || null : null; // Peek: the next letter is no secret
     if (choice) {
       let bestPick = 0;
       let bestValue = -1;
@@ -115,7 +121,7 @@ function openDraws(state, g, dict, rng) {
       const samples = known ? 1 : DRAW_SAMPLES;
       for (let k = 0; k < samples; k++) {
         const after = { ...state, board: state.board.slice(), turns: state.turns + 1 };
-        after.board[cell] = known || sampleLetter(state.bag, rng);
+        after.board[cell] = known || sampleLetter(state.bag, rng, own);
         sum += Math.max(0, bestLockable(after, dict).value);
       }
       const r = g.rowOf(cell);

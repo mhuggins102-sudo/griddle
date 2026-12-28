@@ -699,6 +699,72 @@ player's outbox and is retried later (the plain scores and the daily grids still
   chip, the figures in view, the 0.22-tile hint, the twitch menu, the legend at eight sizes in
   scratchpad/legendfit.cjs).
 
+- 28 Dec (later): the draw rule, the legend's gap, and the lesson's card and script reworked. A Draw never returns
+  the letter it replaces: js/words.js `applyWordAction` 'draw' draws again while the letter matches the tile (the
+  matching letter goes back; rejection, not exclusion, so a board whose draws all differed from their tiles replays
+  as it did, and the lesson's seed-7 draw still gives the A), `drawableCount(bag, letter)` says what a tile can
+  draw, and a bag holding only the tile's letter refuses ("Only Qs are left in the bag"; `validateWordAction` too).
+  js/perks.js `drawLetters(state, n, avoid)` / `peekDraws(state, n, avoid)` follow the same rule, so a Choice Draw
+  never offers the tile's own letter and Peek's label on the menu shows what that tile would get; js/wordbot.js
+  `drawExpectation` leaves the tile's own letter out of the odds and `BOT_RECORD_VERSION` is 3 (stored lines are
+  played again); js/challengebot.js reads the Choice Draw options and Peek's letter per tile (`peekDraws(state, n,
+  own)`), samples a plain draw without the tile's letter (`sampleLetter(bag, rng, own)`) and skips a tile whose
+  letter is all the bag holds; the multi-tile redraws (Exchange and Fresh Line in js/perks.js `redraw`, Mamacita's
+  Boggle in js/words.js) draw each tile the same way (its own letter goes back and another is drawn; a tile whose
+  letter is all the bag holds keeps it). The board UI's Draw item and dead-end check use `drawableCount` and Choice
+  Draw refuses when `peekDraws(st, 3, old)` comes back empty; the bag
+  panel and the Peek card say "next from the bag" (the hold menu's Draw line says what the tile itself would get);
+  the rulebook's Draw bullet, the walk-through's Draw page and the lesson's draw step say "never the same letter". The legend: the empty
+  pad row (`#w-below`, a flex child) took a 10px gap on each side, so the strip sat 20px under the board where the
+  board sits 10px under the top card; `.below:not(:has(> :not([hidden])))` hides the row when the bag and the pad are
+  both closed. The default controls' "Now tap the last letter of the word" after a first tap is gone (the legend
+  stays; B and D keep their arrow/pad line). The lesson (js/lesson.js, 23 steps): the ×2 square is cell 17 (the P of
+  row 4, first locked by INPUT, after every kind of move has been shown: INPUT 25, BREAD 23, total still 236); the
+  press on BREAD's chip follows its lock (the card names the 23 banked, `banked()` reads any state); the press on
+  the score comes after BLIND (21 tiles: word points, the square's 3 and the tile bonus 4 are all on it); the draw
+  step says "never the same one"; after SPEED four `tap` steps with `target: 'figure'` and `pop` 'words' / 'perks' /
+  'tiles' / 'turns' (`LESSON_FIGURES`) press the result card's figures one at a time, then a closing page;
+  `lessonOnCard(i)` tells the card steps from the board's. The card (`#w-coach`, the live region, so the step count is
+  read with the words): the words run across it (`#w-coach-text`) over `.coach-nav` with `#w-coach-prev`, `#w-coach-step` and `#w-coach-next`
+  (Next `.ghost` unless the step is a note, and on the last page; Prev disabled on the first); `fitCoach` measures
+  every step's words on `#w-coach-probe` (absolute, hidden, the text's width) and sets `--coach-h`, the `.coach-text`
+  min-height, keyed on the card's width and the controls, so the top card keeps one height through the board (the
+  empty words row's `min-height: calc(1.3em + 2px)` matches a row of chips for the same reason; the probes assert the
+  height step by step); the refusal line (`#w-coach-warn`) is gone, a refusal flashes the card (`.coach.refused`,
+  `coachRefuse`, cleared by `w.refuseTimer`) and says its line in the strip, scrolled into view where the strip sits
+  below the fold (D at 320x568); `.tile.first-pick.coach-target` shows the
+  yellow pick over the ring. `lessonAdvance` stores `snapshotForUndo(state)` in `w.game.lesson.history[step]` before
+  the step count moves (its callers advance before applying the move), and `lessonBack` (Prev) restores the step's
+  state, clears the pick, the menu, the popup and the undo stack, and on a board step after the finish reopens the
+  board (`w.over` false, the result sheet closed, `sheet-up` / `over` off, the strip back, `fitBoardAbove`); Prev
+  within the card steps keeps the result up. `renderCoach` shows the card whenever a step exists (`w.over` no longer
+  hides it), sets Prev/Next, the fixed-layer hand for the board's targets and `placeResultHand()` for a figure step:
+  one `.finger` appended to `#w-tally` (`.rs-tiles` positioned, `.rs-tiles.handed` a 24px band under the tiles) at
+  the named figure's centre and lower edge, visible while its popup is up so the next press is shown; on a phone held
+  sideways the result card takes the panel's place (`dockInPanel` returns that) and `dockCoach(true)` moves the lesson's
+  card under the board, where the strip was, so the closing steps' words and Prev stay in view (`undock` puts it back);
+  the landscape media query caps the card at `calc(100dvh - 230px)` (264 under D, whose pad row shares the panel) as a
+  flex column whose words scroll under the pinned Prev / Next row, and `dockInPanel` counts a docked card as the panel's
+  so its decision never flips with it; `placePop` caps a popup's `.tp-scroll` to the room above its anchor when there is none (a result
+  figure's list on a phone held sideways), so it never lies across the other figures and the hand; a keyboard's Prev
+  back to the first page moves the focus to Next or the card before Prev is disabled; the figure buttons' hint and the
+  empty popup's line name the extras as the tally does (×2 square, twist, card, relic); `showResult`
+  tags each figure button with `data-pop` and its click calls `lessonTapped('figure', pop)`, and gives the sheet
+  `.lesson` (Play again and Home in one row, `.result-sheet.lesson .sheet-foot`) so the figures and the hand show
+  above them at 360x640; `LESSON_BOARD_PX` is 120 (the hand's band is 24px) so they show at 320x568 too; `finish`
+  renders the card after the result sheet and the lesson's line is "Not counted". `setFingers` places the hands again 350ms on
+  and a new chip's `animationend` places them too (the chip slides in, so its first rect is 10px off). Tests:
+  words.test.js (never the same letter, even over the others, the refusal, one generator step when the first letter
+  differs), perks.test.js (Choice Draw and Peek for a tile), gridbot.test.js (the brute force leaves the tile's letter
+  out; a bag of that letter alone is worth 0), lesson.test.js (23 steps, the square on INPUT, the score pressed with
+  all three kinds of points, the figures' order, the words read on any state). Probes: lessonlib.cjs `playLesson`
+  (the top card's height at every step, Prev twice and forward again, the yellow pick, the score pressed on step 16,
+  the figures pressed in order with the hand moving, Prev through the card steps and back onto the board, SPEED
+  locked again), lesson.cjs (the ×2 mark on cell 17, the flash in place of the warn line, the score pressable on any
+  step), lessonland.cjs (a phone held sideways at 844x390, 740x360, 667x375: Next whole on step 1, keyboard Prev's focus,
+  the card under the board on the result steps, the popup clear of the next figure, Prev back onto the board; D's chip
+  reachable at 740x360), the rest unchanged.
+
 ## The background checks (all findings now verified)
 
 Two workflows read the rulebook, the tutorial and the daily-grid commit and raised findings; a third
@@ -724,7 +790,7 @@ retry of a perk-run board (undoable() already refuses a draw snapshot).
 
 ## How to verify things here
 
-- `npm test` (139 node:test tests).
+- `npm test` (140 node:test tests).
 - Browser probes in `.scratch/*.cjs` (gitignored): start the dev server with `node tools/serve.js 8080`,
   then `node .scratch/<name>.cjs`; they print PASS/FAIL lines and screenshots next to themselves. The ones
   touched this session: leaderboard, tutorial, undo, endscreens, resultshots, round5, perks, search, shop,

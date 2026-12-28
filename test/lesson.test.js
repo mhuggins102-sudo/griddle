@@ -1,12 +1,13 @@
 // The guided first game (js/lesson.js): its fixed board plays through every scripted step on the real engine with the
-// shipped word list, from the first turn to a full board five turns early; the draw comes out as the lesson says; the
+// shipped word list, from the first turn to a full board five turns early and on through the result card's figures;
+// the draw comes out as the lesson says; the ×2 square and the tile bonus are earned before the score is pressed; the
 // matching checks accept the step's move and nothing else; the words follow the controls in use.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseDictionary, createWordState, applyWordAction, findWordAt, lockWord, finalScore, turnLimit, isBoardFull, fullCoverTurnBonus, coverageBonusFor, isDiagonal, WILD } from '../js/words.js';
 import { bagForBoard } from '../js/share.js';
-import { LESSON_BOARD, LESSON_DRAW_SEED, LESSON_SIZE, LESSON_STEPS, LESSON_SQUARE, LESSON_TURNS, lessonPerk, lessonMatches, lessonLockMatches, lessonTapMatches } from '../js/lesson.js';
+import { LESSON_BOARD, LESSON_DRAW_SEED, LESSON_SIZE, LESSON_STEPS, LESSON_SQUARE, LESSON_TURNS, LESSON_FIGURES, lessonPerk, lessonMatches, lessonLockMatches, lessonTapMatches } from '../js/lesson.js';
 
 const dict = parseDictionary(readFileSync(new URL('../data/words.txt', import.meta.url), 'utf8'));
 const opts = { slide: 'flick' };
@@ -31,17 +32,22 @@ function actionFor(step) {
   }
 }
 
-test('the lesson plays the whole board on the engine: every step legal, every word found, every tile locked five turns early', () => {
+test('the lesson plays the whole board on the engine: every step legal, every word found, every tile locked five turns early, then the card\'s figures', () => {
   let st = fresh();
   const words = [];
-  assert.equal(LESSON_STEPS.length, 18);
+  const figures = [];
+  assert.equal(LESSON_STEPS.length, 23);
   assert.match(LESSON_STEPS[0].text(opts, st), /20 turns.*every move uses one \(a wild, two\)/, 'the first page says how many turns there are and what a move costs');
+  const start = fresh();
+  for (const step of LESSON_STEPS) assert.ok(typeof step.text(opts, start) === 'string', 'every step\'s words read on the opening state (the card measures them all at once)');
   LESSON_STEPS.forEach((step, i) => {
     const text = step.text(opts, st);
     assert.ok(typeof text === 'string' && text.length > 20, 'every step has its words');
     assert.ok(text.replace(/<[^>]+>/g, '').length <= 200, `step ${i + 1} stays short (${text.length})`);
     assert.ok(step.short(opts).length > 5);
     assert.ok(Array.isArray(step.cells));
+    if (step.target === 'figure') assert.ok(isBoardFull(st), 'the figures come once the board is full');
+    else if (i > 0) assert.ok(!isBoardFull(st) || step.kind === 'note', 'nothing but the figures and the last page after the board is full');
     if (step.kind === 'move') {
       const a = actionFor(step);
       assert.ok(lessonMatches(step, a), `${step.move} matches its own action`);
@@ -53,15 +59,28 @@ test('the lesson plays the whole board on the engine: every step legal, every wo
       assert.ok(lessonLockMatches(step, cand));
       st = lockWord(st, cand);
       words.push(cand.word);
-      if (i < LESSON_STEPS.length - 1) assert.ok(!isBoardFull(st), `the board is not full before the last step (${step.word})`);
+      if (step.word !== 'SPEED') assert.ok(!isBoardFull(st), `the board is not full before the last lock (${step.word})`);
+      else assert.ok(isBoardFull(st), 'SPEED fills the board');
     } else if (step.kind === 'tap') {
-      assert.ok(lessonTapMatches(step, step.target, step.word));
+      assert.ok(lessonTapMatches(step, step.target, step.target === 'figure' ? step.pop : step.word));
       assert.ok(!lessonTapMatches(step, step.target === 'score' ? 'word' : 'score', 0), 'the other target');
+      if (step.target === 'score') { // pressed once word points, the square's points and the tile bonus are all there
+        assert.ok(st.score - st.perkPoints > 0 && st.perkPoints > 0 && coverageBonusFor(st) > 0, `score pressed with words ${st.score}, square ${st.perkPoints}, tiles ${coverageBonusFor(st)}`);
+        assert.equal(st.locked.length, 21);
+      }
+      if (step.target === 'figure') {
+        figures.push(step.pop);
+        assert.ok(!lessonTapMatches(step, 'figure', 'nothing'), 'another figure');
+      }
     } else {
       assert.equal(step.kind, 'note');
     }
   });
   assert.deepEqual(words, ['BREAD', 'ROUTE', 'DEN', 'RUN', 'BRATS', 'INPUT', 'BLIND', 'TONE', 'SPEED']);
+  assert.deepEqual(figures, LESSON_FIGURES, 'the card\'s four figures, words first');
+  assert.deepEqual(figures, ['words', 'perks', 'tiles', 'turns']);
+  assert.equal(LESSON_STEPS[LESSON_STEPS.length - 1].kind, 'note', 'the last page only explains');
+  assert.equal(LESSON_STEPS[LESSON_STEPS.length - 1].target, undefined);
   assert.equal(st.board[10], 'A', 'the draw seed turns the W into an A');
   assert.equal(st.board[6], WILD);
   assert.ok(isBoardFull(st), 'every tile locked');
@@ -69,8 +88,13 @@ test('the lesson plays the whole board on the engine: every step legal, every wo
   assert.equal(turnLimit(st), 20);
   assert.equal(fullCoverTurnBonus(st), 50, 'five turns to spare pay +50');
   assert.ok(coverageBonusFor(st) > 0, 'the tile ladder pays for a full board');
-  assert.equal(st.words[0].extras.length, 1, 'BREAD paid the ×2 square');
-  assert.equal(st.words[0].extras[0].card, 'lesson-square');
+  const inputWord = st.words.find((x) => x.word === 'INPUT');
+  assert.equal(st.words[0].extras, undefined, 'BREAD lies on no square');
+  assert.equal(inputWord.extras.length, 1, 'INPUT paid the ×2 square: its P sits on cell 17');
+  assert.equal(inputWord.extras[0].card, 'lesson-square');
+  assert.equal(LESSON_SQUARE, 17);
+  assert.ok(inputWord.cells.includes(LESSON_SQUARE));
+  assert.ok(LESSON_STEPS.findIndex((s) => s.word === 'INPUT') > LESSON_STEPS.findIndex((s) => s.move === 'wild'), 'the square pays after every kind of move has been shown');
   assert.equal(st.perkPoints, 3);
   assert.equal(st.perk.squares[LESSON_SQUARE], undefined, 'a square pays once');
   assert.equal(finalScore(st), 236);
@@ -83,13 +107,22 @@ test('the lesson plays the whole board on the engine: every step legal, every wo
   assert.deepEqual(blind.cells, [0, 6, 12, 18, 24]);
   const den = st.words.find((x) => x.word === 'DEN');
   assert.deepEqual(den.cells, [4, 9, 14], 'DEN runs down the last column');
-  assert.match(LESSON_STEPS[14].text(opts, st), /backwards/i);
-  assert.match(LESSON_STEPS[15].text(opts, st), /Diagonals/);
+  assert.match(LESSON_STEPS[13].text(opts, st), /backwards/i);
+  assert.match(LESSON_STEPS[13].text(opts, st), /×2 square/);
+  assert.match(LESSON_STEPS[14].text(opts, st), /Diagonals/);
+  assert.match(LESSON_STEPS[15].text(opts, st), /tap the score/i);
   assert.match(LESSON_STEPS[17].text(opts, st), /turn to spare pays \+10/);
+  assert.match(LESSON_STEPS[8].text(opts, st), /never the same one/);
+  assert.match(LESSON_STEPS[3].text(opts, st), /banked <b>23<\/b>/);
+  assert.match(LESSON_STEPS[3].text(opts, fresh()), /banked <b>…<\/b>/, 'before the lock the words still read');
+  assert.match(LESSON_STEPS[18].text(opts, st), /Tap the words figure/);
+  assert.match(LESSON_STEPS[21].text(opts, st), /\+10 for every turn to spare/);
 });
 
 test('the matching checks refuse any other move, word or press', () => {
-  const [intro, slide, lockBread, tapScore, tapWord, swap, , nudge, lockDen, draw, , wild, lockRun] = LESSON_STEPS;
+  const [intro, slide, lockBread, tapWord, swap, , nudge, lockDen, draw, , wild, lockRun] = LESSON_STEPS;
+  const tapScore = LESSON_STEPS[15];
+  const tapWords = LESSON_STEPS[18];
   assert.equal(intro.kind, 'note');
   assert.ok(!lessonMatches(intro, { type: 'slide', axis: 'row', index: 0, dir: 1 }), 'a note waits for Next');
   assert.ok(!lessonMatches(slide, { type: 'slide', axis: 'row', index: 0, dir: -1 }), 'the other way');
@@ -105,6 +138,9 @@ test('the matching checks refuse any other move, word or press', () => {
   assert.ok(lessonTapMatches(tapWord, 'word', 0));
   assert.ok(!lessonTapMatches(tapWord, 'word', 1), 'another word\'s chip');
   assert.ok(!lessonTapMatches(slide, 'score'), 'a press during a move step');
+  assert.ok(lessonTapMatches(tapWords, 'figure', 'words'));
+  assert.ok(!lessonTapMatches(tapWords, 'figure', 'tiles'), 'another figure');
+  assert.ok(!lessonTapMatches(tapWords, 'score'));
   let st = fresh();
   st = applyWordAction(st, { type: 'slide', axis: 'row', index: 0, dir: 1 });
   const bread = findWordAt(st, dict, 0, 4);
@@ -118,10 +154,10 @@ test('the matching checks refuse any other move, word or press', () => {
 
 test('the words follow the slide controls and the tile menu look', () => {
   const slide = LESSON_STEPS[1];
-  const swap = LESSON_STEPS[5];
-  const nudge = LESSON_STEPS[7];
-  const draw = LESSON_STEPS[9];
-  const wild = LESSON_STEPS[11];
+  const swap = LESSON_STEPS[4];
+  const nudge = LESSON_STEPS[6];
+  const draw = LESSON_STEPS[8];
+  const wild = LESSON_STEPS[10];
   const st = fresh();
   assert.match(slide.text({ slide: 'flick' }, st), /flick/i);
   assert.match(slide.text({ slide: 'arrows' }, st), /▶/);

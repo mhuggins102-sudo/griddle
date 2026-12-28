@@ -1,7 +1,8 @@
 // The guided first game ("Play the tutorial" under How to Play, and offered before a new player's first
 // board): a fixed 5x5 board and the scripted moves that play it from the first turn to the last, teaching
-// every kind of move, a word in each direction, and where the points are shown. Pure data and checks;
-// js/wordui.js plays it on the real board with the real engine, refusing any move but the one asked for.
+// every kind of move, a word in each direction, where the points are shown, and at the end each figure of
+// the result card. Pure data and checks; js/wordui.js plays it on the real board with the real engine,
+// refusing any move but the one asked for, and keeps a snapshot per step so Prev can take a step back.
 
 import { WILD_COST, FULL_COVER_TURN_BONUS, cellKey } from './words.js';
 import { emptyPerk } from './perks.js';
@@ -17,15 +18,23 @@ export const LESSON_ROWS = ['READB', 'RUOTE', 'WNIOM', 'TUPNI', 'SPEED'];
 export const LESSON_BOARD = LESSON_ROWS.join('').split('');
 /** The draw seed: the first draw (the W of row 3) comes out as an A. */
 export const LESSON_DRAW_SEED = 7;
-/** The ×2 square: the top-left cell, under BREAD's B once row 1 has slid. */
-export const LESSON_SQUARE = 0;
+/** The ×2 square: under the P of row 4, first locked by INPUT (after every kind of move has been shown). */
+export const LESSON_SQUARE = 17;
 /** The turns the script spends, of the twenty: the last lock fills the board with five to spare. */
 export const LESSON_TURNS = 15;
+/** The result card's figures, in the order the closing steps press them. */
+export const LESSON_FIGURES = ['words', 'perks', 'tiles', 'turns'];
 
 /** The board's twist record: one ×2 square, paying once like a daily's. */
 export function lessonPerk() {
   return { ...emptyPerk(), squares: { [LESSON_SQUARE]: 2 }, squareCard: { [LESSON_SQUARE]: 'lesson-square' }, stickers: {}, log: [] };
 }
+
+/** A locked word's score, for the card's words (the word may not be locked yet when the card's height is measured). */
+const banked = (st, word) => {
+  const w = (st && st.words || []).find((x) => x.word === word);
+  return w ? w.score : '…';
+};
 
 const cell = (r, c) => r * LESSON_SIZE + c;
 const row = (r) => Array.from({ length: LESSON_SIZE }, (_, c) => cell(r, c)); // a lock step's cells run in reading order (the first tap first)
@@ -60,9 +69,11 @@ const wildShort = (o) => (tileWords(o) ? 'Wild' : 'the ★ tile');
 /**
  * The scripted steps, in order. Kinds: 'move' waits for one engine action (lessonMatches); 'lock' for one word on
  * given cells (lessonLockMatches); 'tap' for a press on something off the board (target: 'score' the top bar's score,
- * 'word' a chip in the words row, word its index); 'note' for Next. text(o, state) is the card's words (HTML) for the
- * controls in use; short(o) the one-line reminder when another move is tried; cells light the tiles concerned; a
- * target (on a tap or a note) gets a pointing hand ('turn' and 'bag' are the top bar's turn count and bag button).
+ * 'word' a chip in the words row, word its index; 'figure' one of the result card's figures, pop its kind); 'note' for
+ * Next. text(o, state) is the card's words (HTML) for the controls in use, written to read on any state (the card is
+ * measured against every step's words at once); short(o) the one-line reminder when another move is tried; cells
+ * light the tiles concerned; a target (on a tap or a note) gets a pointing hand ('turn' and 'bag' are the top bar's
+ * turn count and bag button). The steps after the last lock run on the result card, which stays up through them.
  */
 export const LESSON_STEPS = [
   {
@@ -81,13 +92,8 @@ export const LESSON_STEPS = [
     short: () => 'Tap the B of BREAD, then its D',
   },
   {
-    kind: 'tap', target: 'score', cells: [],
-    text: (o, st) => `BREAD banked <b>${st.words[st.words.length - 1].score}</b> and its tiles are locked in place. <b>Tap the score</b> at the top to see how it adds up.`,
-    short: () => 'Tap the score at the top of the screen',
-  },
-  {
     kind: 'tap', target: 'word', word: 0, cells: [],
-    text: () => 'Every locked word has a card of its own: <b>tap BREAD</b> just below.',
+    text: (o, st) => `BREAD banked <b>${banked(st, 'BREAD')}</b> and its tiles are locked in place. Every locked word has a card of its own: <b>tap BREAD</b> just below.`,
     short: () => 'Tap BREAD just below this card',
   },
   {
@@ -112,7 +118,7 @@ export const LESSON_STEPS = [
   },
   {
     kind: 'move', move: 'draw', cell: cell(2, 0), cells: [cell(2, 0)],
-    text: (o) => `The W is hard to place. ${menuHow(o, 'it')} ${drawItem(o)}: a random letter from the bag takes its place.`,
+    text: (o) => `The W is hard to place. ${menuHow(o, 'it')} ${drawItem(o)}: a random letter from the bag takes its place, never the same one.`,
     short: (o) => `Hold the W at the start of row 3 and choose ${drawShort(o)}`,
   },
   {
@@ -137,13 +143,18 @@ export const LESSON_STEPS = [
   },
   {
     kind: 'lock', word: 'INPUT', cells: row(3).slice().reverse(), // in reading order: the I at the right end first
-    text: () => 'Row 4 reads TUPNI; backwards, INPUT. <b>Tap</b> the I at its right end, then the T at its left. Words read forwards or backwards.',
+    text: () => 'Row 4 reads TUPNI; backwards, INPUT. <b>Tap</b> the I at its right end, then the T at its left. Words read either way, and the P sits on a ×2 square.',
     short: () => 'Tap the I at the right end of row 4, then the T at its left',
   },
   {
     kind: 'lock', word: 'BLIND', cells: [cell(0, 0), cell(1, 1), cell(2, 2), cell(3, 3), cell(4, 4)],
     text: () => 'Diagonals count too. <b>Tap</b> the B at the top left, then the D at the bottom right: with the wild as an L it reads BLIND.',
     short: () => 'Tap the B at the top left, then the D at the bottom right',
+  },
+  {
+    kind: 'tap', target: 'score', cells: [],
+    text: () => 'Word points, the ×2 square and, from 20 locked tiles up, a tile bonus: <b>tap the score</b> at the top (any time) to see how it adds up.',
+    short: () => 'Tap the score at the top of the screen',
   },
   {
     kind: 'lock', word: 'TONE', cells: [cell(1, 3), cell(2, 3), cell(3, 3), cell(4, 3)],
@@ -155,7 +166,38 @@ export const LESSON_STEPS = [
     text: () => `Last row: <b>tap</b> the S, then the D for SPEED. Every tile locked ends the board, and each turn to spare pays +${FULL_COVER_TURN_BONUS}.`,
     short: () => 'Tap the S of row 5, then its D',
   },
+  // the result card: its figures one at a time, each pressed for its breakdown
+  {
+    kind: 'tap', target: 'figure', pop: 'words', cells: [],
+    text: () => 'Every tile is locked: the board is done, and the card shows how the score adds up. <b>Tap the words figure</b> for each word\'s points.',
+    short: () => 'Tap the words figure on the card',
+  },
+  {
+    kind: 'tap', target: 'figure', pop: 'perks', cells: [],
+    text: () => '<b>Tap the ×2 square figure</b>: the twist points. A Daily Grid\'s twist and a board\'s ×2 squares pay here.',
+    short: () => 'Tap the ×2 square figure on the card',
+  },
+  {
+    kind: 'tap', target: 'figure', pop: 'tiles', cells: [],
+    text: () => '<b>Tap the tiles figure</b>: the tile bonus climbs from 20 locked tiles (+1) to all 25 (+36).',
+    short: () => 'Tap the tiles figure on the card',
+  },
+  {
+    kind: 'tap', target: 'figure', pop: 'turns', cells: [],
+    text: () => `<b>Tap the turns figure</b>: a full board pays +${FULL_COVER_TURN_BONUS} for every turn to spare, here five.`,
+    short: () => 'Tap the turns figure on the card',
+  },
+  {
+    kind: 'note', cells: [],
+    text: () => 'That is the whole game. Play again, or go Home for the Daily Grid and Free Play; the ? on the board has a walk-through of every move.',
+    short: () => 'The tutorial is done',
+  },
 ];
+
+/** Whether step `i` runs on the result card (the figures and the closing page) rather than on the board in play. */
+export function lessonOnCard(i) {
+  return i >= LESSON_STEPS.findIndex((s) => s.target === 'figure');
+}
 
 /** Whether an engine action is the one a 'move' step asks for. */
 export function lessonMatches(step, action) {
@@ -182,8 +224,8 @@ export function lessonLockMatches(step, cand) {
   return cellKey(cand.cells) === cellKey(step.cells) && (!step.word || cand.word === step.word);
 }
 
-/** Whether a press off the board (the score, a word's chip) is the one a 'tap' step asks for. */
+/** Whether a press off the board (the score, a word's chip, a result figure: index the chip's index or the figure's pop kind) is the one a 'tap' step asks for. */
 export function lessonTapMatches(step, target, index) {
   if (!step || step.kind !== 'tap') return false;
-  return step.target === target && (target !== 'word' || step.word === index);
+  return step.target === target && (target !== 'word' || step.word === index) && (target !== 'figure' || step.pop === index);
 }

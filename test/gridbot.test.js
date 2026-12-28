@@ -232,11 +232,12 @@ const lockValue = (state, cand) => cand.score + cand.cells.filter((c) => !state.
 
 /** The expected value of a draw on a cell the long way: bestLockable (through findWords) of the board with every letter of the bag in turn. */
 function bruteDrawExpectation(state, cell, rankCap = null) {
-  const total = bagTotal(state.bag);
+  const own = state.board[cell];
+  const total = bagTotal(state.bag) - (state.bag[own] || 0); // a draw never returns the tile's own letter
   let sum = 0;
   for (const ch of LETTERS) {
     const n = state.bag[ch];
-    if (!n) continue;
+    if (!n || ch === own) continue;
     const probe = { ...state, board: state.board.slice() };
     probe.board[cell] = ch;
     let best = 0;
@@ -259,6 +260,12 @@ test('draws: a draw is chosen when its expected value is clearly best, valued ov
   const e = drawExpectation(start, dict, 1);
   assert.equal(e, 27, 'P?TS: 3+1+1+1 letters, +5 for four letters, +4 a fresh tile, for every vowel');
   assert.equal(drawExpectation({ ...start, bag: {} }, dict, 1), 0, 'an empty bag draws nothing');
+  // the tile's own letter is left out of the odds: an A on the cell draws from E, I, O and U alone
+  const onA = { ...start, board: start.board.slice() };
+  onA.board[1] = 'A';
+  assert.ok(Math.abs(drawExpectation(onA, dict, 1) - bruteDrawExpectation(onA, 1)) < 1e-9);
+  assert.equal(drawExpectation({ ...onA, bag: { A: 5 } }, dict, 1), 0, 'a bag of the tile\'s own letter alone draws nothing');
+  assert.equal(drawExpectation({ ...onA, bag: { A: 5, E: 1 } }, dict, 1), drawExpectation({ ...onA, bag: { E: 1 } }, dict, 1), 'the As weigh nothing');
   const r = botPlayState(start, dict, { draws: true });
   const first = r.steps[0];
   assert.equal(first.t, 'draw');

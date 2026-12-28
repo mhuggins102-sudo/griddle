@@ -24,7 +24,7 @@ import {
   rotateRing, bigNudgeOptions, peekDraws, applyPerkAction, powerPairCells, perkSummary, perkLabel, shopOrder, shopBuyBlock, shopTake,
 } from './perks.js';
 import {
-  DICT_VERSION, dealLetters, createWordState, applyWordAction, validateWordAction, findWords, findWordAt, lockWord, parseDictionary, bagTotal, letterValue,
+  DICT_VERSION, dealLetters, createWordState, applyWordAction, validateWordAction, findWords, findWordAt, lockWord, parseDictionary, bagTotal, drawableCount, letterValue,
   describeWordCells, wordShareLine, slideMoves, coverageBonusFor, finalScore, shortfallPenalty, nudgeLetter, lineCellsFree,
   turnLimit, gridOfState, WILD, LETTERS, COVERAGE_TARGET, WILD_COST, SIZES, fullCoverTurnBonus, isBoardFull, FULL_COVER_TURN_BONUS,
   COVERAGE_LADDER, MAX_WILDS, moveRefusal, LENGTH_BONUS, extrasTotal,
@@ -36,7 +36,7 @@ import {
 } from './relics.js';
 import { play } from './sound.js';
 import { encodeBoard, decodeBoard, shareLink, bagForBoard, renderShareCard } from './share.js';
-import { LESSON_BOARD, LESSON_DRAW_SEED, LESSON_SIZE, LESSON_STEPS, lessonPerk, lessonMatches, lessonLockMatches, lessonTapMatches } from './lesson.js';
+import { LESSON_BOARD, LESSON_DRAW_SEED, LESSON_SIZE, LESSON_STEPS, lessonPerk, lessonMatches, lessonLockMatches, lessonTapMatches, lessonOnCard } from './lesson.js';
 import { cellKey } from './words.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -79,7 +79,7 @@ const FLICK_HINT_ON = 1.2; // the flick hint lights at this multiple of the flic
 const FLICK_HINT_OFF = 1.0; // the line itself: a lit line never swaps on a release the average decides
 const REST_MS = RELEASE_WINDOW_MS + 30; // ms without a sample: the finger has stopped, and a lift now reads as a stop
 const MIN_BOARD_PX = 230; // the board never shrinks below this under the result sheet (about 36px tiles on a 5x5)
-const LESSON_BOARD_PX = 150; // the guided game's finished board under its result card, whose four figures (and their hands) must show
+const LESSON_BOARD_PX = 120; // the guided game's finished board under its result card, whose four figures (and the hand under them) must show
 const MIN_SHEET_PX = 190; // the sheet keeps at least its head and foot; the middle scrolls
 const PASS_PAUSE_MS = 900; // between the goal being reached and the result card, so the last word is seen landing
 
@@ -189,32 +189,66 @@ export function initWordMode(ctx) {
   const mamacitaLive = () => practiceLive() && !!(ctx.store.settings && ctx.store.settings.mamacita);
   /** The guided first game (js/lesson.js): a fixed board, never saved, recorded or posted; its scripted steps refuse any other move. */
   const isLesson = () => !!(w.game && w.game.mode === 'tutorial');
-  /** The lesson's step in play, or null once the eighteen steps are done (the last fills the board). */
+  /** The lesson's step in play, or null outside a lesson (the last step, a page on the result card, stays in play). */
   const lessonStep = () => (isLesson() && w.game.lesson && w.game.lesson.step < LESSON_STEPS.length ? LESSON_STEPS[w.game.lesson.step] : null);
   const lessonOpts = () => ({ slide: slideOption(), tileMenu: menuOption() }); // the step's words follow the controls and the menu look in use
-  /** A move other than the step's: refused, the reminder in the strip and on the card (the strip can sit below the fold on a small phone), the step's tiles shaken. */
+  /** A move other than the step's: refused, the reminder said in the strip (scrolled into view where it sits below the fold, as under D on a 320x568 phone), the card flashed, the step's tiles shaken. */
   function lessonRefuse(step) {
     if (step.cells.length) shakeCells(step.cells);
     play('buzz');
-    const text = step.short(lessonOpts());
-    say(text, 'bad', 2800);
-    w.coachWarn = text;
-    clearTimeout(w.coachWarnTimer);
-    w.coachWarnTimer = setTimeout(() => {
-      w.coachWarn = null;
-      if (w.game) renderCoach();
-    }, 2800);
-    renderCoach();
+    say(step.short(lessonOpts()), 'bad', 2800); // the one-line reminder, under the board
+    const msg = $('#w-msg');
+    if (msg && msg.getBoundingClientRect().bottom > window.innerHeight) msg.scrollIntoView({ block: 'nearest' }); // the strip sits below the fold at 320x568 under D
+    const card = $('#w-coach'); // and the card flashes, its height unchanged
+    card.classList.remove('refused');
+    void card.offsetWidth; // the animation restarts on a second refusal
+    card.classList.add('refused');
+    clearTimeout(w.refuseTimer);
+    w.refuseTimer = setTimeout(() => card.classList.remove('refused'), 750); // past the animation (and with motion reduced, where it never ends)
   }
+  /** The step asked for is done: on to the next, with the board as it stands now kept for Prev. */
   function lessonAdvance() {
     if (!isLesson() || !w.game.lesson) return;
-    w.game.lesson.step++;
-    w.coachWarn = null;
-    clearTimeout(w.coachWarnTimer);
+    const L = w.game.lesson;
+    L.history ||= [];
+    L.history[L.step] = snapshotForUndo(w.game.state); // the state the step was shown on (a move's caller advances before it applies the move)
+    L.step++;
     clearTransient(); // a refusal's reminder in the strip would outlive the step it named
     renderStrip();
   }
-  /** A press off the board (the score, a word's chip) during a lesson: the step that asked for it is done. */
+  /** Prev on the card: the step before, with the board as it stood when that step was shown; a finished board comes back into play. */
+  function lessonBack() {
+    const L = isLesson() && w.game.lesson;
+    if (!L || L.step <= 0 || w.animating) return;
+    cancelGesture();
+    L.step--;
+    const snap = (L.history || [])[L.step];
+    if (snap) w.game.state = snap;
+    L.history.length = L.step;
+    w.game.history = []; // nothing to undo across a step taken back (a lesson has no Undo in any case)
+    w.first = null;
+    w.pending = null;
+    w.perk = null;
+    closeMenu();
+    closeTilePop();
+    closePreview();
+    clearTransient();
+    if (w.over && !lessonOnCard(L.step)) { // the board had been scored and the step is one of the board's: open again for its move
+      w.over = false;
+      w.share = null;
+      w.lastBoard = null;
+      w.resultDay = null;
+      closeSheet($('#w-result'));
+      $('#screen-word').classList.remove('sheet-up');
+      $('#screen-word').classList.remove('over');
+      $('#w-strip').hidden = false;
+      $('#w-locked').hidden = false;
+      fitBoardAbove(); // the board gets its size back
+    }
+    play('tap');
+    renderAll();
+  }
+  /** A press off the board (the score, a word's chip, a figure of the result card) during a lesson: the step that asked for it is done. */
   function lessonTapped(target, index) {
     if (!lessonTapMatches(lessonStep(), target, index)) return;
     lessonAdvance();
@@ -225,13 +259,15 @@ export function initWordMode(ctx) {
   }
 
   // ---- the guided game's pointing hands: fixed over the screen at what a step asks the player to press (the turn count, the
-  // score, the bag button, a word's chip), re-placed on scroll and resize, out of the way while a popup is up; the result card's
-  // figures carry theirs inline (showResult)
+  // score, the bag button, a word's chip), re-placed on scroll and resize, out of the way while a popup is up; the result card
+  // gets one hand in the band under its figures (placeResultHand), moved on as each is pressed
   const FINGER_SVG = '<svg viewBox="0 0 24 28" aria-hidden="true"><path d="M10 2.2c0-1 .8-1.7 1.7-1.7s1.7.7 1.7 1.7v9.3h.9V9.6c0-1 .8-1.7 1.7-1.7s1.7.7 1.7 1.7v2.4h.9v-1.2c0-1 .8-1.7 1.7-1.7s1.7.7 1.7 1.7v8.4c0 3.9-3.1 7-7 7h-1.4c-2.3 0-4.4-1.1-5.7-3l-3.7-5.3c-.5-.8-.3-1.9.5-2.4.8-.5 1.8-.3 2.3.5L10 16.8V2.2z"/></svg>';
   let fingerAnchors = []; // () => the element each hand points at
   function setFingers(anchors) {
     fingerAnchors = anchors;
     placeFingers();
+    clearTimeout(w.fingerTimer);
+    if (anchors.length) w.fingerTimer = setTimeout(placeFingers, 350); // again once a new chip's slide-in (lwIn) has ended: its rect was mid-animation
   }
   function placeFingers() {
     const layer = $('#w-fingers');
@@ -259,7 +295,30 @@ export function initWordMode(ctx) {
     if (step.target === 'score') return $('#w-score-item');
     if (step.target === 'bag') return $('#w-bag-btn');
     if (step.target === 'word') return $(`#w-locked .lw[data-i="${step.word}"]`);
+    if (step.target === 'figure') return $(`#w-tally .rs-tile[data-pop="${step.pop}"]`);
     return null;
+  }
+  /**
+   * The result card's hand: one, under the figure the step names (in the tally's band below the tiles, so no tile
+   * grows for it; the sheet is above the fixed layer, so the hand lives in the sheet). None on any other step.
+   */
+  function placeResultHand() {
+    const tally = $('#w-tally');
+    const step = lessonStep();
+    const target = step && step.target === 'figure' && w.over ? stepAnchor(step) : null;
+    let hand = tally.querySelector(':scope > .finger');
+    if (!target) {
+      if (hand) hand.remove();
+      return;
+    }
+    if (!hand) {
+      hand = document.createElement('div');
+      hand.className = 'finger';
+      hand.innerHTML = FINGER_SVG;
+      tally.appendChild(hand);
+    }
+    hand.style.left = `${Math.round(target.offsetLeft + target.offsetWidth / 2)}px`;
+    hand.style.top = `${Math.round(target.offsetTop + target.offsetHeight - 6)}px`; // the fingertip over the figure's lower edge
   }
   const isChallenge = () => !!(w.game && w.game.mode === 'challenge');
   const challenge = () => (isChallenge() && CHALLENGE_BY_ID[w.game.challenge]) || null; // the challenge in play, from the catalogue
@@ -672,8 +731,8 @@ export function initWordMode(ctx) {
         w.game.botScore = opts.retry.botScore ?? 0;
       }
       if (opts.mode === 'tutorial') {
-        state.perk = lessonPerk(); // the one ×2 square, under BREAD's B once row 1 has slid
-        w.game.lesson = { step: 0 }; // the scripted step in play
+        state.perk = lessonPerk(); // the one ×2 square (LESSON_SQUARE: the P of row 4, paid by INPUT, after every kind of move has been shown)
+        w.game.lesson = { step: 0, history: [] }; // the scripted step in play, and the state each earlier step was shown on (Prev)
       }
       w.over = false; // before the save: persist() skips a finished board
       persist();
@@ -682,7 +741,6 @@ export function initWordMode(ctx) {
     w.first = null;
     w.pending = null;
     w.showBag = padOn() && !(w.game && w.game.bagOff) && !isLesson(); // under Slide controls D the bag's letters share the pad's row from the start (unless this board's player closed them; a lesson's card wants the room)
-    w.coachWarn = null;
     cancelGesture();
     clearTimeout(w.finishTimer);
     w.finishTimer = null;
@@ -786,17 +844,25 @@ export function initWordMode(ctx) {
     renderCoach();
   }
 
-  /** The guided game's card under the top bar: the step's words (for the controls in use), Next on a page that only explains. */
+  /**
+   * The guided game's card under the top bar: the step's words (for the controls in use) across the card, then Prev,
+   * the step count and Next (seen on a page that only explains, and never on the last). It stays up on the result
+   * card for the closing steps.
+   */
   function renderCoach() {
     const card = $('#w-coach');
     const step = lessonStep();
-    const show = !!step && !w.over;
+    const show = !!step;
     card.hidden = !show;
     if (!show) {
       w.coachKey = null;
+      w.coachFit = null;
+      card.style.removeProperty('--coach-h');
       setFingers([]);
+      placeResultHand();
       return;
     }
+    fitCoach();
     const n = w.game.lesson.step;
     const html = step.text(lessonOpts(), w.game.state);
     const key = `${w.game.runId}:${n}:${html}`;
@@ -805,11 +871,33 @@ export function initWordMode(ctx) {
       $('#w-coach-step').textContent = `Step ${n + 1} of ${LESSON_STEPS.length}`;
       $('#w-coach-text').innerHTML = html;
     }
-    $('#w-coach-next').hidden = step.kind !== 'note';
-    const warn = $('#w-coach-warn');
-    warn.hidden = !w.coachWarn;
-    warn.textContent = w.coachWarn || '';
-    setFingers(step.target ? [() => stepAnchor(step)] : []);
+    const prev = $('#w-coach-prev');
+    const next = $('#w-coach-next');
+    next.classList.toggle('ghost', step.kind !== 'note' || n === LESSON_STEPS.length - 1);
+    if (n === 0 && document.activeElement === prev) (next.classList.contains('ghost') ? $('#w-coach') : next).focus({ preventScroll: true }); // a keyboard's Prev back to the first page: the focus stays on the card instead of dropping to the body as the button is disabled
+    prev.disabled = n === 0;
+    setFingers(step.target && step.target !== 'figure' ? [() => stepAnchor(step)] : []); // a figure's hand lives on the result card (placeResultHand)
+    placeResultHand();
+  }
+  /**
+   * The card's words keep the height of the lesson's tallest page at this width under these controls (every step's
+   * words measured on the probe behind them), so the board does not move up and down as the steps change.
+   */
+  function fitCoach() {
+    const card = $('#w-coach');
+    const o = lessonOpts();
+    const key = `${card.clientWidth}:${o.slide}:${o.tileMenu}`;
+    if (w.coachFit === key) return;
+    w.coachFit = key;
+    const probe = $('#w-coach-probe');
+    const st = w.game.state;
+    let h = 0;
+    for (const s of LESSON_STEPS) {
+      probe.innerHTML = s.text(o, st);
+      h = Math.max(h, probe.offsetHeight);
+    }
+    probe.innerHTML = '';
+    card.style.setProperty('--coach-h', `${h}px`);
   }
 
   function renderHud() {
@@ -1034,8 +1122,8 @@ export function initWordMode(ctx) {
     el.hidden = !w.showBag || w.over;
     if (el.hidden) return;
     const st = w.game.state;
-    const peek = st.perk && st.perk.peek ? peekDraws(st, choiceDrawOn(st) ? 3 : 1) : []; // with Choice Draw on, the three a Draw would offer
-    el.innerHTML = `<div class="bag-title">In the bag: ${bagTotal(bag)} letters${peek.length ? ` · next draw${peek.length > 1 ? ' offers' : ''}: ${peek.join(' ')}` : ''}</div>`;
+    const peek = st.perk && st.perk.peek ? peekDraws(st, choiceDrawOn(st) ? 3 : 1) : []; // the bag's own order (three with Choice Draw on)
+    el.innerHTML = `<div class="bag-title">In the bag: ${bagTotal(bag)} letters${peek.length ? ` · next from the bag: ${peek.join(' ')}` : ''}</div>`; // a tile holding one of these skips it: the hold menu says what each tile would get
     for (const ch of LETTERS) {
       const chip = document.createElement('span');
       chip.className = `bag-letter${bag[ch] === 0 ? ' empty' : ''}`;
@@ -1086,6 +1174,7 @@ export function initWordMode(ctx) {
     const fresh = el.querySelector('.lw');
     if (fresh && st.words.length > (w.wordCount || 0) && w.wordCount !== undefined && scroller.animate) {
       fresh.classList.add('lw-new'); // the new word slides in from the left
+      fresh.addEventListener('animationend', placeFingers, { once: true }); // a hand pointing at it takes its resting place
       if (getComputedStyle(scroller).flexDirection === 'column') {
         // a list: the earlier words bump down by one row
         const shift = fresh.offsetHeight + 4;
@@ -1250,7 +1339,7 @@ export function initWordMode(ctx) {
     }
     if (w.pending) return action(`Lock ${w.pending.word} for ${w.pending.score}?`, { label: 'Lock', fn: () => commitLock(w.pending) }, { label: 'Cancel', fn: () => setPending(null) });
     if (w.transient) return message(w.transient.text, w.transient.cls); // over the pick's prompt too, for its 2.2 s
-    if (w.first !== null) return message(slideOption() === 'tap' ? 'Press an arrow, or tap the last letter' : slideOption() === 'pad' ? 'Press the pad, or tap the last letter' : 'Now tap the last letter of the word'); // one line at 320px
+    if (w.first !== null && (slideOption() === 'tap' || slideOption() === 'pad')) return message(slideOption() === 'tap' ? 'Press an arrow, or tap the last letter' : 'Press the pad, or tap the last letter'); // one line at 320px; under the other controls a first tap says nothing (the legend stays)
     const hint = hintWord(w.game && w.game.state);
     if (hint) return message(`Hint: ${hint.word} for ${hint.score}`, 'good');
     show(legend);
@@ -1969,9 +2058,9 @@ export function initWordMode(ctx) {
     }
     const draw = menu.querySelector('[data-act="draw"]');
     draw.hidden = !!moveRefusal(st, 'draw');
-    draw.disabled = bagTotal(st.bag) === 0;
+    draw.disabled = drawableCount(st.bag, ch) <= 0; // an empty bag, or one holding only this tile's letter
     const pk = st.perk;
-    $('#tm-draw-sub').textContent = choiceDrawOn(st) ? (pk && pk.peek ? `Pick of 3 · ${peekDraws(st, 3).join(' ') || '?'}` : 'Pick of 3') : pk && pk.peek ? `Draw · ${peekDraws(st, 1)[0] || '?'}` : 'Draw';
+    $('#tm-draw-sub').textContent = choiceDrawOn(st) ? (pk && pk.peek ? `Pick of 3 · ${peekDraws(st, 3, ch).join(' ') || '?'}` : 'Pick of 3') : pk && pk.peek ? `Draw · ${peekDraws(st, 1, ch)[0] || '?'}` : 'Draw'; // what this tile would get (never its own letter)
     menu.querySelector('[data-act="wild"]').hidden = !(locked && !isWild && st.turns + WILD_COST <= limit() && (st.wilds || 0) < MAX_WILDS && !moveRefusal(st, 'wild'));
     menuFaces(menu, isWild ? null : ch, st); // after the Draw sub-label: the tile look's note repeats it
     const rotate = menu.querySelector('[data-act="rotate"]');
@@ -2267,7 +2356,7 @@ export function initWordMode(ctx) {
         // that one is closed
       }
     }
-    if (!moveRefusal(st, 'draw') && bagTotal(st.bag) > 0) return false;
+    if (!moveRefusal(st, 'draw') && st.board.some((ch) => drawableCount(st.bag, ch) > 0)) return false; // some tile can still draw another letter
     if (!moveRefusal(st, 'wild') && st.locked.some((c) => st.board[c] !== WILD) && (st.wilds || 0) < MAX_WILDS && st.turns + WILD_COST <= turnLimit(st)) return false;
     return true;
   }
@@ -2392,7 +2481,7 @@ export function initWordMode(ctx) {
       case 'borrowed-time':
         return resolvePerk(id, { type: 'turns', n: 2 }, 'Two more turns this level', paid);
       case 'peek':
-        return flag('peek', true, `Peek: the next draw brings ${peekDraws(st, 1)[0] || '?'}`);
+        return flag('peek', true, `Peek: next from the bag, ${peekDraws(st, 1)[0] || '?'}`);
       case 'rewind':
         return perkRewind(paid);
       case 'hint':
@@ -3236,13 +3325,13 @@ export function initWordMode(ctx) {
   /** Choice Draw's three letters for a tile. Once shown, one of them must be taken for that tile: no cancel, and the tile is remembered on the saved game. */
   function openDraw3(cell) {
     const st = w.game.state;
-    const options = peekDraws(st, 3);
-    if (!options.length) return say('The bag is empty', 'bad');
+    const old = st.board[cell];
+    const options = peekDraws(st, 3, old); // none of them this tile's own letter
+    if (!options.length) return say(bagTotal(st.bag) <= 0 ? 'The bag is empty' : `Only ${old}s are left in the bag`, 'bad');
     if (st.perk.choiceCell !== cell) {
       st.perk.choiceCell = cell;
       persist();
     }
-    const old = st.board[cell];
     openPreview({
       id: 'choice-draw',
       title: 'Choice Draw',
@@ -3702,9 +3791,9 @@ export function initWordMode(ctx) {
       if (g.mode === 'daily') title = 'Daily Grid';
     }
     if (g.practice) line = `${levelsRun ? (passed ? `Goal ${g.goal} reached` : `Reached level ${g.level}`) + ' · ' : ''}Practice board · not counted in stats`;
-    if (lesson) { // the scoring explained once, at the end: the tally's rows are the explanation, each with its breakdown
+    if (lesson) { // the scoring explained once, at the end: the card's closing steps press each figure for its breakdown
       title = 'Tutorial done';
-      line = 'Tap each figure for its points · not counted';
+      line = 'Not counted';
     }
     let badge = null; // a challenge's standing beside the title: passed, or how far short; the marathon's tier when this run completes it
     w.nextChallenge = null;
@@ -3745,6 +3834,7 @@ export function initWordMode(ctx) {
       replayText: ch ? 'Challenges' : null,
       badge,
     });
+    renderCoach(); // the lesson's closing steps: the card stays, its hand on the first figure
   }
 
   /** The lines of a score breakdown: words, tiles, unused turns, any penalty (`extras` names the twist or card points' row). */
@@ -3939,7 +4029,8 @@ export function initWordMode(ctx) {
     $('#w-rs-headtotal').textContent = String(data.total);
     const tally = $('#w-tally');
     tally.innerHTML = '';
-    tally.classList.toggle('handed', isLesson()); // room under each figure for the guided game's hand
+    tally.classList.toggle('handed', isLesson()); // the band under the tiles for the guided game's hand (placeResultHand)
+    $('#w-result').classList.toggle('lesson', isLesson()); // its Play again and Home in one row
     closeTilePop();
     for (const r of data.rows) {
       const el = document.createElement(r.pop ? 'button' : 'div');
@@ -3947,14 +4038,13 @@ export function initWordMode(ctx) {
       el.innerHTML = `<b>${r.signed && r.value > 0 ? `+${r.value}` : r.value}</b><small>${r.label}</small>`;
       if (r.pop) {
         el.type = 'button';
-        const hint = r.pop === 'words' ? 'show the words and their points' : r.pop === 'perks' ? `show the ${relics() ? 'relic' : extrasLabel() === 'twist' ? 'twist' : 'card'} points` : r.pop === 'turns' ? 'show how the spare turns pay' : 'show the tile bonus ladder';
+        el.dataset.pop = r.pop; // the lesson's closing steps name a figure by its popup's kind
+        const hint = r.pop === 'words' ? 'show the words and their points' : r.pop === 'perks' ? `show the ${relics() ? 'relic' : extrasLabel() === 'perks' ? 'card' : extrasLabel()} points` : r.pop === 'turns' ? 'show how the spare turns pay' : 'show the tile bonus ladder';
         el.setAttribute('aria-label', `${r.label}: ${r.value}. Tap to ${hint}`); // the button's name would otherwise hide its figure
         el.addEventListener('click', () => {
-          const hand = el.querySelector('.finger');
-          if (hand) hand.remove(); // the guided game's hand goes once its figure has been pressed
           toggleTilePop(r.pop, el, data.board);
+          lessonTapped('figure', r.pop); // the guided game: the figure the step asked for, pressed
         });
-        if (isLesson()) el.insertAdjacentHTML('beforeend', `<span class="finger">${FINGER_SVG}</span>`); // the guided game: a hand on each figure, to press each in turn
       }
       tally.appendChild(el);
     }
@@ -4000,7 +4090,7 @@ export function initWordMode(ctx) {
     }
     if (kind === 'perks') {
       const lines = perkSummary(st);
-      if (!lines.length) return `<div class="tp-empty">No ${relics() ? 'relic' : extrasLabel() === 'twist' ? 'twist' : 'card'} points on this board</div>`;
+      if (!lines.length) return `<div class="tp-empty">No ${relics() ? 'relic' : extrasLabel() === 'perks' ? 'card' : extrasLabel()} points on this board</div>`;
       return lines.map((x) => `<div class="tp-row"><span>${x.label}</span><b>+${x.pts}</b></div>`).join('');
     }
     const ladder = COVERAGE_LADDER[st.size] || {};
@@ -4041,9 +4131,18 @@ export function initWordMode(ctx) {
     if (pop.hidden || !anchor) return;
     pop.style.left = '0px'; // measured from the screen's edge, so an earlier position cannot squeeze it narrower
     pop.style.top = '0px';
+    const scroll = pop.querySelector('.tp-scroll');
+    if (scroll) scroll.style.maxHeight = ''; // measured whole first
     const a = anchor.getBoundingClientRect();
-    const p = pop.getBoundingClientRect();
+    let p = pop.getBoundingClientRect();
     const below = pop.classList.contains('below');
+    if (!below && scroll && p.height > a.top - 20) { // no room above its anchor (a result figure on a phone held sideways): the rows scroll inside and the box ends over the anchor instead of lying across it and the figures beside it
+      const room = a.top - 20 - (p.height - scroll.getBoundingClientRect().height);
+      if (room >= 60) {
+        scroll.style.maxHeight = `${Math.floor(room)}px`;
+        p = pop.getBoundingClientRect();
+      }
+    }
     // centred on its anchor, within the box the anchor sits in (the top container, a sheet); as wide as that box, centred on the box, so its edges line up with it
     const host = anchor.closest('.topcard, .sheet-body');
     const hb = host ? host.getBoundingClientRect() : { left: 0, right: window.innerWidth };
@@ -4075,9 +4174,12 @@ export function initWordMode(ctx) {
     const col = $('.word-hud').getBoundingClientRect();
     const words = $('#w-locked').getBoundingClientRect();
     const bottom = window.innerHeight - 8;
-    let top = words.bottom + 10;
-    if (bottom - top < 300) top = col.top; // the card needs about 300px to show whole; short of that it takes the panel's place
+    const coach = $('#w-coach');
+    let top = words.bottom + 10 + (coach.classList.contains('docked') ? coach.getBoundingClientRect().height + 10 : 0); // a lesson's card moved under the board (dockCoach) still counts as the panel's, so the decision does not flip with it
+    const whole = bottom - top < 300; // the card needs about 300px to show whole; short of that it takes the panel's place
+    if (whole) top = col.top;
     Object.assign(body.style, { position: 'fixed', left: `${Math.round(col.left)}px`, width: `${Math.round(col.width)}px`, maxWidth: '', top: `${Math.round(top)}px`, maxHeight: `${Math.floor(bottom - top)}px` });
+    return whole;
   }
 
   /**
@@ -4092,6 +4194,37 @@ export function initWordMode(ctx) {
   function undock(body) {
     for (const k of ['position', 'left', 'width', 'maxWidth', 'top']) body.style[k] = '';
     $('#w-result').classList.remove('offer-wide');
+    dockCoach(false);
+  }
+
+  /**
+   * A lesson's card while the result card has taken the panel's place (a phone on its side): under the board, where the
+   * strip was, so the closing steps' words and Prev stay in view; back in the panel otherwise.
+   */
+  function dockCoach(under) {
+    const coach = $('#w-coach');
+    const docked = !!under && !coach.hidden && isLesson();
+    coach.classList.toggle('docked', docked);
+    if (!docked) {
+      for (const k of ['position', 'left', 'width', 'top', 'maxHeight']) coach.style[k] = '';
+      return;
+    }
+    const framed = frameEl.classList.contains('on');
+    const box = framed ? frameEl : boardEl;
+    const col = wrapEl.getBoundingClientRect(); // the board's column, wider than the board: the words wrap less and the Prev / Next row keeps one line
+    let b = box.getBoundingClientRect();
+    Object.assign(coach.style, { position: 'fixed', left: `${Math.round(col.left)}px`, width: `${Math.round(col.width)}px`, top: `${Math.round(b.bottom + 10)}px`, maxHeight: '' });
+    const need = coach.offsetHeight; // the card whole at that width
+    const room = window.innerHeight - 8 - b.top - 10 - need; // for the board above it
+    if (b.height > room) { // a short screen (740x360): the finished board gives up height so the card shows whole, down to the lesson's floor
+      const extra = framed ? Math.max(0, frameEl.offsetHeight - boardEl.offsetHeight) : 0;
+      const width = Math.max(LESSON_BOARD_PX, Math.floor(room) - extra);
+      boardEl.style.maxWidth = framed ? '' : `${width}px`;
+      frameEl.style.maxWidth = framed ? `${width + extra}px` : '';
+      b = box.getBoundingClientRect();
+      coach.style.top = `${Math.round(b.bottom + 10)}px`;
+    }
+    coach.style.maxHeight = `${Math.max(60, window.innerHeight - Math.round(b.bottom + 10) - 8)}px`;
   }
 
   /**
@@ -4112,8 +4245,10 @@ export function initWordMode(ctx) {
       if (!sheet.hidden && sideBySide) {
         const wide = !$('#w-offer').hidden;
         sheet.classList.toggle('offer-wide', wide);
-        if (wide) spreadAcross(body);
-        else dockInPanel(body);
+        if (wide) {
+          spreadAcross(body);
+          dockCoach(false);
+        } else dockCoach(dockInPanel(body)); // a lesson's card goes under the board when the result card covers the panel
       } else undock(body);
       return;
     }
@@ -4464,9 +4599,10 @@ export function initWordMode(ctx) {
   });
   $('#w-undo').addEventListener('click', undo);
   $('#w-share').addEventListener('click', copyShare);
+  $('#w-coach-prev').addEventListener('click', lessonBack); // the step before, the board as it was then
   $('#w-coach-next').addEventListener('click', () => { // a page that only explains: on to the next step
     const step = lessonStep();
-    if (!step || step.kind !== 'note' || w.animating) return;
+    if (!step || step.kind !== 'note' || w.animating || w.game.lesson.step >= LESSON_STEPS.length - 1) return;
     lessonAdvance();
     play('tap');
     renderAll();
@@ -4631,7 +4767,10 @@ export function initWordMode(ctx) {
     ctx.openTutorial(g ? g.size : 5, g ? { slide: slideOption(), mode: g.mode, goal: g.goal, perks: !!(g.perks && !g.perks.retry), relics: !!g.relics, twist: g.twist || null, turns: turnLimit(g.state), freeMoves: !!(g.state.rules && g.state.rules.freeMoves) } : { slide: slideOption() }); // a retry keeps its shop but earns no gold
   });
   window.addEventListener('resize', positionMenu);
-  window.addEventListener('resize', placeFingers);
+  window.addEventListener('resize', () => {
+    if (isLesson() && w.game.lesson) renderCoach(); // the card's height is measured for the new width, the result card's hand re-placed
+    placeFingers();
+  });
   document.addEventListener('scroll', placeFingers, true); // the words row and the sheets scroll under the hands
 
   return { start, prefetch, state: w, render: renderAll, syncControls, gridBot, prefetchGridBot, openBotWalk, syncGridBot, settleSaved };

@@ -193,9 +193,12 @@ export function validateWordAction(state, action) {
       if (!inRange(action.r) || !inRange(action.c)) throw new Error('Nudge cell out of range');
       if (action.delta !== 1 && action.delta !== -1) throw new Error('Nudge delta must be +1 or -1');
       return true;
-    case 'draw':
+    case 'draw': {
       if (!inRange(action.r) || !inRange(action.c)) throw new Error('Draw cell out of range');
+      const letter = state.board[idx(action.r, action.c)];
+      if (drawableCount(state.bag, letter) <= 0) throw new Error(bagTotal(state.bag) <= 0 ? 'Bag is empty' : `Only ${letter}s are left in the bag`);
       return true; // locked tiles may be drawn over: they stay locked, only the letter changes
+    }
     case 'boggle':
       if (!(state.rules && state.rules.mamacita)) throw new Error('Boggle is a Mamacita mode move');
       if (bagTotal(state.bag) <= 0) throw new Error('The bag is empty');
@@ -210,6 +213,11 @@ export function validateWordAction(state, action) {
     default:
       throw new Error(`Unknown action type: ${action.type}`);
   }
+}
+
+/** How many letters a Draw on a tile holding `letter` can give: the bag less that letter (a draw never returns the letter it replaces). */
+export function drawableCount(bag, letter) {
+  return bagTotal(bag) - (bag[letter] || 0);
 }
 
 /** One letter drawn from a bag (counts per letter) with the engine's generator: { letter, state } or null when the bag is empty. The bag is not touched. */
@@ -262,14 +270,20 @@ export function applyWordAction(state, action) {
     }
     case 'boggle': {
       // Mamacita mode: every unlocked tile is redrawn. The new letters come out first and the old ones go back
-      // after, so none comes straight back; with a small bag the last tiles keep their letters.
+      // after, so none comes straight back, and as with a Draw no tile gets its own letter (a matching letter goes
+      // back and another is drawn); with a small bag the last tiles keep their letters.
       const cells = state.board.map((_, i) => i).filter((i) => !isLocked(state, i));
       const drawn = [];
       for (const cell of cells) {
-        const d = drawFromBag(next.bag, next.rngState);
-        if (!d) break;
+        if (bagTotal(next.bag) <= 0) break;
+        const own = next.board[cell];
+        if (drawableCount(next.bag, own) <= 0) continue;
+        let d;
+        do {
+          d = drawFromBag(next.bag, next.rngState);
+          next.rngState = d.state;
+        } while (d.letter === own);
         next.bag[d.letter]--;
-        next.rngState = d.state;
         drawn.push({ cell, letter: d.letter });
       }
       for (const { cell, letter } of drawn) {
@@ -282,20 +296,16 @@ export function applyWordAction(state, action) {
     }
     case 'draw': {
       const cell = idx(action.r, action.c);
-      const total = bagTotal(next.bag);
-      if (total <= 0) throw new Error('Bag is empty');
-      const r = rngNext(next.rngState);
-      next.rngState = r.state;
-      let pick = Math.floor(r.value * total);
-      let drawn = null;
-      for (const ch of LETTERS) {
-        if (pick < next.bag[ch]) {
-          drawn = ch;
-          break;
-        }
-        pick -= next.bag[ch];
-      }
       const tossed = next.board[cell];
+      if (drawableCount(next.bag, tossed) <= 0) throw new Error(bagTotal(next.bag) <= 0 ? 'Bag is empty' : `Only ${tossed}s are left in the bag`);
+      // A draw never gives back the letter it replaces: the same letter drawn goes back into the bag and another is
+      // drawn (so a replay of a board whose draws all differed from their tiles comes out as it did).
+      let drawn;
+      do {
+        const d = drawFromBag(next.bag, next.rngState);
+        drawn = d.letter;
+        next.rngState = d.state;
+      } while (drawn === tossed);
       next.bag[drawn]--;
       next.board[cell] = drawn;
       if (tossed !== WILD && bagKeeps(state, tossed)) next.bag[tossed]++;
