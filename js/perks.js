@@ -274,19 +274,31 @@ function drawOne(bag, rngState) {
   return null;
 }
 
-/** The next n letters the bag would give, in order, without touching the state. */
-export function peekDraws(state, n = 1) {
+/**
+ * The next n letters the bag would give for a tile holding `avoid`, in order, and the generator's state after them,
+ * without touching the state. As the engine draws: a letter matching the tile goes back into the bag and another is
+ * drawn (a draw never returns the letter it replaces), so with `avoid` null the letters are the bag's plain order.
+ */
+export function drawLetters(state, n = 1, avoid = null) {
   const bag = { ...state.bag };
   let rs = state.rngState >>> 0;
-  const out = [];
+  const letters = [];
   for (let k = 0; k < n; k++) {
-    const d = drawOne(bag, rs);
-    if (!d) break;
+    if (bagTotal(bag) - (avoid == null ? 0 : bag[avoid] || 0) <= 0) break; // nothing (else) left to draw
+    let d;
+    do {
+      d = drawOne(bag, rs);
+      rs = d.state;
+    } while (d.letter === avoid);
     bag[d.letter]--;
-    rs = d.state;
-    out.push(d.letter);
+    letters.push(d.letter);
   }
-  return out;
+  return { letters, rngState: rs };
+}
+
+/** The next n letters the bag would give (for a tile holding `avoid`: see drawLetters), in order, without touching the state. */
+export function peekDraws(state, n = 1, avoid = null) {
+  return drawLetters(state, n, avoid).letters;
 }
 
 // ---------------------------------------------------------------------------
@@ -342,14 +354,21 @@ export function applyPerkAction(state, action, opts = {}) {
     if (!inRange(cell)) throw new Error('Tile out of range');
     if (isLocked(state, cell)) throw new Error('That tile is locked');
   };
-  // draw letters first, give the old ones back after: a tossed letter never comes straight back
+  // draw letters first, give the old ones back after: a tossed letter never comes straight back, and as with a Draw
+  // no tile gets its own letter (a matching letter goes back and another is drawn; a tile whose letter is all the
+  // bag holds keeps it)
   const redraw = (cells) => {
     const drawn = [];
     for (const cell of cells) {
-      const d = drawOne(next.bag, next.rngState);
-      if (!d) break;
+      if (bagTotal(next.bag) <= 0) break;
+      const own = next.board[cell];
+      if (bagTotal(next.bag) - (next.bag[own] || 0) <= 0) continue;
+      let d;
+      do {
+        d = drawOne(next.bag, next.rngState);
+        next.rngState = d.state;
+      } while (d.letter === own);
       next.bag[d.letter]--;
-      next.rngState = d.state;
       drawn.push({ cell, letter: d.letter });
     }
     if (!drawn.length) throw new Error('The bag is empty');
@@ -394,21 +413,16 @@ export function applyPerkAction(state, action, opts = {}) {
     }
     case 'draw3': {
       if (!inRange(action.cell)) throw new Error('Tile out of range');
-      const options = peekDraws(state, 3);
-      if (!options.length) throw new Error('The bag is empty');
+      const old = state.board[action.cell];
+      const { letters: options, rngState } = drawLetters(state, 3, old); // none of the three is the tile's own letter
+      if (!options.length) throw new Error(bagTotal(state.bag) <= 0 ? 'The bag is empty' : `Only ${old}s are left in the bag`);
       if (!(action.pick >= 0 && action.pick < options.length)) throw new Error('Pick one of the letters');
-      // the three leave the bag in order (so the draw seed moves on by three), two go back, the old letter goes back
-      let rs = state.rngState >>> 0;
-      for (let k = 0; k < options.length; k++) {
-        const d = drawOne(next.bag, rs);
-        next.bag[d.letter]--;
-        rs = d.state;
-      }
-      next.rngState = rs;
+      // the three leave the bag in order (so the draw seed moves on past them), two go back, the old letter goes back
+      next.rngState = rngState;
+      for (const ch of options) next.bag[ch]--;
       options.forEach((ch, k) => {
         if (k !== action.pick) next.bag[ch]++;
       });
-      const old = state.board[action.cell];
       next.board[action.cell] = options[action.pick];
       if (old !== WILD && bagKeeps(state, old)) next.bag[old]++;
       next.lastDraw = { cell: action.cell, drawn: options[action.pick], tossed: old, options };

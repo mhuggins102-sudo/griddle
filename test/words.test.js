@@ -5,7 +5,7 @@ import { CELLS, idx } from '../js/engine.js';
 import {
   dealLetters, createWordState, applyWordAction, findWords, lockWord, scoreWord, nudgeLetter, wordLines, parseDictionary,
   bagTotal, LETTER_COUNTS, WILD, wordShareLine, slideMoves, isPluralPair, findWordAt, coverageBonus, finalScore, shortfallPenalty, WORD_TURNS, sameWordInflected,
-  fullCoverTurnBonus, isBoardFull, projectedScore, turnLimit, TURNS_BY_SIZE, isCommonWord,
+  fullCoverTurnBonus, isBoardFull, projectedScore, turnLimit, TURNS_BY_SIZE, isCommonWord, drawableCount, validateWordAction,
 } from '../js/words.js';
 
 const dict = parseDictionary(readFileSync(new URL('../data/words.txt', import.meta.url), 'utf8'));
@@ -180,6 +180,34 @@ test('nudge wraps Z to A and A to Z; draw keeps the bag size and never returns t
     assert.equal(n.bag.Q, 1);
     assert.equal(n.turns, 1);
   }
+});
+
+test('a draw never returns the letter it replaces: the match goes back and another is drawn, evenly; a bag of that letter alone refuses', () => {
+  const board = new Array(CELLS).fill('Q');
+  board[0] = 'Z';
+  const counts = { A: 0, B: 0, Q: 0 };
+  for (let seed = 0; seed < 3000; seed++) {
+    const s = createWordState(board, { A: 2, B: 2, Q: 4 }, seed);
+    const n = applyWordAction(s, { type: 'draw', r: 1, c: 1 });
+    counts[n.board[idx(1, 1)]]++;
+    assert.equal(bagTotal(n.bag), 8, 'the bag keeps its size');
+    assert.equal(n.bag.Q, 5, 'the Q drawn went back, and the tile\'s Q joined it');
+    assert.equal(n.lastDraw.tossed, 'Q');
+  }
+  assert.equal(counts.Q, 0, 'never the same letter');
+  assert.ok(counts.A > 1300 && counts.B > 1300, `even over the other letters: ${JSON.stringify(counts)}`);
+  // the tile's own letter does not count as drawable; another tile can still draw
+  assert.equal(drawableCount({ A: 2, B: 2, Q: 4 }, 'Q'), 4);
+  assert.equal(drawableCount({ A: 2, B: 2, Q: 4 }, 'Z'), 8);
+  assert.equal(drawableCount({ Q: 4 }, 'Q'), 0);
+  const only = createWordState(board, { Q: 3 }, 1);
+  assert.throws(() => applyWordAction(only, { type: 'draw', r: 1, c: 1 }), /Only Qs are left in the bag/);
+  assert.throws(() => validateWordAction(only, { type: 'draw', r: 1, c: 1 }), /Only Qs/);
+  assert.equal(applyWordAction(only, { type: 'draw', r: 0, c: 0 }).board[0], 'Q', 'the Z may draw a Q');
+  assert.throws(() => applyWordAction(createWordState(board, {}, 1), { type: 'draw', r: 1, c: 1 }), /Bag is empty/);
+  // a draw whose letter differs from the tile's comes out as before the rule (the seed's first letter), so earlier boards replay as they did
+  const open = createWordState(board, { A: 3, E: 2 }, 17);
+  assert.equal(applyWordAction(open, { type: 'draw', r: 2, c: 2 }).rngState, applyWordAction({ ...open, board: open.board.map((ch, i) => (i === idx(2, 2) ? 'Z' : ch)) }, { type: 'draw', r: 2, c: 2 }).rngState, 'one draw from the generator when the first letter differs');
 });
 
 test('scoreWord and share line', () => {
@@ -396,6 +424,14 @@ test('Mamacita mode (practice): a word may lock on locked tiles alone, and Boggl
   const all = applyWordAction(big, { type: 'boggle' });
   assert.equal(all.lastRedraw.length, 21);
   assert.ok(all.board.slice(4).every((ch) => ch === 'E'));
+  // as with a Draw, no tile gets its own letter back: a board of As over a bag of As and Bs turns every redrawn tile to B
+  const aBoard = { ...m, board: m.board.map((ch, i) => (i < 4 ? ch : 'A')), bag: Object.fromEntries(Object.keys(m.bag).map((k) => [k, k === 'A' ? 10 : k === 'B' ? 5 : 0])) };
+  for (let seed = 0; seed < 100; seed++) {
+    const r = applyWordAction({ ...aBoard, rngState: seed >>> 0 }, { type: 'boggle' });
+    assert.ok(r.lastRedraw.every((x) => x.letter === 'B'), `seed ${seed}`);
+    assert.equal(r.lastRedraw.length, 5, 'five Bs to draw: the other tiles keep their A');
+    assert.equal(bagTotal(r.bag), 15);
+  }
   assert.throws(() => applyWordAction({ ...m, bag: {} }, { type: 'boggle' }), /empty/);
   assert.throws(() => applyWordAction({ ...m, locked: m.board.map((_, i) => i) }, { type: 'boggle' }), /Every tile is locked/);
 });

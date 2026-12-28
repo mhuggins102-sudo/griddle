@@ -44,8 +44,8 @@ export function closestToTarget(results, target) {
 
 /** The daily bot's vocabulary: the 8000 most common words of the list (the goal bot plays the whole common tier). */
 export const DAILY_WORD_RANK_CAP = 8000;
-/** Bumped when the engine's play changes enough that a stored line should be played again (2: draws and wilds considered); a record from an older engine is recomputed on its next look. */
-export const BOT_RECORD_VERSION = 2;
+/** Bumped when the engine's play changes enough that a stored line should be played again (2: draws and wilds considered; 3: a draw never returns the tile's own letter); a record from an older engine is recomputed on its next look. */
+export const BOT_RECORD_VERSION = 3;
 
 /**
  * Whether the bot may play a word: it must be in the dictionary's common tier (everyday words, so goals stay
@@ -137,13 +137,15 @@ function avoidValues(state, dict, rankCap, g) {
 
 /**
  * What a draw on `cell` is worth to the bot: the expected value of the best word it may lock afterwards (the same
- * value bestLockable gives the drawn board), over the letters left in the bag, each weighted by its count, an
- * outcome with nothing to lock counting 0. Read from the bag, never from the seeded outcome: a player sees the
- * letters left, not the next one. 0 with an empty bag. `avoid` is the cell's avoidValues entry (found here when
- * not given): only the words through the cell are re-read for each letter.
+ * value bestLockable gives the drawn board), over the letters left in the bag other than the tile's own (a draw
+ * never returns the letter it replaces), each weighted by its count, an outcome with nothing to lock counting 0.
+ * Read from the bag, never from the seeded outcome: a player sees the letters left, not the next one. 0 when the
+ * bag holds nothing else. `avoid` is the cell's avoidValues entry (found here when not given): only the words
+ * through the cell are re-read for each letter.
  */
 export function drawExpectation(state, dict, cell, rankCap = null, avoid = undefined) {
-  const total = bagTotal(state.bag);
+  const own = state.board[cell];
+  const total = bagTotal(state.bag) - (state.bag[own] || 0);
   if (total <= 0) return 0;
   const g = gridOfState(state);
   const base = avoid === undefined ? avoidValues(state, dict, rankCap, g)[cell] : avoid;
@@ -151,7 +153,7 @@ export function drawExpectation(state, dict, cell, rankCap = null, avoid = undef
   let sum = 0;
   for (const ch of LETTERS) {
     const n = state.bag[ch];
-    if (!n) continue;
+    if (!n || ch === own) continue;
     probe.board[cell] = ch;
     sum += n * Math.max(0, base, bestThroughValue(probe, dict, rankCap, g, cell));
   }

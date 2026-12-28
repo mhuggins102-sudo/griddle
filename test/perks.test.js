@@ -253,10 +253,37 @@ test('perk actions: choice draw, exchange, fresh line and slide2 keep the bag wh
   assert.deepEqual(d3.lastDraw.options, peek);
   assert.notEqual(d3.rngState, st.rngState);
   assert.throws(() => applyPerkAction(st, { type: 'draw3', cell: 0, pick: 5 }), /Pick one/);
+  // none of the three is the tile's own letter: a match goes back and the next letter is drawn, as the engine's Draw does
+  const qBoard = new Array(25).fill('Q');
+  const q = createWordState(qBoard, { A: 2, B: 2, Q: 4 }, 5);
+  q.perk = emptyPerk();
+  assert.deepEqual(peekDraws(q, 3), ['Q', 'Q', 'A'], 'the bag\'s plain order');
+  const forQ = peekDraws(q, 3, 'Q');
+  assert.ok(!forQ.includes('Q') && forQ.length === 3, forQ.join(''));
+  const qd = applyPerkAction(q, { type: 'draw3', cell: 0, pick: 2 });
+  assert.deepEqual(qd.lastDraw.options, forQ, 'the choice offers what the peek for the tile shows');
+  assert.equal(qd.board[0], forQ[2]);
+  assert.equal(sum(qd.bag), sum(q.bag));
+  assert.equal(applyWordAction(q, { type: 'draw', r: 0, c: 0 }).board[0], forQ[0], 'a plain Draw on the tile gives the first of them');
+  const onlyQ = createWordState(qBoard, { Q: 3 }, 5);
+  onlyQ.perk = emptyPerk();
+  assert.deepEqual(peekDraws(onlyQ, 3, 'Q'), []);
+  assert.throws(() => applyPerkAction(onlyQ, { type: 'draw3', cell: 0, pick: 0 }), /Only Qs are left/);
   const ex = applyPerkAction(st, { type: 'exchange', cells: [0, 1, 2] });
   assert.equal(sum(ex.bag), sum(st.bag));
   assert.equal(ex.turns, 1);
   assert.equal(ex.lastRedraw.length, 3);
+  // a multi-tile redraw follows the Draw rule: no tile gets its own letter back, and one whose letter is all the bag holds keeps it
+  const ab = createWordState(new Array(25).fill('A'), { A: 3, B: 3 }, 1);
+  ab.perk = emptyPerk();
+  for (let seed = 0; seed < 300; seed++) {
+    const r = applyPerkAction({ ...ab, rngState: seed >>> 0 }, { type: 'exchange', cells: [0, 1, 2] });
+    assert.ok(r.lastRedraw.every((x) => x.letter === 'B'), `seed ${seed}: ${r.lastRedraw.map((x) => x.letter).join('')}`);
+    assert.equal(sum(r.bag), 6);
+  }
+  const aa = createWordState(new Array(25).fill('A'), { A: 3 }, 1);
+  aa.perk = emptyPerk();
+  assert.throws(() => applyPerkAction(aa, { type: 'exchange', cells: [0, 1] }), /empty/, 'nothing but the tiles\' own letter: no redraw');
   assert.throws(() => applyPerkAction(st, { type: 'exchange', cells: [0, 1, 2, 3] }), /one to three/);
   const locked = lockWord(st, { word: 'XYZ', cells: [5, 6, 7], key: '5,6,7', score: 1, lockable: true });
   const fl = applyPerkAction(locked, { type: 'freshline', axis: 'row', index: 1 });
