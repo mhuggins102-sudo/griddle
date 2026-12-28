@@ -3,7 +3,8 @@
 //   drag a tile onto a neighbour  -> swap
 //   flick a row or column         -> slide: a quick swipe, let go while the finger is still moving (a slow drag, a
 //                                    finger that stops on the neighbour, or a tile held a beat before it moves, swaps;
-//                                    Settings › Slide controls can swap the flick for arrow buttons or a four-way pad)
+//                                    Settings › Slide controls can swap the flick for arrow buttons, a four-way pad, or E:
+//                                    a tile moved at once slides, one held till it lights up swaps or opens its menu)
 //   press and hold a tile         -> menu: nudge down, nudge up, draw, wild (locked tiles); Settings › Tile menu
 //                                    can show it as board tiles instead of words
 //   tap the first and last letter -> lock the word between them
@@ -78,6 +79,7 @@ const FLICK_HINT_ON = 1.2; // the flick hint lights at this multiple of the flic
 const FLICK_HINT_OFF = 1.0; // the line itself: a lit line never swaps on a release the average decides
 const REST_MS = RELEASE_WINDOW_MS + 30; // ms without a sample: the finger has stopped, and a lift now reads as a stop
 const MIN_BOARD_PX = 230; // the board never shrinks below this under the result sheet (about 36px tiles on a 5x5)
+const LESSON_BOARD_PX = 150; // the guided game's finished board under its result card, whose four figures (and their hands) must show
 const MIN_SHEET_PX = 190; // the sheet keeps at least its head and foot; the middle scrolls
 const PASS_PAUSE_MS = 900; // between the goal being reached and the result card, so the last word is seen landing
 
@@ -171,7 +173,7 @@ export function initWordMode(ctx) {
   const tileEl = (cell) => tileIn(boardEl, cell);
   const practiceOption = () => !!(ctx.store.settings && ctx.store.settings.practice);
   const wordsOption = () => !!(ctx.store.settings && ctx.store.settings.showWords); // practice mode's word list
-  const SLIDE_OPTIONS = ['flick', 'arrows', 'tap', 'two', 'pad', 'hold']; // Settings › Slide controls: Default (flick a tile), A (arrow buttons round the board), B (a tapped tile's arrows, one step a press), C (arrows at the right and the foot only), D (a tapped tile's row or column by a four-way pad between the board and the legend, one step a press)
+  const SLIDE_OPTIONS = ['flick', 'arrows', 'tap', 'two', 'pad', 'hold']; // Settings › Slide controls: Default (flick a tile), A (arrow buttons round the board), B (a tapped tile's arrows, one step a press), C (arrows at the right and the foot only), D (a tapped tile's row or column by a four-way pad between the board and the legend, one step a press), E (a tile moved at once slides its line; held till it lights up it swaps by a drag or opens its menu by a release)
   const slideOption = () => (ctx.store.settings && SLIDE_OPTIONS.includes(ctx.store.settings.slide) ? ctx.store.settings.slide : 'flick');
   const holdOn = () => slideOption() === 'hold'; // E: a tile held till it buzzes is in hand (a drag swaps, a release opens its menu); moved before the buzz, its line slides
   const arrowsOn = () => slideOption() !== 'flick' && !holdOn(); // the flick is off: a line moves by its arrows, and any movement of a tile onto a neighbour is a swap
@@ -187,7 +189,7 @@ export function initWordMode(ctx) {
   const mamacitaLive = () => practiceLive() && !!(ctx.store.settings && ctx.store.settings.mamacita);
   /** The guided first game (js/lesson.js): a fixed board, never saved, recorded or posted; its scripted steps refuse any other move. */
   const isLesson = () => !!(w.game && w.game.mode === 'tutorial');
-  /** The lesson's step in play, or null once the scripted part is done (the rest of the board is the player's). */
+  /** The lesson's step in play, or null once the eighteen steps are done (the last fills the board). */
   const lessonStep = () => (isLesson() && w.game.lesson && w.game.lesson.step < LESSON_STEPS.length ? LESSON_STEPS[w.game.lesson.step] : null);
   const lessonOpts = () => ({ slide: slideOption(), tileMenu: menuOption() }); // the step's words follow the controls and the menu look in use
   /** A move other than the step's: refused, the reminder in the strip and on the card (the strip can sit below the fold on a small phone), the step's tiles shaken. */
@@ -209,6 +211,8 @@ export function initWordMode(ctx) {
     w.game.lesson.step++;
     w.coachWarn = null;
     clearTimeout(w.coachWarnTimer);
+    clearTransient(); // a refusal's reminder in the strip would outlive the step it named
+    renderStrip();
   }
   /** A press off the board (the score, a word's chip) during a lesson: the step that asked for it is done. */
   function lessonTapped(target, index) {
@@ -217,6 +221,7 @@ export function initWordMode(ctx) {
     renderCoach(); // the card only: a full render would close the popup the press just opened
     const step = lessonStep(); // the next step's tiles ring now, under the popup
     document.querySelectorAll('#wboard .tile[data-cell]').forEach((t) => t.classList.toggle('coach-target', !!step && step.cells.includes(Number(t.dataset.cell))));
+    placePop(); // the card's new words moved its anchor: the popup follows, so it does not cover the chip
   }
 
   // ---- the guided game's pointing hands: fixed over the screen at what a step asks the player to press (the turn count, the
@@ -668,7 +673,7 @@ export function initWordMode(ctx) {
       }
       if (opts.mode === 'tutorial') {
         state.perk = lessonPerk(); // the one ×2 square, under BREAD's B once row 1 has slid
-        w.game.lesson = { step: 0 }; // the scripted step in play; past the last, the rest of the board is free play
+        w.game.lesson = { step: 0 }; // the scripted step in play
       }
       w.over = false; // before the save: persist() skips a finished board
       persist();
@@ -914,6 +919,7 @@ export function initWordMode(ctx) {
     }
     $('#w-legend-slide').innerHTML = opt === 'flick' ? 'Flick<small>slide</small>' : opt === 'pad' ? 'Pad<small>slide</small>' : opt === 'hold' ? 'Drag<small>slide</small>' : 'Arrows<small>slide</small>'; // one word: the row has no room for more at phone widths
     $('#w-legend-swap').innerHTML = opt === 'hold' ? 'Hold, drag<small>swap</small>' : 'Drag<small>swap</small>'; // under E the hold comes first
+    $('#w-legend').classList.toggle('hold', opt === 'hold'); // E's two-word labels: a tighter legend so the four fit one row at phone widths
     $('#w-legend-hold').innerHTML = opt === 'hold' ? 'Hold, lift<small>nudge · draw</small>' : 'Hold<small>nudge · draw</small>';
     const menu = $('#w-tilemenu');
     menu.classList.toggle('tiles', menuOption() !== 'words');
@@ -1556,9 +1562,10 @@ export function initWordMode(ctx) {
           renderBoard();
           renderStrip();
         }
-        if (g.mode === 'press') {
+        if (g.mode === 'press') { // E: moved before the hold: its line slides
           g.mode = 'slide';
-          tileEl(g.cell).classList.add('dragging');
+          g.lockedTile = w.game.state.locked.includes(g.cell); // a locked tile stays put: the line lights and slides around it
+          if (!g.lockedTile) tileEl(g.cell).classList.add('dragging');
         } else {
           g.mode = 'drag';
           g.tDrag = performance.now();
@@ -1884,7 +1891,7 @@ export function initWordMode(ctx) {
       shakeCells([g.cell, target]);
       play('buzz');
       say('Locked tiles cannot be swapped', 'bad');
-    }
+    } else if (g.held && travel < SWAP_TRAVEL) openMenu(g.cell); // E: held, moved a little and let go: as good as let go where it was
   }
 
   function onPointerCancel(e) {
@@ -1899,10 +1906,11 @@ export function initWordMode(ctx) {
 
   /** Slide controls E, a tile moved before the buzz: the tile follows the finger along its dominant axis, up to a tile's width, and the line that will slide lights. */
   function slideHint(g, geo) {
-    const t = tileEl(g.cell);
-    const along = Math.max(-g.step, Math.min(g.step, geo.axis === 'row' ? geo.dx : geo.dy));
-    t.style.transform = geo.axis === 'row' ? `translate(${along}px, 0) scale(1.06)` : `translate(0, ${along}px) scale(1.06)`;
-    const ok = geo.travel >= FLICK_MIN_TRAVEL / 2 && canSlideLine(geo.axis, geo.index) && !moveRefusal(w.game.state, 'slide');
+    if (!g.lockedTile) {
+      const along = Math.max(-g.step, Math.min(g.step, geo.axis === 'row' ? geo.dx : geo.dy));
+      tileEl(g.cell).style.transform = geo.axis === 'row' ? `translate(${along}px, 0) scale(1.06)` : `translate(0, ${along}px) scale(1.06)`;
+    }
+    const ok = geo.travel >= FLICK_MIN_TRAVEL && canSlideLine(geo.axis, geo.index) && !moveRefusal(w.game.state, 'slide'); // lit only once a release would slide
     const line = ok ? `${geo.axis}:${geo.index}` : null;
     if (line === g.hintLine) return;
     g.hintLine = line;
@@ -1917,6 +1925,7 @@ export function initWordMode(ctx) {
     if (!g || g.cell !== cell || g.mode !== 'press' || !canInteract()) return;
     g.mode = 'held';
     g.grab = true;
+    g.held = true; // let go short of a swap, it opens its menu
     tileEl(cell).classList.add('held');
     pulse(HOLD_PULSE_MS);
     play('tap');
@@ -4121,12 +4130,13 @@ export function initWordMode(ctx) {
       return;
     }
     const extra = framed ? Math.max(0, frameEl.offsetHeight - boardEl.offsetHeight) : 0; // the gutters above and below the board (and beside it: the frame is square with it)
+    const floor = isLesson() ? LESSON_BOARD_PX : MIN_BOARD_PX; // the lesson's card asks for its figures to be pressed: the finished board gives up more
     let room = window.innerHeight - body.getBoundingClientRect().height - inset - top - gap;
-    if (room < MIN_BOARD_PX + extra) {
-      body.style.maxHeight = `${Math.max(MIN_SHEET_PX, window.innerHeight - top - MIN_BOARD_PX - extra - gap - inset)}px`;
+    if (room < floor + extra) {
+      body.style.maxHeight = `${Math.max(MIN_SHEET_PX, window.innerHeight - top - floor - extra - gap - inset)}px`;
       room = window.innerHeight - body.getBoundingClientRect().height - inset - top - gap;
     }
-    const width = Math.max(MIN_BOARD_PX, Math.min(wrapEl.clientWidth, Math.floor(room)) - extra);
+    const width = Math.max(floor, Math.min(wrapEl.clientWidth, Math.floor(room)) - extra);
     boardEl.style.maxWidth = framed ? '' : `${width}px`;
     frameEl.style.maxWidth = framed ? `${width + extra}px` : '';
     // the board sits in the middle of the room left above the sheet instead of leaving a band under it

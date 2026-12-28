@@ -40,18 +40,18 @@ function slideHow(o) {
     case 'tap': return '<b>Tap</b> one of its tiles, then the <b>▶</b> at its right end';
     case 'two': return 'Press the <b>arrow</b> at its right end';
     case 'pad': return '<b>Tap</b> one of its tiles, then the pad\'s <b>right arrow</b>';
-    case 'hold': return '<b>Drag</b> one of its tiles to the right straight away, before it buzzes';
-    default: return '<b>Flick</b> it to the right: a quick swipe along the row';
+    case 'hold': return '<b>Drag</b> one of its tiles to the right straight away, before it lights up';
+    default: return '<b>Flick</b> it to the right (a quick swipe along the row)';
   }
 }
 const slideShort = (o) => (o.slide === 'arrows' || o.slide === 'two' ? 'Press the arrow at the right end of row 1 first' : o.slide === 'tap' ? 'Tap a tile in row 1, then its right arrow' : o.slide === 'pad' ? 'Tap a tile in row 1, then the pad\'s right arrow' : o.slide === 'hold' ? 'Drag a tile of row 1 to the right straight away' : 'Flick row 1 to the right first');
-/** How the U is dragged onto the O: under the default controls a quick swipe would slide the row; under E the tile is held first. */
-const swapHow = (o) => (o.slide === 'hold' ? '<b>Hold</b> the U until it buzzes, then drag it onto the O.' : o.slide === 'flick' ? '<b>Drag</b> the U onto the O: rest your finger on it a moment first, since a quick swipe would slide the row.' : '<b>Drag</b> the U onto the O.');
-const swapShort = (o) => (o.slide === 'hold' ? 'Hold the U of row 2 till it buzzes, then drag it onto the O' : o.slide === 'flick' ? 'Rest on the U of row 2 a moment, then drag it onto the O' : 'Drag the U of row 2 onto the O');
-/** How a tile's menu opens: a long press, or under E a hold until it buzzes and a release. */
-const menuHow = (o, what) => (o.slide === 'hold' ? `<b>Hold</b> ${what} until it buzzes, let go, and choose` : `<b>Hold</b> ${what} until its menu opens and choose`);
-/** The hold menu's items as the Tile menu look shows them: words by default and under C; tiles alone under A and B. */
-const tileWords = (o) => !o.tileMenu || o.tileMenu === 'words' || o.tileMenu === 'inline';
+/** How the U is dragged onto the O: under the default controls a quick swipe would slide the row; under E the tile is held first (it lights up, and buzzes where the device can). */
+const swapHow = (o) => (o.slide === 'hold' ? '<b>Hold</b> the U until it lights up, then drag it onto the O.' : o.slide === 'flick' ? '<b>Rest</b> a finger on the U, then drag it onto the O (a quick swipe would slide the row).' : '<b>Drag</b> the U onto the O.');
+const swapShort = (o) => (o.slide === 'hold' ? 'Hold the U of row 2 till it lights up, then drag it onto the O' : o.slide === 'flick' ? 'Rest on the U of row 2 a moment, then drag it onto the O' : 'Drag the U of row 2 onto the O');
+/** How a tile's menu opens: a long press, or under E a hold until the tile lights up and a release. */
+const menuHow = (o, what) => (o.slide === 'hold' ? `<b>Hold</b> ${what} until it lights up, let go, and choose` : `<b>Hold</b> ${what} until its menu opens and choose`);
+/** The hold menu's items as the Tile menu look shows them: words by default; tiles alone (? for Draw, ★ for Wild) under A, B and C. */
+const tileWords = (o) => !o.tileMenu || o.tileMenu === 'words';
 const drawItem = (o) => (tileWords(o) ? '<b>Draw</b>' : 'the <b>?</b> tile');
 const wildItem = (o) => (tileWords(o) ? '<b>Wild</b>' : 'the <b>★</b> tile');
 const drawShort = (o) => (tileWords(o) ? 'Draw' : 'the ? tile');
@@ -67,7 +67,7 @@ const wildShort = (o) => (tileWords(o) ? 'Wild' : 'the ★ tile');
 export const LESSON_STEPS = [
   {
     kind: 'note', cells: [], target: 'turn',
-    text: () => 'You have <b>20 turns</b>; every move uses one. Lock words to score: the board ends when the turns run out, or sooner once every tile is locked.',
+    text: () => 'You have <b>20 turns</b>; every move uses one (a wild, two). Lock words to score: the board ends when the turns run out, or sooner once every tile is locked.',
     short: () => 'Press Next to begin',
   },
   {
@@ -87,12 +87,12 @@ export const LESSON_STEPS = [
   },
   {
     kind: 'tap', target: 'word', word: 0, cells: [],
-    text: () => 'Every locked word has a card of its own: <b>tap BREAD</b> in the words row.',
-    short: () => 'Tap BREAD in the words row',
+    text: () => 'Every locked word has a card of its own: <b>tap BREAD</b> just below.',
+    short: () => 'Tap BREAD just below this card',
   },
   {
     kind: 'move', move: 'swap', cells: [cell(1, 1), cell(1, 2)],
-    text: (o) => `Row 2 is ROUTE with two letters swapped. ${swapHow(o)} Dragging a tile onto a neighbour swaps the two.`,
+    text: (o) => `Row 2 is ROUTE with two letters swapped. ${swapHow(o)} A drag onto a neighbour swaps the two.`,
     short: swapShort,
   },
   {
@@ -127,7 +127,7 @@ export const LESSON_STEPS = [
   },
   {
     kind: 'lock', word: 'RUN', cells: [cell(0, 1), cell(1, 1), cell(2, 1)],
-    text: () => '<b>Tap</b> the R above the wild, then the N below it: R ? N reads RUN.',
+    text: () => '<b>Tap</b> the R above the wild, then the N below it: R ★ N reads RUN.',
     short: () => 'Tap the R above the wild, then the N below it',
   },
   {

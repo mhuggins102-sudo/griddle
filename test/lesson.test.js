@@ -35,7 +35,7 @@ test('the lesson plays the whole board on the engine: every step legal, every wo
   let st = fresh();
   const words = [];
   assert.equal(LESSON_STEPS.length, 18);
-  assert.match(LESSON_STEPS[0].text(opts, st), /20 turns/, 'the first page says how many turns there are');
+  assert.match(LESSON_STEPS[0].text(opts, st), /20 turns.*every move uses one \(a wild, two\)/, 'the first page says how many turns there are and what a move costs');
   LESSON_STEPS.forEach((step, i) => {
     const text = step.text(opts, st);
     assert.ok(typeof text === 'string' && text.length > 20, 'every step has its words');
@@ -128,16 +128,16 @@ test('the words follow the slide controls and the tile menu look', () => {
   assert.match(slide.text({ slide: 'tap' }, st), /Tap/);
   assert.match(slide.text({ slide: 'pad' }, st), /pad/);
   assert.match(slide.text({ slide: 'two' }, st), /arrow/);
-  assert.match(slide.text({ slide: 'hold' }, st), /straight away, before it buzzes/, 'E: moved at once, the line slides');
+  assert.match(slide.text({ slide: 'hold' }, st), /straight away, before it lights up/, 'E: moved at once, the line slides');
   assert.match(slide.short({ slide: 'hold' }), /straight away/);
   assert.match(swap.text({ slide: 'flick' }, st), /quick swipe/, 'the flick needs the swap told apart');
   assert.doesNotMatch(swap.text({ slide: 'arrows' }, st), /quick swipe/);
-  assert.match(swap.text({ slide: 'hold' }, st), /Hold<\/b> the U until it buzzes, then drag/);
-  assert.match(swap.short({ slide: 'hold' }), /till it buzzes/);
+  assert.match(swap.text({ slide: 'hold' }, st), /Hold<\/b> the U until it lights up, then drag/);
+  assert.match(swap.short({ slide: 'hold' }), /till it lights up/);
   assert.match(nudge.text({ slide: 'flick' }, st), /until its menu opens and choose/);
-  assert.match(nudge.text({ slide: 'hold' }, st), /until it buzzes, let go, and choose/);
+  assert.match(nudge.text({ slide: 'hold' }, st), /until it lights up, let go, and choose/);
   assert.match(draw.text({ slide: 'flick' }, st), /choose <b>Draw<\/b>/, 'the default look shows the words');
-  assert.match(draw.text({ slide: 'flick', tileMenu: 'inline' }, st), /choose <b>Draw<\/b>/, 'C shows the words too');
+  assert.match(draw.text({ slide: 'flick', tileMenu: 'inline' }, st), /choose the <b>\?<\/b> tile/, 'C shows tiles too');
   assert.match(draw.text({ slide: 'flick', tileMenu: 'corner' }, st), /choose the <b>\?<\/b> tile/, 'A shows tiles alone');
   assert.match(draw.short({ slide: 'flick', tileMenu: 'beside' }), /choose the \? tile/);
   assert.match(wild.text({ slide: 'flick', tileMenu: 'beside' }, st), /choose the <b>★<\/b> tile/);

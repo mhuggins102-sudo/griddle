@@ -651,7 +651,7 @@ player's outbox and is retried later (the plain scores and the daily grids still
   with a hand on the bag button, the wild, RUN, BRATS down the first column, INPUT read backwards along row 4 (its
   `cells` in reading order, the I first; "words read forwards or backwards"), BLIND corner to corner through the wild,
   TONE down column 4, SPEED along the last row: every tile locked at turn 15 of 20 (`LESSON_TURNS`), so the result
-  shows 9 words 150, ×2 square 3, 25 tiles 36, 5 turns 50, total 236. The step words are short (under 200 characters
+  shows 9 words 147 (the square's 3 has its own row), ×2 square 3, 25 tiles 36, 5 turns 50, total 236. The step words are short (under 200 characters
   of text, a unit test holds it) and follow the Slide controls (E included: `slideHow`, `swapHow`, `menuHow`) and
   the Tile menu look. `lessonTapMatches(step, target, index)` is the third check. In js/wordui.js: `lessonTapped`
   (from `showScorePop` / `showWordPop`) advances a tap step and re-renders the card only (a renderAll would close the
@@ -663,7 +663,7 @@ player's outbox and is retried later (the plain scores and the daily grids still
   Next handler's focus goes to a tap step's anchor. Slide controls E (`settings.slide` 'hold'; `holdOn()`, and
   `arrowsOn()` is false for it): `HOLD_MS` 250, `HOLD_PULSE_MS` 20; on pointerdown the timer runs `takeHold` instead
   of the menu; in `onPointerMove` a `holdOn()` branch turns a press that moves into mode 'slide' (`slideHint`: the
-  tile follows along the finger's axis up to a tile, the line lights with `.flick-on` from 0.15 tiles) and a held tile
+  tile follows along the finger's axis up to a tile, the line lights with `.flick-on` from `FLICK_MIN_TRAVEL`, 0.3 tiles, the travel that slides on release) and a held tile
   that moves into a grabbed drag (`g.grab`, the common swap path); `onPointerUp` opens the menu for 'held' and slides
   one step for 'slide' when the travel is at least `FLICK_MIN_TRAVEL` (a locked line shakes with "locked in place");
   `snapBack` and `cancelGesture` clear the new modes; `openMenu` skips its own buzz under E; the legend spans
@@ -678,7 +678,26 @@ player's outbox and is retried later (the plain scores and the daily grids still
   landscape, the earlier review's fixes), lesson2.cjs (A, B, C, D, E through the whole game with the tile looks),
   hold.cjs (E on a free board: early drags slide at any speed and in either axis, a wobble does nothing, the hold's
   class, ring and buzz, hold then drag swaps, hold then release opens the menu, held and put back does nothing, a tap
-  picks; the setting, its note, the walk-through's pages).
+  picks; the setting, its note, the walk-through's pages). The review that followed (four finders, four verifiers;
+  25 findings, all confirmed, all fixed): the hold menu under Tile menu C shows tiles, so the lesson's draw and wild
+  steps name the ? and ★ tiles for it too (`tileWords`); E's words say "lights up" rather than "buzzes" everywhere
+  (the lesson, the setting's note, the walk-through, the rulebook), since iOS Safari has no Vibration API and a mouse
+  user never buzzes; the intro says a wild costs two; the RUN step writes the wild as ★; the BREAD chip is "just
+  below" (in landscape the words are a list, not a row); the flick slide step lost its double colon and the swap step
+  its repetition; `lessonTapped` calls `placePop()` after the card's words change, so BREAD's popup lands under the
+  chip instead of over it; `lessonAdvance` clears the strip's refusal reminder (`clearTransient` + `renderStrip`), so
+  "Flick row 1 first" does not outlive the slide; the result card's board floor is `LESSON_BOARD_PX` (150) in a
+  lesson, so the four figures and their hands show above the footer at 320x568; the legend under E gets
+  `.legend.hold` (11px, tighter gaps, 20px icons, labels nowrap) so Hold, drag / Drag / Hold, lift fit one row at
+  every phone width and in landscape; `slideHint` lights the line only from `FLICK_MIN_TRAVEL` (what a release
+  slides); a locked tile moved early under E neither lifts nor follows the finger (`g.lockedTile` in the
+  press→slide branch); a held tile let go after a twitch short of `SWAP_TRAVEL` opens its menu (`g.held`) instead of
+  doing nothing; the walk-through's Swap page under E rewrites its example ("Hold the A until it lights up, then drag
+  it onto the E") and its first page in a lesson no longer promises free turns; the "New here?" offer and the
+  rulebook's Draw and Wild bullets describe the full-game lesson and E's release; the coach card's placeholder reads
+  Step 1 of 18; stale comments gone. The probes carry the new cases (the strip after a move, the popup under the
+  chip, the figures in view, the 0.22-tile hint, the twitch menu, the legend at eight sizes in
+  scratchpad/legendfit.cjs).
 
 ## The background checks (all findings now verified)
 

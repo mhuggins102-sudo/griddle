@@ -1120,7 +1120,10 @@ div.ch-row:active { transform: none; }
 .legend { display: flex; justify-content: space-between; width: 100%; gap: 4px; }
 .lg { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; color: var(--ink); min-width: 0; }
 .lg svg { width: 22px; height: 22px; flex: 0 0 auto; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.lg > span { display: flex; flex-direction: column; line-height: 1.1; }
+.lg > span { display: flex; flex-direction: column; line-height: 1.1; white-space: nowrap; }
+.legend.hold { gap: 2px; } /* Slide controls E: Hold, drag / Drag / Hold, lift fit one row at phone widths */
+.legend.hold .lg { font-size: 11px; gap: 4px; }
+.legend.hold .lg svg { width: 20px; height: 20px; }
 .lg small { font-size: 10.5px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; }
 @media (max-width: 389px) {
   .lg { font-size: 12px; gap: 4px; }
@@ -1129,6 +1132,7 @@ div.ch-row:active { transform: none; }
 }
 @media (max-width: 339px) {
   .legend { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; justify-items: start; }
+  .result-sheet .rs-tile small { font-size: 10px; letter-spacing: 0; } /* five figures across 296px: the labels keep clear of each other */
 }
 .strip-msg { width: 100%; text-align: center; font-size: 15px; font-weight: 600; animation: msgIn 160ms ease-out; }
 .strip-msg.bad { color: var(--danger); }
