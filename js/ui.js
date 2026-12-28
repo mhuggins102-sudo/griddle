@@ -344,7 +344,7 @@ function closeFreePlay() {
 }
 
 /** The word-list switch belongs to practice mode: shown only while practice mode is on. */
-const SLIDE_NOTES = { flick: 'Flick a tile along its row or column', arrows: 'Arrow buttons round the board', tap: 'Tap a tile, then press its arrow', two: 'Arrows at the right and the foot of the board', pad: 'Tap a tile, then the four-way pad' };
+const SLIDE_NOTES = { flick: 'Flick a tile along its row or column', arrows: 'Arrow buttons round the board', tap: 'Tap a tile, then press its arrow', two: 'Arrows at the right and the foot of the board', hold: 'Hold a tile till it lights up to swap it or open its menu; move at once to slide', pad: 'Tap a tile, then the four-way pad' };
 const MENU_NOTES = { words: 'Letters with the words', corner: 'Tiles, the arrow in the corner', beside: 'Tiles, the arrow beside the tile', inline: 'Tiles, the arrow beside the letter' };
 /** The saved Slide controls / Tile menu choice, or the default for anything else (an unknown value, or a key inherited by every object). */
 const slideSetting = () => (Object.hasOwn(SLIDE_NOTES, ui.store.settings.slide) ? ui.store.settings.slide : 'flick');

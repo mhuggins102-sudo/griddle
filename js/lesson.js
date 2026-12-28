@@ -1,19 +1,26 @@
 // The guided first game ("Play the tutorial" under How to Play, and offered before a new player's first
-// board): a fixed 5x5 board and the scripted moves that teach every kind of move on it, one at a time,
-// before the rest of the turns are the player's. Pure data and checks; js/wordui.js plays it on the real
-// board with the real engine, refusing any move but the one asked for while a step is up.
+// board): a fixed 5x5 board and the scripted moves that play it from the first turn to the last, teaching
+// every kind of move, a word in each direction, and where the points are shown. Pure data and checks;
+// js/wordui.js plays it on the real board with the real engine, refusing any move but the one asked for.
 
-import { LENGTH_BONUS, letterValue, FULL_COVER_TURN_BONUS, WILD_COST, WILD, cellKey, turnLimit } from './words.js';
+import { WILD_COST, FULL_COVER_TURN_BONUS, cellKey } from './words.js';
 import { emptyPerk } from './perks.js';
 
 export const LESSON_SIZE = 5;
-/** The board as dealt: row 1 is BREAD with its B at the wrong end, row 2 ROUTE with two letters swapped. */
-export const LESSON_ROWS = ['READB', 'RUOTE', 'WNIEM', 'TSONE', 'SLAMP'];
+/**
+ * The board as dealt. Row 1 is BREAD with its B at the wrong end (the slide), row 2 ROUTE with two letters swapped
+ * (the swap), row 3's M becomes N (the nudge) for DEN down the last column and its W is drawn for an A (BRATS down the
+ * first), ROUTE's O goes wild for RUN and then BLIND corner to corner, row 4 reads TUPNI (INPUT backwards), TONE runs
+ * down column 4 and SPEED along the last row: every tile locked in fifteen of the twenty turns.
+ */
+export const LESSON_ROWS = ['READB', 'RUOTE', 'WNIOM', 'TUPNI', 'SPEED'];
 export const LESSON_BOARD = LESSON_ROWS.join('').split('');
-/** The draw seed: the first draw (the W of row 3) comes out as an A, which makes BRATS down column 1 for the free turns. */
+/** The draw seed: the first draw (the W of row 3) comes out as an A. */
 export const LESSON_DRAW_SEED = 7;
 /** The ×2 square: the top-left cell, under BREAD's B once row 1 has slid. */
 export const LESSON_SQUARE = 0;
+/** The turns the script spends, of the twenty: the last lock fills the board with five to spare. */
+export const LESSON_TURNS = 15;
 
 /** The board's twist record: one ×2 square, paying once like a daily's. */
 export function lessonPerk() {
@@ -21,60 +28,72 @@ export function lessonPerk() {
 }
 
 const cell = (r, c) => r * LESSON_SIZE + c;
-const row = (r) => Array.from({ length: LESSON_SIZE }, (_, c) => cell(r, c));
+const row = (r) => Array.from({ length: LESSON_SIZE }, (_, c) => cell(r, c)); // a lock step's cells run in reading order (the first tap first)
+const col = (c) => Array.from({ length: LESSON_SIZE }, (_, r) => cell(r, c));
 
-/** How row 1 slides one step right, as set under Settings › Slide controls (o.slide: flick, arrows (A), tap (B), two (C), pad (D)). */
+// ---- the words for the controls in use (o.slide: flick, arrows (A), tap (B), two (C), pad (D), hold (E); o.tileMenu: words, corner (A), beside (B), inline (C))
+
+/** How row 1 slides one step right, a sentence. */
 function slideHow(o) {
   switch (o.slide) {
-    case 'arrows': return 'press the <b>▶ arrow</b> at the right end of row 1';
-    case 'tap': return '<b>tap</b> a tile in row 1, then press the <b>▶ arrow</b> at the row\'s right end';
-    case 'two': return 'press the <b>arrow</b> at the right end of row 1';
-    case 'pad': return '<b>tap</b> a tile in row 1, then press the <b>right arrow</b> of the pad under the board';
-    default: return '<b>flick</b> row 1 to the right: a quick swipe across its tiles, letting go while your finger is still moving';
+    case 'arrows': return 'Press the <b>▶</b> at its right end';
+    case 'tap': return '<b>Tap</b> one of its tiles, then the <b>▶</b> at its right end';
+    case 'two': return 'Press the <b>arrow</b> at its right end';
+    case 'pad': return '<b>Tap</b> one of its tiles, then the pad\'s <b>right arrow</b>';
+    case 'hold': return '<b>Drag</b> one of its tiles to the right straight away, before it lights up';
+    default: return '<b>Flick</b> it to the right (a quick swipe along the row)';
   }
 }
-const slideShort = (o) => (o.slide === 'arrows' || o.slide === 'two' ? 'Press the arrow at the right end of row 1 first' : o.slide === 'tap' ? 'Tap a tile in row 1, then its right arrow' : o.slide === 'pad' ? 'Tap a tile in row 1, then the pad\'s right arrow' : 'Flick row 1 to the right first');
-/** The hold menu's items, as set under Settings › Tile menu (o.tileMenu): words beside the tiles by default and under C (inline); tiles alone under A (corner) and B (beside). */
-const tileWords = (o) => !o.tileMenu || o.tileMenu === 'words' || o.tileMenu === 'inline';
+const slideShort = (o) => (o.slide === 'arrows' || o.slide === 'two' ? 'Press the arrow at the right end of row 1 first' : o.slide === 'tap' ? 'Tap a tile in row 1, then its right arrow' : o.slide === 'pad' ? 'Tap a tile in row 1, then the pad\'s right arrow' : o.slide === 'hold' ? 'Drag a tile of row 1 to the right straight away' : 'Flick row 1 to the right first');
+/** How the U is dragged onto the O: under the default controls a quick swipe would slide the row; under E the tile is held first (it lights up, and buzzes where the device can). */
+const swapHow = (o) => (o.slide === 'hold' ? '<b>Hold</b> the U until it lights up, then drag it onto the O.' : o.slide === 'flick' ? '<b>Rest</b> a finger on the U, then drag it onto the O (a quick swipe would slide the row).' : '<b>Drag</b> the U onto the O.');
+const swapShort = (o) => (o.slide === 'hold' ? 'Hold the U of row 2 till it lights up, then drag it onto the O' : o.slide === 'flick' ? 'Rest on the U of row 2 a moment, then drag it onto the O' : 'Drag the U of row 2 onto the O');
+/** How a tile's menu opens: a long press, or under E a hold until the tile lights up and a release. */
+const menuHow = (o, what) => (o.slide === 'hold' ? `<b>Hold</b> ${what} until it lights up, let go, and choose` : `<b>Hold</b> ${what} until its menu opens and choose`);
+/** The hold menu's items as the Tile menu look shows them: words by default; tiles alone (? for Draw, ★ for Wild) under A, B and C. */
+const tileWords = (o) => !o.tileMenu || o.tileMenu === 'words';
 const drawItem = (o) => (tileWords(o) ? '<b>Draw</b>' : 'the <b>?</b> tile');
 const wildItem = (o) => (tileWords(o) ? '<b>Wild</b>' : 'the <b>★</b> tile');
 const drawShort = (o) => (tileWords(o) ? 'Draw' : 'the ? tile');
 const wildShort = (o) => (tileWords(o) ? 'Wild' : 'the ★ tile');
-/** A swap is a drag onto a neighbour; under the default controls a quick swipe would slide the row instead. */
-const dragNote = (o) => (o.slide === 'flick' ? ' Rest your finger on the U a moment first, or move at an easy pace: a quick swipe would slide the row.' : '');
-
-/** The letters of a locked word with their values: B3 R1 E1 A1 D2. */
-const letterSum = (word) => word.letters.split('').map((ch) => (ch === WILD ? '?0' : `${ch}${letterValue(ch)}`)).join(' ');
 
 /**
- * The scripted steps, in order. A 'move' step waits for one engine action (lessonMatches), a 'lock' step for one
- * word on given cells (lessonLockMatches), a 'note' step for Next. text(o, state) is the card's words (HTML) for
- * the controls in use; short(o) the one-line reminder when another move is tried; cells light the tiles concerned.
+ * The scripted steps, in order. Kinds: 'move' waits for one engine action (lessonMatches); 'lock' for one word on
+ * given cells (lessonLockMatches); 'tap' for a press on something off the board (target: 'score' the top bar's score,
+ * 'word' a chip in the words row, word its index); 'note' for Next. text(o, state) is the card's words (HTML) for the
+ * controls in use; short(o) the one-line reminder when another move is tried; cells light the tiles concerned; a
+ * target (on a tap or a note) gets a pointing hand ('turn' and 'bag' are the top bar's turn count and bag button).
  */
 export const LESSON_STEPS = [
   {
+    kind: 'note', cells: [], target: 'turn',
+    text: () => 'You have <b>20 turns</b>; every move uses one (a wild, two). Lock words to score: the board ends when the turns run out, or sooner once every tile is locked.',
+    short: () => 'Press Next to begin',
+  },
+  {
     kind: 'move', move: 'slide', axis: 'row', index: 0, dir: 1, cells: row(0),
-    text: (o) => `Row 1 reads READB: it is BREAD with its B at the wrong end. To slide the row, ${slideHow(o)}. The tile pushed off the end comes round to the front.`,
+    text: (o) => `Row 1 is BREAD with its B at the wrong end. ${slideHow(o)}: the tile pushed off comes round to the front.`,
     short: slideShort,
   },
   {
     kind: 'lock', word: 'BREAD', cells: row(0),
-    text: () => 'Now lock BREAD: <b>tap</b> its B, then its D. A word is locked by tapping its first letter, then its last; words run along rows, columns and diagonals.',
+    text: () => 'Lock BREAD: <b>tap</b> its B, then its D. A word is locked by tapping its first letter, then its last.',
     short: () => 'Tap the B of BREAD, then its D',
   },
   {
-    kind: 'note', cells: row(0),
-    text: (o, st) => {
-      const w = st.words[st.words.length - 1];
-      const extra = (w.extras || []).reduce((a, x) => a + x.pts, 0);
-      return `BREAD banked <b>${w.score}</b>: its letters (${letterSum(w)}) + ${LENGTH_BONUS[5]} for five letters${extra ? `, and the ×2 square doubled its B (+${extra})` : ''}. Locked tiles change colour, with a dot in the corner, and stay where they are.`;
-    },
-    short: () => 'Press Next to go on',
+    kind: 'tap', target: 'score', cells: [],
+    text: (o, st) => `BREAD banked <b>${st.words[st.words.length - 1].score}</b> and its tiles are locked in place. <b>Tap the score</b> at the top to see how it adds up.`,
+    short: () => 'Tap the score at the top of the screen',
+  },
+  {
+    kind: 'tap', target: 'word', word: 0, cells: [],
+    text: () => 'Every locked word has a card of its own: <b>tap BREAD</b> just below.',
+    short: () => 'Tap BREAD just below this card',
   },
   {
     kind: 'move', move: 'swap', cells: [cell(1, 1), cell(1, 2)],
-    text: (o) => `Row 2 is ROUTE with two letters out of order. <b>Drag</b> the U onto the O and let go: a drag onto one of a tile's four neighbours swaps them.${dragNote(o)}`,
-    short: () => 'Drag the U of row 2 onto the O first',
+    text: (o) => `Row 2 is ROUTE with two letters swapped. ${swapHow(o)} A drag onto a neighbour swaps the two.`,
+    short: swapShort,
   },
   {
     kind: 'lock', word: 'ROUTE', cells: row(1),
@@ -83,41 +102,58 @@ export const LESSON_STEPS = [
   },
   {
     kind: 'move', move: 'nudge', cell: cell(2, 4), delta: 1, cells: [cell(2, 4)],
-    text: () => 'Row 3 ends with an M, and the column above it reads D, E. <b>Hold</b> the M until its menu opens and choose <b>N</b>, the letter after it: a nudge moves a letter one step along the alphabet (A and Z meet).',
+    text: (o) => `${menuHow(o, 'the M at the end of row 3')} <b>N</b>: a nudge moves a letter one step along the alphabet.`,
     short: () => 'Hold the M at the end of row 3 and nudge it to N',
   },
   {
     kind: 'lock', word: 'DEN', cells: [cell(0, 4), cell(1, 4), cell(2, 4)],
-    text: () => 'Now <b>tap</b> the D at the top right, then the N below it: DEN runs down the column, through two locked tiles. A word only needs one tile that is not locked yet.',
+    text: () => 'DEN now runs down the right column. <b>Tap</b> the D, then the N: a word needs just one tile that is not locked yet.',
     short: () => 'Tap the D at the top right, then the N below it',
   },
   {
     kind: 'move', move: 'draw', cell: cell(2, 0), cells: [cell(2, 0)],
-    text: (o) => `The W at the start of row 3 is hard to place. <b>Hold</b> it and choose ${drawItem(o)}: it goes back in the bag and a random letter takes its place. A draw cannot be undone.`,
+    text: (o) => `The W is hard to place. ${menuHow(o, 'it')} ${drawItem(o)}: a random letter from the bag takes its place.`,
     short: (o) => `Hold the W at the start of row 3 and choose ${drawShort(o)}`,
   },
   {
-    kind: 'note', cells: [cell(2, 0)],
-    text: (o, st) => `It drew ${st.lastDraw ? `${/^[AEIOU]/.test(st.lastDraw.drawn) ? 'an' : 'a'} <b>${st.lastDraw.drawn}</b>` : 'a new letter'}. The bag button in the top bar shows which letters are left to draw.`,
+    kind: 'note', cells: [cell(2, 0)], target: 'bag',
+    text: (o, st) => `It drew ${st.lastDraw ? `${/^[AEIOU]/.test(st.lastDraw.drawn) ? 'an' : 'a'} <b>${st.lastDraw.drawn}</b>` : 'a new letter'}. The bag button at the top lists the letters left to draw.`,
     short: () => 'Press Next to go on',
   },
   {
     kind: 'move', move: 'wild', cell: cell(1, 1), cells: [cell(1, 1)],
-    text: (o) => `A locked tile can be made <b>wild</b>. <b>Hold</b> the O of ROUTE and choose ${wildItem(o)}: it costs ${WILD_COST} turns, and from then on the tile is a wild that stands for any letter, so new words can run through it (one wild per board).`,
+    text: (o) => `${menuHow(o, 'the O of ROUTE')} ${wildItem(o)}. It costs ${WILD_COST} turns; the tile then stands for any letter.`,
     short: (o) => `Hold the O of ROUTE and choose ${wildShort(o)}`,
   },
   {
     kind: 'lock', word: 'RUN', cells: [cell(0, 1), cell(1, 1), cell(2, 1)],
-    text: () => 'Now <b>tap</b> the R above the wild, then the N below it: R ? N reads as RUN. A wild scores no points of its own.',
+    text: () => '<b>Tap</b> the R above the wild, then the N below it: R ★ N reads RUN.',
     short: () => 'Tap the R above the wild, then the N below it',
   },
   {
-    kind: 'note', cells: [],
-    text: (o, st) => {
-      const left = Math.max(0, turnLimit(st) - st.turns);
-      return `That is every move. The <b>${left} turns</b> left are yours: lock as many words as you can. The board is scored when the turns run out, or at once when every tile is locked, when each spare turn pays +${FULL_COVER_TURN_BONUS}.`;
-    },
-    short: () => 'Press Next to go on',
+    kind: 'lock', word: 'BRATS', cells: col(0),
+    text: () => 'The left column now reads BRATS. <b>Tap</b> the B at the top, then the S at the bottom.',
+    short: () => 'Tap the B at the top left, then the S below it',
+  },
+  {
+    kind: 'lock', word: 'INPUT', cells: row(3).slice().reverse(), // in reading order: the I at the right end first
+    text: () => 'Row 4 reads TUPNI; backwards, INPUT. <b>Tap</b> the I at its right end, then the T at its left. Words read forwards or backwards.',
+    short: () => 'Tap the I at the right end of row 4, then the T at its left',
+  },
+  {
+    kind: 'lock', word: 'BLIND', cells: [cell(0, 0), cell(1, 1), cell(2, 2), cell(3, 3), cell(4, 4)],
+    text: () => 'Diagonals count too. <b>Tap</b> the B at the top left, then the D at the bottom right: with the wild as an L it reads BLIND.',
+    short: () => 'Tap the B at the top left, then the D at the bottom right',
+  },
+  {
+    kind: 'lock', word: 'TONE', cells: [cell(1, 3), cell(2, 3), cell(3, 3), cell(4, 3)],
+    text: () => '<b>Tap</b> the T of ROUTE, then the E below it in the last row: TONE.',
+    short: () => 'Tap the T of ROUTE, then the E below it in row 5',
+  },
+  {
+    kind: 'lock', word: 'SPEED', cells: row(4),
+    text: () => `Last row: <b>tap</b> the S, then the D for SPEED. Every tile locked ends the board, and each turn to spare pays +${FULL_COVER_TURN_BONUS}.`,
+    short: () => 'Tap the S of row 5, then its D',
   },
 ];
 
@@ -144,4 +180,10 @@ export function lessonMatches(step, action) {
 export function lessonLockMatches(step, cand) {
   if (!step || step.kind !== 'lock' || !cand || !cand.cells) return false;
   return cellKey(cand.cells) === cellKey(step.cells) && (!step.word || cand.word === step.word);
+}
+
+/** Whether a press off the board (the score, a word's chip) is the one a 'tap' step asks for. */
+export function lessonTapMatches(step, target, index) {
+  if (!step || step.kind !== 'tap') return false;
+  return step.target === target && (target !== 'word' || step.word === index);
 }
