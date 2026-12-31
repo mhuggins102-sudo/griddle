@@ -16,7 +16,7 @@ import { randomSeed } from './rng.js';
 import { gameSlot } from './game.js';
 import { dailyKey, dailySpec, shiftDay, isDailyKey, dayPossessive, applyDailyTwist, twistTag, TWIST_BY_ID, pickTwist, dailyRecords, dayPlayed } from './daily.js';
 import { initBotWalk } from './botwalk.js';
-import { CHALLENGE_BY_ID, challengeState, passes, marathonState, marathonPlay, marathonNext, TIER_NAMES } from './challenges.js';
+import { CHALLENGE_BY_ID, challengeState, challengeScores, passes, marathonState, marathonPlay, marathonNext, TIER_NAMES } from './challenges.js';
 import { openSheet, closeSheet, trapTab } from './sheet.js';
 import { buildBoardSkeleton, tileIn, tileStep, animateAction, animateMoves, beginMoves, removeGhosts, clearTileEffects, syncMarks, twistLabel, wait, ANIM_MS } from './board.js';
 import {
@@ -3675,6 +3675,8 @@ export function initWordMode(ctx) {
       if (ch) {
         store.word.challenges ||= {};
         const rec = store.word.challenges[ch.id] || { best: null, plays: 0 };
+        if (!Array.isArray(rec.scores)) rec.scores = challengeScores(store.word, ch.id); // a record from before the scores were kept: the boards the history still holds (this one is not in it yet)
+        rec.scores.push(total);
         rec.plays = (rec.plays || 0) + 1;
         rec.at = new Date().toISOString();
         chNewBest = rec.best == null || total > rec.best;

@@ -797,6 +797,27 @@ player's outbox and is retried later (the plain scores and the daily grids still
   player's How to Play: chapters closed, Tutorial pulsing, Close plain, half the screen, a chapter still opening, the
   tutorial from there, then no offer on the first Daily and no highlight after; 320x568: the three buttons in one row,
   nothing clipped), lessonland.cjs (Next on the ×2 page in its sequence).
+- 31 Dec: the Challenges page, two targets and a deal change. Each row's line reads "Best 180 • Avg 142 • 12 plays • 40% won"
+  (`challengeFigures(ch, word)` in js/challenges.js; `renderChallenges` in js/ui.js joins the parts, each held together
+  with non-breaking spaces, with " •" and a non-breaking space, so a narrow screen wraps before a bullet; the bullet is
+  the Daily Grid line's separator on the home screen while no daily is in play, while a daily in progress, the Free Play
+  and Challenges lines there and the marathon rows on this page keep "·"). The record (`word.challenges[id]`) keeps every score (`scores`, oldest first; the finish
+  in js/wordui.js pushes each total); the average and the share won are over those, so a changed target re-reads the
+  share as it does the pass. A record from before has no list: `challengeScores(word, id)` reads the challenge's
+  boards still in the game history (the last 200 boards, so fewer than its plays for a well-played challenge) and adds
+  the record's best when no board left in the history scored it (a real play, so a challenge passed long ago never reads as never
+  won; the review caught a "Passed" row with "0% won"); the next play writes that list into the record and adds
+  itself. The figures show once the sample has two plays or is the whole record (a lone best of several plays says
+  nothing: "Best 180 • 12 plays"), and the share rounds to 1–99 unless every play or none passed. Targets: Quandary
+  and Fresh Tiles 150 → 125 (`js/challenge-targets.js`). Conveyor's deal (`deal: { qNeedsU: true }`, `dealChallenge`)
+  deals again when the board holds a Q and no U (about 8% of deals; a seed rarely needs more than two redraws, one in 200,000 needs five, and the loop gives up after fifty; the same
+  generator runs on, so a seed still gives one board everywhere the board is rebuilt from it: the starting grid a
+  share picture rebuilds for an old save, `startingBoard`, and the bot's calibration; the HUD's restart deals a fresh
+  seed as before); nothing in the rulebook or on the page says so, by the owner's wish. Tests: the Conveyor deal (400
+  seeds, the tile count, a challenge without the rule keeping the discarded board) and the figures (142 tests). Probe:
+  .scratch/chfigures.cjs (the rows' lines for a record with scores, one from before with boards in the history, one
+  without, and one unplayed; the two targets on their chips; a Blitz board ended under Slide controls D writes the
+  history's scores and its own into the record).
 
 ## The background checks (all findings now verified)
 
@@ -823,7 +844,7 @@ retry of a perk-run board (undoable() already refuses a draw snapshot).
 
 ## How to verify things here
 
-- `npm test` (140 node:test tests).
+- `npm test` (142 node:test tests).
 - Browser probes in `.scratch/*.cjs` (gitignored): start the dev server with `node tools/serve.js 8080`,
   then `node .scratch/<name>.cjs`; they print PASS/FAIL lines and screenshots next to themselves. The ones
   touched this session: leaderboard, tutorial, undo, endscreens, resultshots, round5, perks, search, shop,
