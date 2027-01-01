@@ -64,7 +64,7 @@ const LIST = [
   { id: 'fresh-tiles', name: 'Fresh Tiles', tag: 'A word may use no locked tile', text: 'No crossing and no reuse: every word is laid on fresh tiles only.', rules: { words: { fresh: true } } },
   { id: 'twins', name: 'Twins', tag: 'Only words with a double letter count', text: 'BALL, SEEN, TOOTH: a word needs the same letter twice in a row.', rules: { words: { doubleLetter: true } } },
   // the moves and the board
-  { id: 'conveyor', name: 'Conveyor', tag: 'The only moves are slides, then Lock', text: 'Rows and columns slide; nothing else moves, and nothing is drawn.', rules: { moves: ['slide'] } },
+  { id: 'conveyor', name: 'Conveyor', tag: 'The only moves are slides, then Lock', text: 'Rows and columns slide; nothing else moves, and nothing is drawn.', rules: { moves: ['slide'] }, deal: { qNeedsU: true } },
   { id: 'boulders', name: 'Boulders', tag: 'Five tiles are locked from the start', text: 'Five tiles belong to no word and never move; words may still run through them. They count as locked tiles for the ladder.', deal: { boulders: [1, 8, 12, 16, 23] } },
   { id: 'build-around', name: 'Build Around', tag: 'WALTZ is locked across the middle, its points banked', text: 'The middle row starts as the locked word WALTZ, worth 32. Everything else is built through or around it.', deal: { lockedWord: { row: 2, word: 'WALTZ' } } },
 ];
@@ -113,15 +113,21 @@ export function dealChallenge(ch, seed) {
   const rng = mulberry32(seed >>> 0);
   const tiles = [];
   for (const [letter, n] of Object.entries(LETTER_COUNTS)) for (let k = 0; k < n; k++) tiles.push(letter);
-  shuffle(tiles, rng);
   const fits = d.boardOnly ? (t) => d.boardOnly.includes(t) : d.boardNot ? (t) => !d.boardNot.includes(t) : () => true;
-  const board = [];
-  const rest = [];
-  for (const t of tiles) {
-    if (board.length < cells && fits(t)) board.push(t);
-    else rest.push(t);
+  let board;
+  let rest;
+  // qNeedsU: a board with a Q and no U is discarded and the tiles are dealt again (the same generator runs on, so a seed still deals one board); a few draws at most
+  for (let draw = 0; ; draw++) {
+    shuffle(tiles, rng);
+    board = [];
+    rest = [];
+    for (const t of tiles) {
+      if (board.length < cells && fits(t)) board.push(t);
+      else rest.push(t);
+    }
+    if (board.length < cells) throw new Error(`${ch.id}: not enough tiles for the board`);
+    if (!d.qNeedsU || !board.includes('Q') || board.includes('U') || draw >= 50) break;
   }
-  if (board.length < cells) throw new Error(`${ch.id}: not enough tiles for the board`);
   const bag = {};
   for (const letter of LETTERS) bag[letter] = 0;
   for (const t of rest) bag[t]++;
@@ -190,9 +196,50 @@ export function passes(ch, score) {
   return ch.target != null && score >= ch.target;
 }
 
-/** The device's challenge records, id → { best, plays, at } (a record from before pass/fail may carry a trophy, unused now), from the word stats. */
+/**
+ * The device's challenge records, id → { best, plays, at, scores } (every score, oldest first, since 31 Dec 2026; a record
+ * from before has none until its next play, when the game history fills them in; one from before pass/fail may carry a
+ * trophy, unused now), from the word stats.
+ */
 export function challengeRecords(word) {
   return (word && word.challenges && typeof word.challenges === 'object' && word.challenges) || {};
+}
+
+/**
+ * The scores a challenge's record covers: its own list, or for a record from before the list was kept, the challenge's
+ * boards still in the game history (the last 200 boards; fewer than its plays once older ones have dropped off), oldest
+ * first, plus its best when none of them scored it (its board has dropped off; a real play too, so one passed long ago never reads as never won).
+ */
+export function challengeScores(word, id) {
+  const r = challengeRecords(word)[id];
+  if (!r) return [];
+  if (Array.isArray(r.scores)) return r.scores.filter(Number.isFinite);
+  const hist = (word && Array.isArray(word.history) && word.history) || [];
+  const scores = hist.filter((e) => e && e.challenge === id && Number.isFinite(e.score)).map((e) => e.score).reverse();
+  if (Number.isFinite(r.best) && !scores.includes(r.best)) scores.push(r.best);
+  return scores;
+}
+
+/**
+ * A challenge's figures for its row on the page: { best, plays, avg, won } (the mean score and the share of plays that
+ * reached the target, in whole numbers, over the scores the record covers; both null while that is a single play of
+ * several, which says nothing; the share rounds to 1–99 unless every play or none passed, so it never gainsays the pass
+ * mark), or null before the first play.
+ */
+export function challengeFigures(ch, word) {
+  const r = challengeRecords(word)[ch.id];
+  if (!r || r.best == null) return null;
+  const plays = r.plays || 0;
+  const scores = challengeScores(word, ch.id);
+  const n = scores.length;
+  const known = n >= 2 || (n > 0 && n >= plays);
+  const wins = scores.filter((s) => passes(ch, s)).length;
+  return {
+    best: r.best,
+    plays,
+    avg: known ? Math.round(scores.reduce((a, s) => a + s, 0) / n) : null,
+    won: known ? (wins === 0 ? 0 : wins === n ? 100 : Math.min(99, Math.max(1, Math.round((100 * wins) / n)))) : null,
+  };
 }
 
 /** Whether the device has passed a challenge: its best score reaches the target, so a changed target re-reads every record. */

@@ -1,4 +1,4 @@
-// The target score per challenge: a run that reaches it passes. Set by hand (the player's own figures, last on 10 Dec 2026);
+// The target score per challenge: a run that reaches it passes. Set by hand (the player's own figures, last on 31 Dec 2026);
 // tools/calibrate-challenges.js --write replaces them from the challenge bot's score distribution (its --pass
 // percentile), so run it only to start afresh. In catalogue order.
 export const TARGETS = {
@@ -20,7 +20,7 @@ export const TARGETS = {
   'heavy-metal': 150,
   'penny-tiles': 150,
   'what-you-see': 150,
-  'quandary': 150,
+  'quandary': 125,
   'stamp': 175,
   'no-shorties': 150,
   'full-lines': 125,
@@ -28,7 +28,7 @@ export const TARGETS = {
   'slant': 100,
   'bullseye': 100,
   'chain-reaction': 150,
-  'fresh-tiles': 150,
+  'fresh-tiles': 125,
   'twins': 88,
   'conveyor': 125,
   'boulders': 175,

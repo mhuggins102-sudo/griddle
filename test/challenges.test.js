@@ -2,10 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  applyWordAction, findWords, findWordAt, lockWord, parseDictionary, turnLimit, actionCost, moveRefusal, wordRuleReason, bagTotal, WILD, LETTER_VALUES, finalScore, perkExtras,
+  applyWordAction, findWords, findWordAt, lockWord, parseDictionary, turnLimit, actionCost, moveRefusal, wordRuleReason, bagTotal, WILD, LETTER_COUNTS, LETTER_VALUES, finalScore, perkExtras,
 } from '../js/words.js';
 import {
-  CHALLENGES, CHALLENGE_BY_ID, GROUPS, challengeState, dealChallenge, passes, challengePassed, passCount, marathonTier, marathonState, marathonPlay, marathonNext, startMarathon, endMarathon, settleMarathon, MARATHON, VOWELS,
+  CHALLENGES, CHALLENGE_BY_ID, GROUPS, challengeState, dealChallenge, passes, challengePassed, challengeRecords, challengeFigures, challengeScores, passCount, marathonTier, marathonState, marathonPlay, marathonNext, startMarathon, endMarathon, settleMarathon, MARATHON, VOWELS,
 } from '../js/challenges.js';
 import { botPlayChallenge } from '../js/challengebot.js';
 import { emptyPerk } from '../js/perks.js';
@@ -199,6 +199,60 @@ test('a wild read by tapping resolves to a word that can be locked, not merely t
   assert.equal(findWordAt(afterHelp, dict, 0, 3).lockable, false, 'the same tiles cannot be locked again as the same word');
 });
 
+test('Conveyor deals a Q only with a U on the board', () => {
+  const plain = { id: 'plain', size: 5 };
+  let redrawn = 0;
+  for (let seed = 1; seed <= 400; seed++) {
+    const p = dealChallenge(plain, seed);
+    const c = dealChallenge(CHALLENGE_BY_ID.conveyor, seed);
+    assert.ok(!c.board.includes('Q') || c.board.includes('U'), `conveyor seed ${seed}: a Q without a U`);
+    const counts = {};
+    for (const t of c.board) counts[t] = (counts[t] || 0) + 1;
+    for (const [t, n] of Object.entries(c.bag)) if (n) counts[t] = (counts[t] || 0) + n;
+    assert.deepEqual(counts, LETTER_COUNTS, `conveyor seed ${seed}: the board and the bag hold every tile once`);
+    if (p.board.includes('Q') && !p.board.includes('U')) {
+      redrawn++;
+      assert.notDeepEqual(c.board, p.board, `conveyor seed ${seed}: the deal with a Q and no U is dealt again`);
+      assert.deepEqual(dealChallenge(CHALLENGE_BY_ID.blitz, seed).board, p.board, `seed ${seed}: a challenge without the rule keeps the board Conveyor discards`);
+    } else assert.deepEqual(c.board, p.board, `conveyor seed ${seed}: any other deal stands`);
+    assert.deepEqual(dealChallenge(CHALLENGE_BY_ID.conveyor, seed).board, c.board, 'a seed always deals the same board');
+  }
+  assert.ok(redrawn >= 10, `some deals are dealt again (${redrawn})`);
+});
+
+test('a record\'s figures: best, plays, the average and the share won over the scores it covers', () => {
+  const twins = CHALLENGE_BY_ID.twins; // target 88
+  const word = {
+    challenges: { twins: { best: 120, plays: 4, scores: [60, 120, 90, 100] }, blitz: { best: 130, plays: 7 }, slant: { best: 50, plays: 2 } },
+    history: [{ challenge: 'blitz', score: 130 }, { challenge: 'blitz', score: 70 }, { challenge: 'twins', score: 999 }, { mode: 'free', score: 5 }],
+  };
+  assert.deepEqual(challengeFigures(twins, word), { best: 120, plays: 4, avg: 93, won: 75 });
+  assert.deepEqual(challengeScores(word, 'twins'), [60, 120, 90, 100], 'a record with scores never reads the history');
+  // a record from before the scores were kept: the history's boards for it, oldest first; the plays stay the record's
+  assert.deepEqual(challengeScores(word, 'blitz'), [70, 130]);
+  assert.deepEqual(challengeFigures(CHALLENGE_BY_ID.blitz, word), { best: 130, plays: 7, avg: 100, won: 50 }); // blitz: target 100
+  assert.deepEqual(challengeScores(word, 'slant'), [50], 'nothing in the history: the best alone');
+  assert.deepEqual(challengeFigures(CHALLENGE_BY_ID.slant, word), { best: 50, plays: 2, avg: null, won: null }, 'one play of two says nothing: no average and no share');
+  assert.deepEqual(challengeFigures(CHALLENGE_BY_ID.slant, { challenges: { slant: { best: 50, plays: 1 } } }), { best: 50, plays: 1, avg: 50, won: 0 }, 'the one play of one is the whole record');
+  assert.equal(challengeFigures(CHALLENGE_BY_ID.mirror, word), null, 'not played yet');
+  assert.equal(challengeFigures(twins, null), null);
+  assert.deepEqual(challengeScores(null, 'twins'), []);
+  // a record from before whose passing board has dropped off the history: its best joins the sample, so it never reads as never won
+  const old = { challenges: { twins: { best: 180, plays: 12 } }, history: [{ challenge: 'twins', score: 60 }, { challenge: 'twins', score: 70 }, { challenge: 'twins', score: 50 }] };
+  assert.deepEqual(challengeScores(old, 'twins'), [50, 70, 60, 180]);
+  assert.deepEqual(challengeFigures(twins, old), { best: 180, plays: 12, avg: 90, won: 25 });
+  assert.ok(challengePassed(twins, challengeRecords(old)));
+  // the share won re-reads under a changed target, like passed
+  assert.equal(challengeFigures({ id: 'twins', target: 100 }, word).won, 50);
+  assert.equal(challengeFigures({ id: 'twins', target: null }, word).won, 0);
+  // the rounded share never gainsays the pass mark: one pass in 250 reads 1%, one miss in 250 reads 99%
+  const many = (passes) => ({ challenges: { x: { best: 100, plays: 250, scores: [...Array(passes).fill(100), ...Array(250 - passes).fill(50)] } } });
+  assert.equal(challengeFigures({ id: 'x', target: 100 }, many(1)).won, 1);
+  assert.equal(challengeFigures({ id: 'x', target: 100 }, many(249)).won, 99);
+  assert.equal(challengeFigures({ id: 'x', target: 100 }, many(250)).won, 100);
+  assert.equal(challengeFigures({ id: 'x', target: 100 }, many(0)).won, 0);
+});
+
 test('pass or fail: the target, the records, the count', () => {
   const ch = { id: 'x', target: 100 };
   assert.equal(passes(ch, 99), false);
@@ -208,7 +262,7 @@ test('pass or fail: the target, the records, the count', () => {
   assert.equal(challengePassed(ch, recs), true);
   assert.equal(challengePassed({ id: 'z', target: 50 }, recs), false);
   assert.equal(challengePassed({ id: 'none', target: 50 }, recs), false);
-  // twins passes at 88, mirror needs 150, an old trophy means nothing, a record outside the catalogue does not count
+  // twins passes at 88, mirror needs 125, an old trophy means nothing, a record outside the catalogue does not count
   const word = { challenges: { twins: { best: 120, trophy: 'bronze' }, mirror: { best: 100, trophy: 'gold' }, nothing: { best: 999 } } };
   assert.deepEqual(passCount(word), { passed: 1, of: 31 });
   assert.deepEqual(passCount(null), { passed: 0, of: 31 });

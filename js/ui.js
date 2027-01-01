@@ -12,7 +12,7 @@ import { initTutorial } from './tutorial.js';
 import { initLeaderboard, bestReachedBySize, seedReached } from './leaderboard.js';
 import { dailyKey, shiftDay, dailyRecords, dailyTarget, dayPlayed, dayPossessive, archiveMonths, calendarWeeks, dayState, dailySpec, dailyTwist, TWISTS, TWIST_BY_ID, pickTwist } from './daily.js';
 import { gameSlot } from './game.js';
-import { CHALLENGES, CHALLENGE_BY_ID, GROUPS, challengeRecords, challengePassed, passCount, marathonState, marathonBeaten, marathonPlay, startMarathon, endMarathon, settleMarathon, MARATHON, TIER_NAMES } from './challenges.js';
+import { CHALLENGES, CHALLENGE_BY_ID, GROUPS, challengeRecords, challengePassed, challengeFigures, passCount, marathonState, marathonBeaten, marathonPlay, startMarathon, endMarathon, settleMarathon, MARATHON, TIER_NAMES } from './challenges.js';
 import { openSheet, closeSheet, trapTab } from './sheet.js';
 import { setSoundEnabled, setSoundStyle, audioState } from './sound.js';
 import { turnLimit } from './words.js';
@@ -481,7 +481,7 @@ const CHALLENGES_INTRO = 'A twist on a fresh board every time: new letters, new 
 
 /**
  * The Challenges page: the Marathon card, then every challenge by kind of twist, with its target and, outside a
- * marathon, the device's best and plays and a mark for one passed; under a marathon, whether it is beaten (in how
+ * marathon, the device's best, average, plays and share won (`challengeFigures`) and a mark for one passed; under a marathon, whether it is beaten (in how
  * many attempts, with what score; a beaten one cannot be played again) and the count at the top is the marathon's.
  */
 function renderChallenges() {
@@ -502,13 +502,13 @@ function renderChallenges() {
   const list = $('#ch-list');
   list.classList.toggle('marathon', !!m);
   const row = (c) => {
-    const r = recs[c.id];
+    const fig = challengeFigures(c, word); // best, plays, the average and the share won (the last two over the scores the record covers)
     const live = !!(g && g.state && g.mode === 'challenge' && g.challenge === c.id);
     const beaten = m ? m.beaten[c.id] !== undefined : challengePassed(c, recs);
     const attempts = m && m.attempts ? m.attempts[c.id] || 0 : 0;
     let meta;
     if (m) meta = live ? 'In progress' : beaten ? `Beaten in ${plural(attempts, 'try')} · scored ${m.beaten[c.id]}` : attempts ? `${plural(attempts, 'try')} so far` : '';
-    else meta = live ? 'In progress' : r && r.best != null ? `Best ${r.best} · ${plural(r.plays || 0, 'play')}` : 'Not played yet';
+    else meta = live ? 'In progress' : fig ? [`Best ${fig.best}`, fig.avg != null ? `Avg ${fig.avg}` : '', plural(fig.plays, 'play'), fig.won != null ? `${fig.won}% won` : ''].filter(Boolean).map((part) => part.replace(/ /g, '\u00a0')).join(' •\u00a0') : 'Not played yet'; // each part holds together and a narrow screen wraps before a separator, which then leads the next line
     const locked = !!(m && beaten && !live); // beaten in this marathon: not played again until it ends
     const tag = locked ? 'div' : 'button';
     const aria = `${c.name}: ${c.tag}. Target ${c.target != null ? c.target : 'to come'}${meta ? `. ${meta}` : ''}${beaten ? (m ? '. Beaten' : '. Passed') : ''}`;
