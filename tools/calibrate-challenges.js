@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 // Challenge calibration: the challenge bot plays each challenge many times (a fresh board and fresh draws each time)
-// and the score distribution suggests the target to pass. Prints a table; --write stores the targets in
-// js/challenge-targets.js (replacing the hand-set ones) and the distributions (every score) in data/challenge-calibration.json;
-// --report <path> writes the table as markdown (by group, with the challenge names and the current targets).
-//   node tools/calibrate-challenges.js [--games 200] [--vocab 8000] [--id twins,stamp] [--write] [--threads 4] [--report docs/reports/challenge-stats.md]
-//   node tools/calibrate-challenges.js --retarget [--pass 0.6] [--write]
+// and the score distribution suggests the target to pass. Prints a table; --save stores the distributions (every score) in
+// data/challenge-calibration.json, leaving the targets alone; --write stores those and the targets in js/challenge-targets.js
+// (replacing the hand-set ones);
+// --report <path> writes the table as markdown (by group, with the challenge names and the current targets; a relative
+// path is taken from the repository root), after a run or under --retarget from the stored distributions.
+//   node tools/calibrate-challenges.js [--games 200] [--vocab 8000] [--id twins,stamp] [--save | --write] [--threads 4] [--report docs/reports/challenge-stats.md]
+//   node tools/calibrate-challenges.js --retarget [--pass 0.6] [--write] [--report <path>]   (from the stored distributions, no play)
 // Target: the bot's score at the --pass percentile (the 60th by default), rounded up to a
 // multiple of 5 (a greedy bot that never misses a word outscores most people). --vocab caps the bot's vocabulary at the N most common words (a player may lock any listed
 // word; the bot with the whole common tier knows some 20,000, far more than a person sees). --retarget
@@ -13,7 +15,9 @@
 // points the twist's own bonus scored per game (perk twists only; the other twists have no bonus of their own), its
 // draws per game, the share of games that scored exactly as a plain board on the same seeds would (perk twists only:
 // the boards are the same), and the mean against plain play. A twist the bot never uses is one to adjust by hand.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { dirname, resolve, isAbsolute } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { cpus } from 'node:os';
 import { parseDictionary } from '../js/words.js';
@@ -34,12 +38,14 @@ if (!isMainThread) {
     for (let k = 0; k < games; k++) {
       const seed = Math.floor(rng() * 4294967296) >>> 0;
       const drawSeed = Math.floor(rng() * 4294967296) >>> 0;
-      const r = botPlayChallenge(challengeState(ch, seed, drawSeed), dict, drawSeed ^ 0x9e3779b9);
+      const start = challengeState(ch, seed, drawSeed);
+      const r = botPlayChallenge(start, dict, drawSeed ^ 0x9e3779b9);
       scores.push(r.score);
       draws += r.log.filter((l) => l.startsWith('draw')).length;
-      perkPts += r.perkPts || 0;
+      perkPts += (r.perkPts || 0) + (start.score || 0); // the twist's own points: its bonus effects, and a word banked before play (Build Around)
     }
-    return { scores, draws: draws / games, perkPts: ch.perk ? perkPts / games : null }; // the twist's own points: a perk twist's bonus; the rest have none
+    const own = !!(ch.perk || (ch.deal && ch.deal.lockedWord)); // the rest have nothing of their own to count
+    return { scores, draws: draws / games, perkPts: own ? perkPts / games : null };
   };
   const plain = playAll({ id: 'plain', size: 5 }).scores; // no twist at all
   for (const id of ids) {
@@ -61,6 +67,7 @@ if (!isMainThread) {
   const games = Number(opt('games', 200));
   const only = opt('id', null);
   const write = args.includes('--write');
+  const save = write || args.includes('--save'); // the distributions, without the targets
   const report = opt('report', null); // a markdown table at this path
   const retarget = args.includes('--retarget');
   const P_PASS = Number(opt('pass', 0.6));
@@ -83,7 +90,7 @@ if (!isMainThread) {
     for (const c of list) {
       const d = prev[c.id];
       if (!d) continue;
-      if (d.scores) results.set(c.id, { id: c.id, scores: d.scores.slice(), draws: d.draws, perkPts: d.perkPts, same: d.same, plainMean: d.vsPlain === null || d.vsPlain === undefined ? undefined : d.mean - d.vsPlain, ms: 0 }); // the twist's effect is kept as recorded
+      if (d.scores) results.set(c.id, { id: c.id, scores: d.scores.slice(), draws: d.draws, perkPts: d.perkPts, vocab: d.vocab, same: d.same, plainMean: d.vsPlain === null || d.vsPlain === undefined ? undefined : d.mean - d.vsPlain, ms: 0 }); // the twist's effect is kept as recorded
       else {
         const keys = ['p25', 'p50', 'p75', 'p90', 'p95', 'p99', 'max'].filter((k) => d[k] !== undefined);
         results.set(c.id, { id: c.id, scores: null, summary: d, ms: 0 });
@@ -99,7 +106,13 @@ if (!isMainThread) {
     });
     wk.on('error', reject);
   })));
-  const pct = (arr, p) => arr[Math.min(arr.length - 1, Math.floor(p * arr.length))];
+  // a quantile by nearest rank (the lowest score that a share p of the games sit at or below); the median of an even count is the mid-point of its two middle values
+  const pct = (arr, p) => {
+    const n = arr.length;
+    if (!n) return null;
+    if (p === 0.5 && n % 2 === 0) return (arr[n / 2 - 1] + arr[n / 2]) / 2;
+    return arr[Math.min(n - 1, Math.max(0, Math.ceil(p * n) - 1))];
+  };
   const up5 = (x) => Math.ceil(x / 5) * 5;
   const targets = {};
   const calibration = {};
@@ -115,50 +128,65 @@ if (!isMainThread) {
     const max = s ? s[s.length - 1] : r.summary.max;
     const mean = s ? s.reduce((a, b) => a + b, 0) / s.length : r.summary.mean;
     const pass = up5(q(P_PASS));
-    const reach = s && c.target != null ? Math.round((100 * s.filter((x) => x >= c.target).length) / s.length) : null; // the share of games reaching the current target
+    const reachExact = s && c.target != null ? (100 * s.filter((x) => x >= c.target).length) / s.length : null; // the share of games reaching the current target
+    const reach = reachExact === null ? null : Math.round(reachExact);
     const twistPts = r.perkPts === undefined || r.perkPts === null ? null : Math.round(r.perkPts * 10) / 10;
-    rows.push({ c, mean, q, max, min: s ? s[0] : r.summary.min, reach, twistPts, draws: r.draws, vsPlain: r.plainMean === undefined ? null : mean - r.plainMean, games: s ? s.length : r.summary.games });
+    rows.push({ c, mean, q, max, min: s ? s[0] : r.summary.min, reach, reachExact, twistPts, draws: r.draws, vsPlain: r.plainMean === undefined ? null : mean - r.plainMean, games: s ? s.length : r.summary.games, vocab: r.vocab === undefined ? vocab || null : r.vocab });
     targets[c.id] = pass;
     const twist = { draws: r.draws === undefined ? null : Math.round(r.draws * 100) / 100, same: r.same === undefined || r.same === null ? null : Math.round(r.same * 100) / 100, vsPlain: r.plainMean === undefined ? null : Math.round((mean - r.plainMean) * 10) / 10 };
     calibration[c.id] = s ? { games: s.length, vocab: vocab || null, mean: Math.round(mean * 10) / 10, p25: pct(s, 0.25), p50: pct(s, 0.5), p75: pct(s, 0.75), p90: pct(s, 0.9), p95: pct(s, 0.95), p99: pct(s, 0.99), max, min: s[0], perkPts: twistPts, ...twist, scores: s } : r.summary;
     const fmt = (v, w, suffix = '') => (v === null || v === undefined ? '–'.padStart(w) : `${v}${suffix}`.padStart(w));
     console.log(c.id.padEnd(17) + mean.toFixed(0).padStart(6) + String(q(0.25)).padStart(6) + String(q(0.5)).padStart(6) + String(q(0.75)).padStart(6) + String(q(0.9)).padStart(6) + String(q(0.95)).padStart(6) + String(q(0.99)).padStart(6) + String(max).padStart(6) + `   ${String(pass).padStart(6)}` + fmt(reach, 7, '%') + fmt(twistPts, 7) + fmt(twist.draws, 8) + fmt(twist.same === null ? null : Math.round(twist.same * 100), 7, '%') + fmt(twist.vsPlain === null ? null : (twist.vsPlain > 0 ? '+' : '') + twist.vsPlain, 10));
   }
-  if (report && !retarget) {
-    // the same figures as markdown: a table per group with the challenge names, for reading rather than calibrating
-    const { GROUPS } = await import('../js/challenges.js');
-    const day = new Date().toISOString().slice(0, 10);
-    const cell = (v, suffix = '') => (v === null || v === undefined || Number.isNaN(v) ? '–' : `${v}${suffix}`);
-    const signed = (v) => (v === null ? '–' : `${v > 0 ? '+' : ''}${Math.round(v)}`);
-    const lines = [
-      '# Challenge statistics from the challenge bot',
-      '',
-      `Run on ${day} by \`tools/calibrate-challenges.js\`: ${games} games per challenge, a fresh board and fresh draws each game${vocab ? `, the bot's vocabulary capped at the ${vocab.toLocaleString('en-GB')} most common words` : ', the bot\'s whole vocabulary'}, its usual spread of play (it takes one of its three best options a quarter of the time).`,
-      '',
-      'The bot is a greedy player that never misses a word it knows, so its scores run above a person\'s; the spread between challenges is the useful part. Columns: **Target** is the current pass mark and **Pass** the share of the bot\'s games that reached it; **Mean**, **P25**, **Median**, **P75**, **Min** and **Max** describe its final scores (words, the twist\'s points, the tile ladder, any turn bonus); **Twist pts** is what the twist\'s own bonus scored per game (the bonus twists only; a rule or deal twist has no bonus of its own, nor does a twist whose effect is a move or a view, such as Clairvoyant, Choice Draw and Corner Cutter); **vs plain** is the mean against plain play on the same seeds (for a deal twist the letters differ, so it is a guide); **Draws** is the bot\'s draws per game.',
-      '',
-    ];
-    for (const grp of GROUPS) {
-      const mine = rows.filter((r) => r.c.group === grp.id);
-      if (!mine.length) continue;
-      lines.push(`## ${grp.name}`, '', '| Challenge | Target | Pass | Mean | P25 | Median | P75 | Min | Max | Twist pts | vs plain | Draws |', '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|');
-      for (const r of mine) lines.push(`| ${r.c.name} | ${cell(r.c.target)} | ${cell(r.reach, '%')} | ${Math.round(r.mean)} | ${cell(r.q(0.25))} | ${cell(r.q(0.5))} | ${cell(r.q(0.75))} | ${cell(r.min)} | ${cell(r.max)} | ${cell(r.twistPts === 0 ? null : r.twistPts)} | ${signed(r.vsPlain)} | ${r.draws === undefined || r.draws === null ? '–' : (Math.round(r.draws * 10) / 10)} |`);
-      lines.push('');
-    }
-    const all = rows.filter((r) => r.c.target != null);
-    if (all.length) {
-      const passAll = all.map((r) => r.reach).filter((x) => x !== null);
-      lines.push('## Across the catalogue', '', `- Mean score over every challenge: ${Math.round(all.reduce((a, r) => a + r.mean, 0) / all.length)}.`, `- The bot reaches the target in ${Math.round(passAll.reduce((a, b) => a + b, 0) / passAll.length)}% of its games on average; easiest for it: ${all.slice().sort((a, b) => b.reach - a.reach).slice(0, 3).map((r) => `${r.c.name} (${r.reach}%)`).join(', ')}; hardest: ${all.slice().sort((a, b) => a.reach - b.reach).slice(0, 3).map((r) => `${r.c.name} (${r.reach}%)`).join(', ')}.`, '');
-    }
-    writeFileSync(new URL(`../${report}`, import.meta.url), `${lines.join('\n')}\n`);
-    console.log(`\nreport written: ${report}`);
-  }
   if (write) {
     const existing = (await import('../js/challenge-targets.js')).TARGETS;
     const merged = { ...existing, ...targets };
     const body = Object.keys(merged).map((id) => `  '${id}': ${merged[id]},`).join('\n');
     writeFileSync(new URL('../js/challenge-targets.js', import.meta.url), `// The target score per challenge: a run that reaches it passes. Written by tools/calibrate-challenges.js from the\n// challenge bot's score distribution (its --pass percentile); edit by hand after play-testing.\nexport const TARGETS = {\n${body}\n};\n`);
-    writeFileSync(new URL('../data/challenge-calibration.json', import.meta.url), `${JSON.stringify({ ...prev, ...calibration })}\n`);
-    console.log('\nwritten: js/challenge-targets.js, data/challenge-calibration.json');
+  }
+  if (save && !retarget) writeFileSync(new URL('../data/challenge-calibration.json', import.meta.url), `${JSON.stringify({ ...prev, ...calibration })}\n`);
+  if (write || save) console.log(`\nwritten: ${write ? 'js/challenge-targets.js, ' : ''}${save && !retarget ? 'data/challenge-calibration.json' : ''}`.replace(/, $/, ''));
+  if (report) {
+    // the same figures as markdown: a table per group with the challenge names, for reading rather than calibrating
+    const { GROUPS } = await import('../js/challenges.js');
+    const day = new Date().toISOString().slice(0, 10);
+    const cell = (v, suffix = '') => (v === null || v === undefined || Number.isNaN(v) ? '–' : `${v}${suffix}`);
+    const signed = (v) => (v === null || v === undefined ? '–' : `${v > 0 ? '+' : ''}${Math.round(v)}`);
+    const pPct = Math.round(P_PASS * 100);
+    const vocabs = [...new Set(rows.map((r) => r.vocab || null))];
+    const vocabText = vocabs.length > 1 ? ', vocabulary caps differing by challenge' : vocabs[0] ? `, the bot's vocabulary capped at the ${vocabs[0].toLocaleString('en-GB')} most common words` : ", the bot's whole vocabulary";
+    const gamesText = [...new Set(rows.map((r) => r.games))].join(' / ');
+    const lines = [
+      '# Challenge statistics from the challenge bot',
+      '',
+      retarget
+        ? `Drawn on ${day} by \`tools/calibrate-challenges.js --retarget\` from the stored distributions of an earlier run (${gamesText} games per challenge, a fresh board and fresh draws each game${vocabText}, the bot's usual spread of play: it takes one of its three best options a quarter of the time).`
+        : `Run on ${day} by \`tools/calibrate-challenges.js\`: ${games} games per challenge, a fresh board and fresh draws each game${vocabText}, its usual spread of play (it takes one of its three best options a quarter of the time).`,
+      '',
+      'The bot is a greedy player that never misses a word it knows, so its scores run above a person\'s; the spread between challenges is the useful part. Columns: **Target** is the current pass mark and **Pass** the share of the bot\'s games that reached it; **Mean**, **P25**, **Median**, **P75**, **Min** and **Max** describe its final scores (words, the twist\'s points, the tile ladder, any turn bonus; the quartiles by nearest rank, the median of an even count the mid-point of its two middle values); **Twist pts** is what the twist itself scored per game: a bonus twist\'s bonus, or a word banked before play (Build Around\'s WALTZ); a rule or deal twist has nothing of its own to count, nor does a twist whose effect is a move or a view (Clairvoyant, Choice Draw, Corner Cutter); **vs plain** is the mean against plain play on the same seeds (for a deal twist the letters differ, so it is a guide); **Draws** is the bot\'s draws per game; **Suggested** is the tool\'s target at its --pass percentile, here p${pPct}: the score the bot reaches in ${100 - pPct}% of its games, rounded up to fives.',
+      '',
+    ];
+    for (const grp of GROUPS) {
+      const mine = rows.filter((r) => r.c.group === grp.id);
+      if (!mine.length) continue;
+      lines.push(`## ${grp.name}`, '', `| Challenge | Target | Pass | Mean | P25 | Median | P75 | Min | Max | Twist pts | vs plain | Draws | Suggested (p${pPct}) |`, '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|');
+      for (const r of mine) lines.push(`| ${r.c.name} | ${cell(r.c.target)} | ${cell(r.reach, '%')} | ${Math.round(r.mean)} | ${cell(r.q(0.25))} | ${cell(r.q(0.5))} | ${cell(r.q(0.75))} | ${cell(r.min)} | ${cell(r.max)} | ${cell(r.twistPts === 0 ? null : r.twistPts)} | ${signed(r.vsPlain)} | ${r.draws === undefined || r.draws === null ? '–' : (Math.round(r.draws * 10) / 10)} | ${targets[r.c.id]} |`);
+      lines.push('');
+    }
+    const all = rows.filter((r) => r.c.target != null && r.reachExact !== null);
+    if (all.length) {
+      const scope = all.length < CHALLENGES.length ? `the ${all.length} challenge${all.length === 1 ? '' : 's'} run` : 'every challenge';
+      const byEase = all.slice().sort((a, b) => b.reachExact - a.reachExact || b.mean - a.mean); // the exact share decides, not the rounded one
+      const avg = Math.round(all.reduce((a, r) => a + r.reachExact, 0) / all.length);
+      const name = (r) => `${r.c.name} (${r.reach}%)`;
+      lines.push('## Across the catalogue', '', `- Mean score over ${scope}: ${Math.round(all.reduce((a, r) => a + r.mean, 0) / all.length)}.`);
+      if (all.length >= 6) lines.push(`- The bot reaches the target in ${avg}% of its games on average; easiest for it: ${byEase.slice(0, 3).map(name).join(', ')}; hardest: ${byEase.slice(-3).reverse().map(name).join(', ')}.`);
+      else lines.push(`- The bot reaches the target in ${avg}% of its games on average, from easiest to hardest: ${byEase.map(name).join(', ')}.`);
+      lines.push('');
+    }
+    const out = isAbsolute(report) ? report : resolve(fileURLToPath(new URL('..', import.meta.url)), report); // a relative path is taken from the repository root
+    mkdirSync(dirname(out), { recursive: true });
+    writeFileSync(out, `${lines.join('\n')}\n`);
+    console.log(`\nreport written: ${out}`);
   }
 }

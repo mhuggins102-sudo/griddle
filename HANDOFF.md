@@ -827,14 +827,38 @@ player's outbox and is retried later (the plain scores and the daily grids still
   history's scores and its own into the record).
 - 2 Jan: challenge statistics from the bot. `botPlayChallenge` returns `perkPts` (the board's perk effects' points,
   `perkSummary`, the twist's own bonus under a challenge). tools/calibrate-challenges.js prints p25, the share of
-  games reaching the current target ("reach"), and the twist's points per game ("twist", perk twists only) beside
-  its old columns, stores p25 and perkPts with `--write`, and `--report <path>` writes a markdown table per group
-  with the challenge names, targets, pass share, mean, quartiles, min, max, twist points, the mean against plain
-  play and draws, plus a line across the catalogue. docs/reports/challenge-stats.md is the run of 2 Jan 2027 (200
-  games per challenge, `--vocab 8000`, four threads, eight minutes: Fresh Tiles, Full Lines and Three Jokers take
-  2–4 s a game, the rest about 0.15 s). In the report a perk twist that pays nothing (Clairvoyant, Choice Draw,
-  Corner Cutter) shows "–" for its twist points, like a rule twist (the console table keeps the 0). The targets were
-  not touched (no `--write`).
+  games reaching the current target ("reach"), and the twist's points per game ("twist": a perk twist's bonus plus
+  any score banked before play, so Build Around counts WALTZ's 32; null for the rest) beside its old columns, stores
+  p25 and perkPts with `--write`, and `--report <path>` writes a markdown table per group with the challenge names,
+  targets, pass share, mean, quartiles, min, max, twist points, the mean against plain play and draws, plus a line
+  across the catalogue (easiest and hardest three by the exact share, only with six rows or more; a shorter run
+  lists them all in order). The path is taken from the repository root unless absolute, its folder is made, and the
+  report is written after `--write`'s files so a bad path cannot lose a calibration; under `--retarget` the report
+  is drawn from the stored distributions (its header says so, with their game count and vocabulary cap).
+  Quantiles are by nearest rank (`pct`), the median of an even count the mid-point of its two middle values (before
+  2 Jan `pct` took the value one rank above, so a re-derived target can sit a point or two lower before the rounding
+  up to fives). docs/reports/challenge-stats.md is the run of 2 Jan 2027 (200 games per challenge, `--vocab 8000`,
+  four threads, about half an hour: Fresh Tiles, Full Lines and Three Jokers take 2–4 s a game and set the pace,
+  Twins and Bullseye under a second, the rest about 0.1 s). The report's last column, Suggested, is the target at
+  the `--pass` percentile (p60 by default: the score the bot reaches in 40% of its games, rounded up to fives). In
+  the report a perk twist that pays nothing (Clairvoyant, Choice Draw, Corner Cutter) shows "–" for its twist
+  points, like a rule twist (the console table keeps the 0). `--save` (new; implied by `--write`) keeps a run's
+  distributions in data/challenge-calibration.json without touching the targets, each entry with its game count and
+  vocabulary cap; the stored ones are this run's (entries for ids no longer in the catalogue stay as they were), so
+  `--retarget --pass <p> --report <path>` re-derives targets from them in seconds. The targets were not touched (no
+  `--write`). The review that followed (one finder, one verifier) caught the report path (an absolute path crashed
+  after the run), the silent `--retarget --report`, the quantile rank, the easiest/hardest overlap on a short list,
+  Build Around's banked word and two doc claims; all fixed and the report regenerated.
+- 2 Jan, later: which percentile should set a target. The user wants a decent player to pass 25–35% of attempts.
+  docs/reports/target-rule.md (hand-made from a scratch script, not a tool) sets the bot's distributions beside the
+  daily leaderboard: 43 days and 83 human plays fetched with `get_daily`, GridBot's line for each day from
+  `botDaily`, so each play has a same-grid ratio to GridBot (the two regulars' median 0.71–0.72, quartiles
+  0.59–0.81; humans beat GridBot in 7% of plays); GridBot scores 1.21× the challenge bot on plain boards (190 vs
+  158 with the 8,000-word cap), so a player's score on a challenge board is modelled as the bot's score × 1.21 × a
+  ratio drawn from their daily plays. Under that model a target at the bot's p60 (its default rule) lets the
+  regulars pass about 20% of attempts, p50 about 26%, p40 about 31%, p35 about 34%; the hand-set targets average
+  27% with a wide spread (Choice Draw 47%, Stamp 17%). The model says nothing useful about Fresh Tiles, Bullseye,
+  Conveyor or Twins, where the bot itself plays badly. No target was changed: the rule is the user's call.
   Test: the bot test asserts `perkPts` (0 under Conveyor, at least 5 under Open Field).
 
 ## The background checks (all findings now verified)
