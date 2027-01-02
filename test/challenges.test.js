@@ -361,6 +361,9 @@ test('the challenge bot keeps to each challenge\'s rules', () => {
   assert.ok(dip.log.some((l) => l.startsWith('draw')), 'it draws');
   const belt = play('conveyor');
   assert.ok(belt.log.every((l) => l.startsWith('lock') || l.includes('"slide"')), belt.log.join(' | '));
+  assert.equal(belt.perkPts, 0, 'a rule twist has no bonus of its own');
+  const field = play('open-field');
+  assert.ok(Number.isInteger(field.perkPts) && field.perkPts >= 5, `Open Field pays on fresh tiles: ${field.perkPts}`);
   const rotor = play({ id: 'rotor', size: 5, rules: { moves: [], rotor: true } }); // the block turn stays in the engine after the challenge went
   assert.ok(rotor.log.every((l) => l.startsWith('lock') || l.startsWith('rotate')), rotor.log.join(' | '));
   assert.ok(rotor.score > 0);

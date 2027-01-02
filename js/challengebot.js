@@ -6,7 +6,7 @@
 
 import { gridOfState } from './grid.js';
 import { applyWordAction, findWords, lockWord, finalScore, isLocked, isBoardFull, turnLimit, isCommonWord, bagTotal, LETTERS, moveRefusal } from './words.js';
-import { applyPerkAction, rotateBlocks, peekDraws } from './perks.js';
+import { applyPerkAction, rotateBlocks, peekDraws, perkSummary } from './perks.js';
 import { mulberry32 } from './rng.js';
 
 const FRESH_TILE_VALUE = 4; // what a newly locked tile is worth to the bot (it steers toward the full-board bonuses)
@@ -207,5 +207,5 @@ export function botPlayChallenge(start, dict, rngSeed = 1, opts = {}) {
     log.push(`${r.step.kind} ${JSON.stringify(r.step.move)}`);
     idle++;
   }
-  return { score: finalScore(state), banked: state.score, words: state.words.map((w) => ({ word: w.word, score: w.score })), locked: state.locked.length, turnsUsed: state.turns, log };
+  return { score: finalScore(state), banked: state.score, words: state.words.map((w) => ({ word: w.word, score: w.score })), locked: state.locked.length, turnsUsed: state.turns, log, perkPts: perkSummary(state).reduce((a, x) => a + x.pts, 0) }; // perkPts: what the board's perk effects (a challenge's twist) scored
 }

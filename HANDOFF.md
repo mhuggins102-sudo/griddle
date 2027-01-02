@@ -825,6 +825,14 @@ player's outbox and is retried later (the plain scores and the daily grids still
   .scratch/chfigures.cjs (the rows' lines for a record with scores, one from before with boards in the history, one
   without, and one unplayed; the two targets on their chips; a Blitz board ended under Slide controls D writes the
   history's scores and its own into the record).
+- 2 Jan: challenge statistics from the bot. `botPlayChallenge` returns `perkPts` (the board's perk effects' points,
+  `perkSummary`, the twist's own bonus under a challenge). tools/calibrate-challenges.js prints p25, the share of
+  games reaching the current target ("reach"), and the twist's points per game ("twist", perk twists only) beside
+  its old columns, stores p25 and perkPts with `--write`, and `--report <path>` writes a markdown table per group
+  with the challenge names, targets, pass share, mean, quartiles, min, max, twist points, the mean against plain
+  play and draws, plus a line across the catalogue. docs/reports/challenge-stats.md is the run of 2 Jan 2027 (200
+  games per challenge, `--vocab 8000`, four threads, about six minutes). The targets were not touched (no `--write`).
+  Test: the bot test asserts `perkPts` (0 under Conveyor, at least 5 under Open Field).
 
 ## The background checks (all findings now verified)
 
