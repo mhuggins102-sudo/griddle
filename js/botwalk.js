@@ -326,7 +326,7 @@ export function initBotWalk() {
     index = 1;
     ensureBoard(v.size);
     $('#w-bot-title').textContent = `${dayPossessive(v.day)} grid`;
-    $('#w-bot-fam').textContent = `GridBot · ${v.rec.score} points`;
+    $('#w-bot-fam').textContent = `GridBot • ${v.rec.score} points`;
     $('#w-bot-noboard').textContent = 'The word list has changed since GridBot played this day, so the rest of its line cannot be shown on the board.';
     resetPage();
     openSheet(sheet);
