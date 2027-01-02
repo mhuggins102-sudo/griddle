@@ -135,14 +135,14 @@ if (!isMainThread) {
       '',
       `Run on ${day} by \`tools/calibrate-challenges.js\`: ${games} games per challenge, a fresh board and fresh draws each game${vocab ? `, the bot's vocabulary capped at the ${vocab.toLocaleString('en-GB')} most common words` : ', the bot\'s whole vocabulary'}, its usual spread of play (it takes one of its three best options a quarter of the time).`,
       '',
-      'The bot is a greedy player that never misses a word it knows, so its scores run above a person\'s; the spread between challenges is the useful part. Columns: **Target** is the current pass mark and **Pass** the share of the bot\'s games that reached it; **Mean**, **P25**, **Median**, **P75**, **Min** and **Max** describe its final scores (words, the twist\'s points, the tile ladder, any turn bonus); **Twist pts** is what the twist\'s own bonus scored per game (the bonus twists only; a rule or deal twist has no bonus of its own); **vs plain** is the mean against plain play on the same seeds (for a deal twist the letters differ, so it is a guide); **Draws** is the bot\'s draws per game.',
+      'The bot is a greedy player that never misses a word it knows, so its scores run above a person\'s; the spread between challenges is the useful part. Columns: **Target** is the current pass mark and **Pass** the share of the bot\'s games that reached it; **Mean**, **P25**, **Median**, **P75**, **Min** and **Max** describe its final scores (words, the twist\'s points, the tile ladder, any turn bonus); **Twist pts** is what the twist\'s own bonus scored per game (the bonus twists only; a rule or deal twist has no bonus of its own, nor does a twist whose effect is a move or a view, such as Clairvoyant, Choice Draw and Corner Cutter); **vs plain** is the mean against plain play on the same seeds (for a deal twist the letters differ, so it is a guide); **Draws** is the bot\'s draws per game.',
       '',
     ];
     for (const grp of GROUPS) {
       const mine = rows.filter((r) => r.c.group === grp.id);
       if (!mine.length) continue;
       lines.push(`## ${grp.name}`, '', '| Challenge | Target | Pass | Mean | P25 | Median | P75 | Min | Max | Twist pts | vs plain | Draws |', '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|');
-      for (const r of mine) lines.push(`| ${r.c.name} | ${cell(r.c.target)} | ${cell(r.reach, '%')} | ${Math.round(r.mean)} | ${cell(r.q(0.25))} | ${cell(r.q(0.5))} | ${cell(r.q(0.75))} | ${cell(r.min)} | ${cell(r.max)} | ${cell(r.twistPts)} | ${signed(r.vsPlain)} | ${r.draws === undefined || r.draws === null ? '–' : (Math.round(r.draws * 10) / 10)} |`);
+      for (const r of mine) lines.push(`| ${r.c.name} | ${cell(r.c.target)} | ${cell(r.reach, '%')} | ${Math.round(r.mean)} | ${cell(r.q(0.25))} | ${cell(r.q(0.5))} | ${cell(r.q(0.75))} | ${cell(r.min)} | ${cell(r.max)} | ${cell(r.twistPts === 0 ? null : r.twistPts)} | ${signed(r.vsPlain)} | ${r.draws === undefined || r.draws === null ? '–' : (Math.round(r.draws * 10) / 10)} |`);
       lines.push('');
     }
     const all = rows.filter((r) => r.c.target != null);

@@ -831,7 +831,10 @@ player's outbox and is retried later (the plain scores and the daily grids still
   its old columns, stores p25 and perkPts with `--write`, and `--report <path>` writes a markdown table per group
   with the challenge names, targets, pass share, mean, quartiles, min, max, twist points, the mean against plain
   play and draws, plus a line across the catalogue. docs/reports/challenge-stats.md is the run of 2 Jan 2027 (200
-  games per challenge, `--vocab 8000`, four threads, about six minutes). The targets were not touched (no `--write`).
+  games per challenge, `--vocab 8000`, four threads, eight minutes: Fresh Tiles, Full Lines and Three Jokers take
+  2–4 s a game, the rest about 0.15 s). In the report a perk twist that pays nothing (Clairvoyant, Choice Draw,
+  Corner Cutter) shows "–" for its twist points, like a rule twist (the console table keeps the 0). The targets were
+  not touched (no `--write`).
   Test: the bot test asserts `perkPts` (0 under Conveyor, at least 5 under Open Field).
 
 ## The background checks (all findings now verified)
