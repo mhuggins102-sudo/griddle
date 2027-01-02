@@ -60,21 +60,38 @@ if (!isMainThread) {
   parentPort.postMessage({ done: true });
 } else {
   const args = process.argv.slice(2);
+  const fail = (msg) => {
+    console.error(msg);
+    process.exit(1);
+  };
   const opt = (name, def) => {
     const i = args.indexOf(`--${name}`);
-    return i >= 0 ? args[i + 1] : def;
+    if (i < 0) return def;
+    const v = args[i + 1];
+    if (v === undefined || v.startsWith('--')) fail(`--${name} needs a value`);
+    return v;
   };
   const games = Number(opt('games', 200));
+  if (!Number.isInteger(games) || games < 1) fail('--games must be a whole number of games, 1 or more');
   const only = opt('id', null);
   const write = args.includes('--write');
   const save = write || args.includes('--save'); // the distributions, without the targets
   const report = opt('report', null); // a markdown table at this path
   const retarget = args.includes('--retarget');
   const P_PASS = Number(opt('pass', 0.6));
+  if (!(P_PASS > 0 && P_PASS < 1)) fail('--pass must be a fraction between 0 and 1, such as 0.6');
   const vocab = Number(opt('vocab', 0)) || 0;
-  const threads = Math.max(1, Math.min(Number(opt('threads', cpus().length)), 16));
-  const wanted = only ? only.split(',') : null; // --id a,b,c
+  if (!Number.isInteger(vocab) || vocab < 0) fail('--vocab must be a whole number of words (0 for the whole list)');
+  const threadsOpt = Number(opt('threads', cpus().length));
+  if (!Number.isInteger(threadsOpt) || threadsOpt < 1) fail('--threads must be a whole number, 1 or more');
+  const threads = Math.min(threadsOpt, 16);
+  const wanted = only ? only.split(',').filter(Boolean) : null; // --id a,b,c
+  if (wanted) {
+    const unknown = wanted.filter((id) => !CHALLENGES.some((c) => c.id === id));
+    if (unknown.length) fail(`unknown challenge id${unknown.length > 1 ? 's' : ''}: ${unknown.join(', ')}`);
+  }
   const list = CHALLENGES.filter((c) => !wanted || wanted.includes(c.id));
+  if (!list.length) fail('no challenge to play');
   const shares = Array.from({ length: Math.min(threads, list.length) }, () => []);
   list.forEach((c, i) => shares[i % shares.length].push(c.id));
   const results = new Map();
@@ -86,17 +103,16 @@ if (!isMainThread) {
     // first run
   }
   if (retarget) {
-    // the stored distributions stand in for a run: every score when they were kept, else the percentiles that were
+    // the stored distributions stand in for a run (every score is kept; an entry without them is skipped)
     for (const c of list) {
       const d = prev[c.id];
-      if (!d) continue;
-      if (d.scores) results.set(c.id, { id: c.id, scores: d.scores.slice(), draws: d.draws, perkPts: d.perkPts, vocab: d.vocab, same: d.same, plainMean: d.vsPlain === null || d.vsPlain === undefined ? undefined : d.mean - d.vsPlain, ms: 0 }); // the twist's effect is kept as recorded
-      else {
-        const keys = ['p25', 'p50', 'p75', 'p90', 'p95', 'p99', 'max'].filter((k) => d[k] !== undefined);
-        results.set(c.id, { id: c.id, scores: null, summary: d, ms: 0 });
-        results.get(c.id).pctOf = (p) => (p >= 1 ? d.max : d[keys.map((k) => [k, k === 'max' ? 1 : Number(k.slice(1)) / 100]).reduce((best, [k, q]) => (Math.abs(q - p) < Math.abs(best[1] - p) ? [k, q] : best), ['p50', 0.5])[0]]);
+      if (!d || !Array.isArray(d.scores) || !d.scores.every(Number.isFinite) || !d.scores.length) {
+        console.error(`${c.id}: no stored distribution, skipped`);
+        continue;
       }
+      results.set(c.id, { id: c.id, scores: d.scores.slice(), draws: d.draws, perkPts: d.perkPts, vocab: d.vocab, at: d.at, same: d.same, plainMean: d.vsPlain === null || d.vsPlain === undefined ? undefined : d.mean - d.vsPlain, ms: 0 }); // the twist's effect is kept as recorded
     }
+    if (!results.size) fail('no stored distribution for any of these challenges');
   } else await Promise.all(shares.map((ids) => new Promise((resolve, reject) => {
     const wk = new Worker(new URL(import.meta.url), { workerData: { ids, games, vocab } });
     wk.on('message', (m) => {
@@ -111,7 +127,7 @@ if (!isMainThread) {
     const n = arr.length;
     if (!n) return null;
     if (p === 0.5 && n % 2 === 0) return (arr[n / 2 - 1] + arr[n / 2]) / 2;
-    return arr[Math.min(n - 1, Math.max(0, Math.ceil(p * n) - 1))];
+    return arr[Math.min(n - 1, Math.max(0, Math.ceil(p * n - 1e-9) - 1))]; // the small allowance keeps 0.55 × 200 at rank 110, not 111
   };
   const up5 = (x) => Math.ceil(x / 5) * 5;
   const targets = {};
@@ -120,21 +136,22 @@ if (!isMainThread) {
   console.log(retarget ? `targets re-derived from the stored distributions (${pctLabel})\n` : `${games} games per challenge${vocab ? `, the bot's vocabulary capped at ${vocab} words` : ''}, ${((Date.now() - t0) / 1000).toFixed(0)} s (${pctLabel})\n`);
   const rows = []; // for the report: one per challenge, in catalogue order
   console.log('challenge'.padEnd(17) + 'mean'.padStart(6) + 'p25'.padStart(6) + 'p50'.padStart(6) + 'p75'.padStart(6) + 'p90'.padStart(6) + 'p95'.padStart(6) + 'p99'.padStart(6) + 'max'.padStart(6) + '   pass' + '  reach' + '  twist' + '   draws' + '  same%' + '  vs plain');
+  const today = new Date().toISOString().slice(0, 10);
   for (const c of list) {
     const r = results.get(c.id);
     if (!r) continue;
-    const s = r.scores ? r.scores.slice().sort((a, b) => a - b) : null;
-    const q = (p) => (s ? pct(s, p) : r.pctOf(p));
-    const max = s ? s[s.length - 1] : r.summary.max;
-    const mean = s ? s.reduce((a, b) => a + b, 0) / s.length : r.summary.mean;
+    const s = r.scores.slice().sort((a, b) => a - b);
+    const q = (p) => pct(s, p);
+    const max = s[s.length - 1];
+    const mean = s.reduce((a, b) => a + b, 0) / s.length;
     const pass = up5(q(P_PASS));
-    const reachExact = s && c.target != null ? (100 * s.filter((x) => x >= c.target).length) / s.length : null; // the share of games reaching the current target
+    const reachExact = c.target != null ? (100 * s.filter((x) => x >= c.target).length) / s.length : null; // the share of games reaching the current target
     const reach = reachExact === null ? null : Math.round(reachExact);
     const twistPts = r.perkPts === undefined || r.perkPts === null ? null : Math.round(r.perkPts * 10) / 10;
-    rows.push({ c, mean, q, max, min: s ? s[0] : r.summary.min, reach, reachExact, twistPts, draws: r.draws, vsPlain: r.plainMean === undefined ? null : mean - r.plainMean, games: s ? s.length : r.summary.games, vocab: r.vocab === undefined ? vocab || null : r.vocab });
+    rows.push({ c, mean, q, max, min: s[0], reach, reachExact, twistPts, draws: r.draws, vsPlain: r.plainMean === undefined ? null : mean - r.plainMean, games: s.length, vocab: r.vocab === undefined ? vocab || null : r.vocab, at: r.at || (retarget ? null : today) });
     targets[c.id] = pass;
     const twist = { draws: r.draws === undefined ? null : Math.round(r.draws * 100) / 100, same: r.same === undefined || r.same === null ? null : Math.round(r.same * 100) / 100, vsPlain: r.plainMean === undefined ? null : Math.round((mean - r.plainMean) * 10) / 10 };
-    calibration[c.id] = s ? { games: s.length, vocab: vocab || null, mean: Math.round(mean * 10) / 10, p25: pct(s, 0.25), p50: pct(s, 0.5), p75: pct(s, 0.75), p90: pct(s, 0.9), p95: pct(s, 0.95), p99: pct(s, 0.99), max, min: s[0], perkPts: twistPts, ...twist, scores: s } : r.summary;
+    calibration[c.id] = { games: s.length, vocab: vocab || null, at: today, mean: Math.round(mean * 10) / 10, p25: pct(s, 0.25), p50: pct(s, 0.5), p75: pct(s, 0.75), p90: pct(s, 0.9), p95: pct(s, 0.95), p99: pct(s, 0.99), max, min: s[0], perkPts: twistPts, ...twist, scores: s };
     const fmt = (v, w, suffix = '') => (v === null || v === undefined ? '–'.padStart(w) : `${v}${suffix}`.padStart(w));
     console.log(c.id.padEnd(17) + mean.toFixed(0).padStart(6) + String(q(0.25)).padStart(6) + String(q(0.5)).padStart(6) + String(q(0.75)).padStart(6) + String(q(0.9)).padStart(6) + String(q(0.95)).padStart(6) + String(q(0.99)).padStart(6) + String(max).padStart(6) + `   ${String(pass).padStart(6)}` + fmt(reach, 7, '%') + fmt(twistPts, 7) + fmt(twist.draws, 8) + fmt(twist.same === null ? null : Math.round(twist.same * 100), 7, '%') + fmt(twist.vsPlain === null ? null : (twist.vsPlain > 0 ? '+' : '') + twist.vsPlain, 10));
   }
@@ -144,8 +161,10 @@ if (!isMainThread) {
     const body = Object.keys(merged).map((id) => `  '${id}': ${merged[id]},`).join('\n');
     writeFileSync(new URL('../js/challenge-targets.js', import.meta.url), `// The target score per challenge: a run that reaches it passes. Written by tools/calibrate-challenges.js from the\n// challenge bot's score distribution (its --pass percentile); edit by hand after play-testing.\nexport const TARGETS = {\n${body}\n};\n`);
   }
-  if (save && !retarget) writeFileSync(new URL('../data/challenge-calibration.json', import.meta.url), `${JSON.stringify({ ...prev, ...calibration })}\n`);
-  if (write || save) console.log(`\nwritten: ${write ? 'js/challenge-targets.js, ' : ''}${save && !retarget ? 'data/challenge-calibration.json' : ''}`.replace(/, $/, ''));
+  const saved = save && !retarget; // under --retarget the distributions are what was read: nothing to store
+  if (saved) writeFileSync(new URL('../data/challenge-calibration.json', import.meta.url), `${JSON.stringify({ ...prev, ...calibration })}\n`);
+  if (save && retarget && !write) console.error('--save does nothing under --retarget: the distributions are the stored ones');
+  if (write || saved) console.log(`\nwritten: ${[write ? 'js/challenge-targets.js' : '', saved ? 'data/challenge-calibration.json' : ''].filter(Boolean).join(', ')}`);
   if (report) {
     // the same figures as markdown: a table per group with the challenge names, for reading rather than calibrating
     const { GROUPS } = await import('../js/challenges.js');
@@ -156,14 +175,16 @@ if (!isMainThread) {
     const vocabs = [...new Set(rows.map((r) => r.vocab || null))];
     const vocabText = vocabs.length > 1 ? ', vocabulary caps differing by challenge' : vocabs[0] ? `, the bot's vocabulary capped at the ${vocabs[0].toLocaleString('en-GB')} most common words` : ", the bot's whole vocabulary";
     const gamesText = [...new Set(rows.map((r) => r.games))].join(' / ');
+    const dates = [...new Set(rows.map((r) => r.at).filter(Boolean))].sort();
+    const playedText = dates.length ? ` played on ${dates.join(', ')}` : '';
     const lines = [
       '# Challenge statistics from the challenge bot',
       '',
       retarget
-        ? `Drawn on ${day} by \`tools/calibrate-challenges.js --retarget\` from the stored distributions of an earlier run (${gamesText} games per challenge, a fresh board and fresh draws each game${vocabText}, the bot's usual spread of play: it takes one of its three best options a quarter of the time).`
+        ? `Drawn on ${day} by \`tools/calibrate-challenges.js --retarget\` from the stored distributions${playedText}: ${gamesText} games per challenge, a fresh board and fresh draws each game${vocabText}, the bot's usual spread of play (it takes one of its three best options a quarter of the time).`
         : `Run on ${day} by \`tools/calibrate-challenges.js\`: ${games} games per challenge, a fresh board and fresh draws each game${vocabText}, its usual spread of play (it takes one of its three best options a quarter of the time).`,
       '',
-      'The bot is a greedy player that never misses a word it knows, so its scores run above a person\'s; the spread between challenges is the useful part. Columns: **Target** is the current pass mark and **Pass** the share of the bot\'s games that reached it; **Mean**, **P25**, **Median**, **P75**, **Min** and **Max** describe its final scores (words, the twist\'s points, the tile ladder, any turn bonus; the quartiles by nearest rank, the median of an even count the mid-point of its two middle values); **Twist pts** is what the twist itself scored per game: a bonus twist\'s bonus, or a word banked before play (Build Around\'s WALTZ); a rule or deal twist has nothing of its own to count, nor does a twist whose effect is a move or a view (Clairvoyant, Choice Draw, Corner Cutter); **vs plain** is the mean against plain play on the same seeds (for a deal twist the letters differ, so it is a guide); **Draws** is the bot\'s draws per game; **Suggested** is the tool\'s target at its --pass percentile, here p${pPct}: the score the bot reaches in ${100 - pPct}% of its games, rounded up to fives.',
+      `The bot is a greedy player that never misses a word it knows, so its scores run above a person's; the spread between challenges is the useful part. Columns: **Target** is the current pass mark and **Pass** the share of the bot's games that reached it; **Mean**, **P25**, **Median**, **P75**, **Min** and **Max** describe its final scores (words, the twist's points, the tile ladder, any turn bonus; the quartiles by nearest rank, the median of an even count the mid-point of its two middle values); **Twist pts** is what the twist itself scored per game: a bonus twist's bonus, or a word banked before play (Build Around's WALTZ); a rule or deal twist has nothing of its own to count, nor does a twist whose effect is a move or a view (Clairvoyant, Choice Draw, Corner Cutter); **vs plain** is the mean against plain play on the same seeds (for a deal twist the letters differ, so it is a guide); **Draws** is the bot's draws per game; **Suggested** is the tool's target at its --pass percentile, here p${pPct}: the score the bot reaches in about ${100 - pPct}% of its games (a little fewer once rounded up to fives).`,
       '',
     ];
     for (const grp of GROUPS) {

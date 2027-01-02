@@ -853,12 +853,17 @@ player's outbox and is retried later (the plain scores and the daily grids still
   docs/reports/target-rule.md (hand-made from a scratch script, not a tool) sets the bot's distributions beside the
   daily leaderboard: 43 days and 83 human plays fetched with `get_daily`, GridBot's line for each day from
   `botDaily`, so each play has a same-grid ratio to GridBot (the two regulars' median 0.71–0.72, quartiles
-  0.59–0.81; humans beat GridBot in 7% of plays); GridBot scores 1.21× the challenge bot on plain boards (190 vs
-  158 with the 8,000-word cap), so a player's score on a challenge board is modelled as the bot's score × 1.21 × a
-  ratio drawn from their daily plays. Under that model a target at the bot's p60 (its default rule) lets the
-  regulars pass about 20% of attempts, p50 about 26%, p40 about 31%, p35 about 34%; the hand-set targets average
-  27% with a wide spread (Choice Draw 47%, Stamp 17%). The model says nothing useful about Fresh Tiles, Bullseye,
-  Conveyor or Twins, where the bot itself plays badly. No target was changed: the rule is the user's call.
+  0.59–0.81; humans beat GridBot in 7% of plays); on the same 200 plain boards (the tool's seeds) GridBot as the
+  daily plays it (`botPlayState` with the 8,000-word cap, draws and wilds on) scores 1.07× the challenge bot (169
+  vs 158; a first measurement through `botPlaySeed` gave 1.21, wrongly: `botPlay` passes only `onProgress`, so the
+  cap was ignored and the whole vocabulary played; the review caught it), so a player's score on a challenge board
+  is modelled as the bot's score × 1.07 × a ratio drawn from their daily plays. Under that model a target at the
+  bot's p60 (the tool's default rule) lets the regulars pass about 10% of attempts, p50 13%, p40 17%, p30 22%,
+  p25 25%, p20 28%; the hand-set targets average 15% with a wide spread (Choice Draw 28%, Stamp 7%). The estimate
+  is per attempt from one counted daily a day, so a player who retries and learns a challenge passes more often
+  than it says; the Challenges page's own "% won" figures are the check. The model says nothing useful about Fresh
+  Tiles, Bullseye, Conveyor or Twins, where the bot itself plays badly. No target was changed: the rule is the
+  user's call.
   Test: the bot test asserts `perkPts` (0 under Conveyor, at least 5 under Open Field).
 
 ## The background checks (all findings now verified)
