@@ -380,10 +380,10 @@ function showHome() {
   $('#btn-daily').classList.toggle('btn-primary', !!g);
   $('#btn-challenges').classList.toggle('btn-primary', !!cg);
   $('#btn-freeplay').classList.toggle('btn-primary', !!fg);
-  $('#freeplay-sub').textContent = fg ? `${MODE_NAMES[fg.mode]} · ${describeSaved(fg)}` : 'Multi Round or Single Round · 5×5 or 6×6';
+  $('#freeplay-sub').textContent = fg ? `${MODE_NAMES[fg.mode]} • ${describeSaved(fg)}` : 'Multi Round or Single Round • 5×5 or 6×6'; // the home screen's lines all part with a bullet, as the Daily Grid line does
   const pc = passCount(s.word);
   const mar = marathonState(s.word);
-  $('#challenges-sub').textContent = cg ? describeSaved(cg) : mar ? `Marathon · ${plural(marathonBeaten(mar), 'win')} · ${plural(mar.plays, 'try')}` : pc.passed ? `${pc.passed} of ${pc.of} passed` : `${pc.of} challenges · pass them all`;
+  $('#challenges-sub').textContent = cg ? describeSaved(cg) : mar ? `Marathon • ${plural(marathonBeaten(mar), 'win')} • ${plural(mar.plays, 'try')}` : pc.passed ? `${pc.passed} of ${pc.of} passed` : `${pc.of} challenges • pass them all`;
   // the daily grid: today's until it is played (or given up), then yesterday's if that one was missed, then
   // it waits for tomorrow; a daily in progress (today's or yesterday's) carries on from the button
   const today = dailyKey();
@@ -393,7 +393,7 @@ function showHome() {
   const inPlay = live === 'daily'; // a daily in progress, whatever its day, carries on from the button
   $('#btn-daily').disabled = false; // with today's and yesterday's done the button opens the archive
   let dailySub;
-  if (inPlay) dailySub = `${g.daily === today ? '' : `${dayPossessive(g.daily)} grid · `}${describeSaved(g)}`;
+  if (inPlay) dailySub = `${g.daily === today ? '' : `${dayPossessive(g.daily)} grid • `}${describeSaved(g)}`;
   else if (dayPlayed(recs, today)) {
     const spec = target ? dailySpec(target) : null; // yesterday's grid still open: its twist (or the base game) and size
     const tw = spec && spec.twist ? dailyTwist(spec.key) : null;
@@ -507,7 +507,7 @@ function renderChallenges() {
     const beaten = m ? m.beaten[c.id] !== undefined : challengePassed(c, recs);
     const attempts = m && m.attempts ? m.attempts[c.id] || 0 : 0;
     let meta;
-    if (m) meta = live ? 'In progress' : beaten ? `Beaten in ${plural(attempts, 'try')} · scored ${m.beaten[c.id]}` : attempts ? `${plural(attempts, 'try')} so far` : '';
+    if (m) meta = live ? 'In progress' : beaten ? `Beaten in ${plural(attempts, 'try')} • scored ${m.beaten[c.id]}` : attempts ? `${plural(attempts, 'try')} so far` : '';
     else meta = live ? 'In progress' : fig ? [`Best ${fig.best}`, fig.avg != null ? `Avg ${fig.avg}` : '', plural(fig.plays, 'play'), fig.won != null ? `${fig.won}% won` : ''].filter(Boolean).map((part) => part.replace(/ /g, '\u00a0')).join(' •\u00a0') : 'Not played yet'; // each part holds together and a narrow screen wraps before a separator, which then leads the next line
     const locked = !!(m && beaten && !live); // beaten in this marathon: not played again until it ends
     const tag = locked ? 'div' : 'button';
@@ -568,7 +568,7 @@ function renderMarathonCard(m, word) {
   $('#ch-marathon-label').hidden = !!m; // the page's title says it then
   if (m) {
     const beaten = marathonBeaten(m);
-    text.textContent = `${plural(beaten, 'win')} · ${plural(m.plays, 'try')}`;
+    text.textContent = `${plural(beaten, 'win')} • ${plural(m.plays, 'try')}`;
     btn.textContent = marathonEndArmed ? 'End it?' : 'End';
     btn.classList.remove('btn-primary');
     btn.setAttribute('aria-label', marathonEndArmed ? 'Press again to end the marathon' : 'End the marathon');
@@ -629,10 +629,10 @@ function describeSaved(g) {
   const size = g.size || Math.round(Math.sqrt(g.state.board.length));
   const lim = turnLimit(g.state); // the engine's count: the size's, a challenge's own, plus any turns a card added
   const turn = Math.min((g.state.turns || 0) + 1, lim);
-  const perks = g.perks && !g.perks.retry ? ` · ◆ ${g.perks.gold}` : g.relics ? ` · ✦ ${g.relics.kept.length} relic${g.relics.kept.length === 1 ? '' : 's'}` : '';
-  const where = g.mode === 'levels' ? `Level ${g.level || 1} · ` : g.mode === 'challenge' ? `${savedChallengeName(g)} · ` : g.replay ? 'Replay · ' : '';
-  const twist = g.mode !== 'daily' && g.twist && TWIST_BY_ID[g.twist] ? ` · ${TWIST_BY_ID[g.twist].name}` : ''; // a Free Play board's twist (a daily grid's is named with its day elsewhere)
-  return `${size === 6 ? '6×6 · ' : ''}${where}turn ${turn} of ${lim} · ${g.state.score || 0} points${perks}${twist}${g.practice && g.mode !== 'daily' ? ' · practice' : ''}`;
+  const perks = g.perks && !g.perks.retry ? ` • ◆ ${g.perks.gold}` : g.relics ? ` • ✦ ${g.relics.kept.length} relic${g.relics.kept.length === 1 ? '' : 's'}` : '';
+  const where = g.mode === 'levels' ? `Level ${g.level || 1} • ` : g.mode === 'challenge' ? `${savedChallengeName(g)} • ` : g.replay ? 'Replay • ' : '';
+  const twist = g.mode !== 'daily' && g.twist && TWIST_BY_ID[g.twist] ? ` • ${TWIST_BY_ID[g.twist].name}` : ''; // a Free Play board's twist (a daily grid's is named with its day elsewhere)
+  return `${size === 6 ? '6×6 • ' : ''}${where}turn ${turn} of ${lim} • ${g.state.score || 0} points${perks}${twist}${g.practice && g.mode !== 'daily' ? ' • practice' : ''}`; // parted with bullets, the home screen's separator
 }
 
 /** A day's grid played again, from its board in the archive: the same letters, draws and twist, counted for nothing (a Single or Multi Round in progress is asked about first, as for any new board). */
@@ -716,7 +716,7 @@ function chooseMode(mode, id = null, beat = null) {
   $('#resume-title').textContent = `${saved} in progress`;
   // the day named as the home screen and the leaderboard name it; a daily given up is scored as it stands, the turns left passed
   const dayName = !dailySaved ? '' : dayPossessive(g.daily);
-  $('#resume-detail').textContent = (dailySaved ? `${dayName} grid · ` : '') + describeSaved(g) + (dailySaved ? (g.state.turns ? '. Given up, it is scored as it stands: its turns left are passed.' : '. Nothing played yet, so it stays open to play later.') : '');
+  $('#resume-detail').textContent = (dailySaved ? `${dayName} grid • ` : '') + describeSaved(g) + (dailySaved ? (g.state.turns ? '. Given up, it is scored as it stands: its turns left are passed.' : '. Nothing played yet, so it stays open to play later.') : '');
   $('#btn-resume-continue').textContent = `Continue ${saved}`;
   const chosen = mode === 'challenge' ? `the ${CHALLENGE_BY_ID[id] ? CHALLENGE_BY_ID[id].name : ''} challenge` : mode === 'daily' ? `${dayPossessive(wantDay)} grid` : mode === 'free' && id && id.replayDay ? `a replay of ${dayPossessive(id.replayDay)} grid` : MODE_NAMES[mode];
   const sameGame = mode === g.mode && (mode !== 'challenge' || g.challenge === id) && !(id && id.replayDay); // the game in progress itself: continue it, or start it over (a day's replay is another board, not the Single Round saved)

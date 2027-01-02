@@ -800,8 +800,9 @@ player's outbox and is retried later (the plain scores and the daily grids still
 - 31 Dec: the Challenges page, two targets and a deal change. Each row's line reads "Best 180 • Avg 142 • 12 plays • 40% won"
   (`challengeFigures(ch, word)` in js/challenges.js; `renderChallenges` in js/ui.js joins the parts, each held together
   with non-breaking spaces, with " •" and a non-breaking space, so a narrow screen wraps before a bullet; the bullet is
-  the Daily Grid line's separator on the home screen while no daily is in play, while a daily in progress, the Free Play
-  and Challenges lines there and the marathon rows on this page keep "·"). The record (`word.challenges[id]`) keeps every score (`scores`, oldest first; the finish
+  the home screen's separator: on 1 Jan the owner chose it over the middle dot, so the Free Play and Challenges lines,
+  a saved game's description (`describeSaved`, also the resume sheet) and the marathon card and rows on this page
+  changed to it; the result card, the leaderboard, the stats and the in-game notes keep "·" for now). The record (`word.challenges[id]`) keeps every score (`scores`, oldest first; the finish
   in js/wordui.js pushes each total); the average and the share won are over those, so a changed target re-reads the
   share as it does the pass. A record from before has no list: `challengeScores(word, id)` reads the challenge's
   boards still in the game history (the last 200 boards, so fewer than its plays for a well-played challenge) and adds
