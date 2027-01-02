@@ -1127,7 +1127,7 @@ export function initWordMode(ctx) {
     if (el.hidden) return;
     const st = w.game.state;
     const peek = st.perk && st.perk.peek ? peekDraws(st, choiceDrawOn(st) ? 3 : 1) : []; // the bag's own order (three with Choice Draw on)
-    el.innerHTML = `<div class="bag-title">In the bag: ${bagTotal(bag)} letters${peek.length ? ` · next from the bag: ${peek.join(' ')}` : ''}</div>`; // a tile holding one of these skips it: the hold menu says what each tile would get
+    el.innerHTML = `<div class="bag-title">In the bag: ${bagTotal(bag)} letters${peek.length ? ` • next from the bag: ${peek.join(' ')}` : ''}</div>`; // a tile holding one of these skips it: the hold menu says what each tile would get
     for (const ch of LETTERS) {
       const chip = document.createElement('span');
       chip.className = `bag-letter${bag[ch] === 0 ? ' empty' : ''}`;
@@ -1210,7 +1210,7 @@ export function initWordMode(ctx) {
       const notes = levelNotes(w.game.state);
       line.hidden = !notes.length || w.over;
       $('#w-rule-name').textContent = 'Relics:';
-      $('#w-rule-text').textContent = notes.join(' · ');
+      $('#w-rule-text').textContent = notes.join(' • ');
       return;
     }
     line.hidden = !ch || w.over;
@@ -1253,7 +1253,7 @@ export function initWordMode(ctx) {
     if (bar.hidden) return;
     if (challenge()) return renderChallengeBar(bar);
     const score = finalScore(g.state);
-    $('#w-goalbar-level').textContent = g.retry ? `Level ${g.level} · retry` : `Level ${g.level}`;
+    $('#w-goalbar-level').textContent = g.retry ? `Level ${g.level} • retry` : `Level ${g.level}`;
     if (g.goal === null) {
       $('#w-goalbar-text').textContent = 'Goal: computing…';
       $('#w-goalbar-fill').style.setProperty('--p', '0');
@@ -2825,7 +2825,7 @@ export function initWordMode(ctx) {
     const g = w.game;
     if (!run || !g) return;
     $('#w-shop-gold').textContent = `◆ ${run.gold}`;
-    $('#w-shop-sub').textContent = run.retry ? 'Retry: nothing is counted' : 'Each card is one use · plays at once';
+    $('#w-shop-sub').textContent = run.retry ? 'Retry: nothing is counted' : 'Each card is one use • plays at once';
     const list = $('#w-shop-cards');
     list.innerHTML = '';
     const wide = wideShop();
@@ -3506,7 +3506,7 @@ export function initWordMode(ctx) {
       note: (k) => {
         const s = at(k);
         const cards = cardsIn(k);
-        return `Turn ${Math.min(s.turns + 1, turnLimit(s))} of ${turnLimit(s)} · ${s.score} points${cards ? ` · ${cards} card${cards === 1 ? '' : 's'} back in the shop` : ''}`;
+        return `Turn ${Math.min(s.turns + 1, turnLimit(s))} of ${turnLimit(s)} • ${s.score} points${cards ? ` • ${cards} card${cards === 1 ? '' : 's'} back in the shop` : ''}`;
       },
       preview: (k) => ({ state: at(k) }),
       extra: { label: 'Start over', fn: () => setPreviewIndex(n), disabled: (k) => k === n },
@@ -3782,18 +3782,18 @@ export function initWordMode(ctx) {
       const n = rr.kept.length;
       title = passed ? `Level ${g.level} passed!` : 'Run over';
       const bestReached = Math.max(store.word[`bestReachedRelics${g.size}`] || 0, g.level); // per board size, like Stats
-      line = passed ? `Goal ${g.goal} reached` : `Reached level ${g.level} · ${n} relic${n === 1 ? '' : 's'} kept · best with relics ${bestReached}`;
+      line = passed ? `Goal ${g.goal} reached` : `Reached level ${g.level} • ${n} relic${n === 1 ? '' : 's'} kept • best with relics ${bestReached}`;
     } else if (levelsRun) {
       const bestReached = Math.max(store.word[perkGame ? `bestReachedPerks${g.size}` : `bestReached${g.size}`] || 0, g.level); // per board size, like Stats and the leaderboard
       title = passed ? `Level ${g.level} passed!` : 'Game over';
-      line = passed ? `Goal ${g.goal} reached` : `Reached level ${g.level} · ${perkGame ? 'best with gold' : 'best level'} ${bestReached}`;
+      line = passed ? `Goal ${g.goal} reached` : `Reached level ${g.level} • ${perkGame ? 'best with gold' : 'best level'} ${bestReached}`;
     } else if (g.retry) {
       const won = total >= g.goal;
       title = won ? 'Goal reached!' : 'Game over';
-      line = `Level ${g.retry.level} retry · Goal ${g.goal} ${won ? 'reached' : 'missed'}`;
+      line = `Level ${g.retry.level} retry • Goal ${g.goal} ${won ? 'reached' : 'missed'}`;
     } else if (g.replay) {
       const prev = previousOnBoard ?? (g.ofDay && store.word.dailies && typeof (store.word.dailies[g.ofDay] || {}).score === 'number' ? store.word.dailies[g.ofDay].score : undefined); // a day replayed from the archive after a reset of the per-board bests: the day's own score stands in
-      line = `${prev === undefined ? 'Replay' : total > prev ? `Beat previous best (${prev})` : `Short of previous best (${prev})`} · (Not counted in stats)`;
+      line = `${prev === undefined ? 'Replay' : total > prev ? `Beat previous best (${prev})` : `Short of previous best (${prev})`} • (Not counted in stats)`;
     } else {
       const twisted = !!(g.twist && TWIST_BY_ID[g.twist]); // a board with a twist is measured against that twist's own best, not the personal best
       const best = twisted ? (store.word.twistBests || {})[`${g.size}:${g.twist}`] : store.word[bestKey];
@@ -3801,7 +3801,7 @@ export function initWordMode(ctx) {
       line = (twisted ? twistBest : isBest) ? `New ${what}!` : best == null ? '' : total === best ? `Ties your ${what}` : `${what[0].toUpperCase()}${what.slice(1)}: ${best}`;
       if (g.mode === 'daily') title = 'Daily Grid';
     }
-    if (g.practice) line = `${levelsRun ? (passed ? `Goal ${g.goal} reached` : `Reached level ${g.level}`) + ' · ' : ''}Practice board · not counted in stats`;
+    if (g.practice) line = `${levelsRun ? (passed ? `Goal ${g.goal} reached` : `Reached level ${g.level}`) + ' • ' : ''}Practice board • not counted in stats`;
     if (lesson) { // the scoring explained once, at the end: the card's closing steps press each figure for its breakdown
       title = 'Tutorial done';
       line = 'Not counted';
@@ -3814,7 +3814,7 @@ export function initWordMode(ctx) {
       if (ch.target != null) badge = chPassed ? { mark: 'pass', won: true, text: 'Passed' } : { mark: 'pass', won: false, text: `${ch.target - total} short` };
       if (marathon && marathon.done === 'complete') {
         title = 'Marathon done!'; // short enough to stay on one line beside its badge on a 320px phone and in the wide layout's panel
-        badge = { mark: marathon.tier, won: true, text: `${TIER_NAMES[marathon.tier]} · ${marathon.plays}\u00a0${marathon.plays === 1 ? 'try' : 'tries'}` }; // the count and its word stay on one line
+        badge = { mark: marathon.tier, won: true, text: `${TIER_NAMES[marathon.tier]} • ${marathon.plays}\u00a0${marathon.plays === 1 ? 'try' : 'tries'}` }; // the count and its word stay on one line
         line = `${ch.name} passed`;
       } else if (marathon && marathon.counted && chPassed) {
         const m = marathonState(store.word);
@@ -3877,14 +3877,14 @@ export function initWordMode(ctx) {
     if (!sheet.hidden && sheet.dataset.state === 'passed') return;
     const total = finalScore(st);
     const left = Math.max(0, turnLimit(st) - st.turns);
-    const gold = perkRun() ? ` · +${g.perks.gained} gold` : '';
+    const gold = perkRun() ? ` • +${g.perks.gained} gold` : '';
     const rr = relics();
-    const bank = rr && rr.kept.includes('time-bank') && rr.bank > 0 ? ` · ${rr.bank} turn${rr.bank === 1 ? '' : 's'} banked` : '';
+    const bank = rr && rr.kept.includes('time-bank') && rr.bank > 0 ? ` • ${rr.bank} turn${rr.bank === 1 ? '' : 's'} banked` : '';
     w.share = sharePayload(g, total);
     showResult({
       state: 'passed',
       title: `Level ${g.level} passed!`,
-      line: `${g.netPass ? `Safety Net: ${total} of ${g.goal} counts as a pass` : `Goal ${g.goal} reached`}${left > 0 ? ` · ${left} turn${left === 1 ? '' : 's'} to spare` : ''}${gold}${bank}`,
+      line: `${g.netPass ? `Safety Net: ${total} of ${g.goal} counts as a pass` : `Goal ${g.goal} reached`}${left > 0 ? ` • ${left} turn${left === 1 ? '' : 's'} to spare` : ''}${gold}${bank}`,
       rows: scoreRows(st),
       total,
       board: st,
@@ -3979,7 +3979,7 @@ export function initWordMode(ctx) {
     const g = w.game;
     if (!rr || !g) return;
     $('#w-relics-count').innerHTML = `<i class="relic-glyph">✦</i> ${rr.kept.length}`;
-    $('#w-relics-sub').textContent = `Level ${g.level} · goal ${g.goal} · actives are free, once per level`;
+    $('#w-relics-sub').textContent = `Level ${g.level} • goal ${g.goal} • actives are free, once per level`;
     const list = $('#w-relics-cards');
     list.innerHTML = '';
     if (!rr.kept.length) {
@@ -4037,8 +4037,8 @@ export function initWordMode(ctx) {
       span.appendChild(document.createTextNode(data.badge.text));
       best.appendChild(span);
     }
-    if (data.line) String(data.line).split(' · ').forEach((part, i) => { // one part per line, each starting with a capital
-      if (i) best.appendChild(Object.assign(document.createElement('span'), { className: 'sep', textContent: ' · ' }));
+    if (data.line) String(data.line).split(' • ').forEach((part, i) => { // one part per line, each starting with a capital
+      if (i) best.appendChild(Object.assign(document.createElement('span'), { className: 'sep', textContent: ' • ' }));
       best.appendChild(Object.assign(document.createElement('span'), { className: 'rs-line', textContent: part.charAt(0).toUpperCase() + part.slice(1) }));
     });
     $('#w-rs-headtotal').textContent = String(data.total);
@@ -4466,8 +4466,8 @@ export function initWordMode(ctx) {
     const sameGame = g.mode === 'daily' || (g.mode === 'free' && !g.practice && !g.perks && !g.retry && !g.ofDay); // a twisted daily's replay links to the day's grid, with no score to beat; a Free Play board's link carries its twist
     const dayKey = g.mode === 'daily' ? g.daily : g.ofDay; // the day of a daily grid, or of the daily a replay plays again
     const day = dayKey ? new Date(`${dayKey}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-    const tw = g.twist && TWIST_BY_ID[g.twist] ? ` · ${TWIST_BY_ID[g.twist].name}` : '';
-    const line = dayKey ? `Daily Grid · ${day}${tw}` : ch ? `${ch.name} challenge` : g.mode === 'levels' ? `${g.relics ? 'Relics · ' : ''}Level ${g.level} · ${g.size}×${g.size}${tw}` : `Free Play · ${g.size}×${g.size}${tw}`;
+    const tw = g.twist && TWIST_BY_ID[g.twist] ? ` • ${TWIST_BY_ID[g.twist].name}` : '';
+    const line = dayKey ? `Daily Grid • ${day}${tw}` : ch ? `${ch.name} challenge` : g.mode === 'levels' ? `${g.relics ? 'Relics • ' : ''}Level ${g.level} • ${g.size}×${g.size}${tw}` : `Free Play • ${g.size}×${g.size}${tw}`;
     return { score: total, beat: sameGame ? total : null, size: g.size, board: startingBoard(g), drawSeed: g.drawSeed, daily: g.mode === 'daily' && !g.replay ? g.daily : g.twist && g.ofDay ? g.ofDay : null, twist: !dayKey && g.twist ? g.twist : null, line }; // a twisted replay shares the day (its letters alone would not carry the twist); a Free Play board shares its twist
   }
 

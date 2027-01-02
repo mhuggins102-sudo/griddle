@@ -802,7 +802,13 @@ player's outbox and is retried later (the plain scores and the daily grids still
   with non-breaking spaces, with " •" and a non-breaking space, so a narrow screen wraps before a bullet; the bullet is
   the home screen's separator: on 1 Jan the owner chose it over the middle dot, so the Free Play and Challenges lines,
   a saved game's description (`describeSaved`, also the resume sheet) and the marathon card and rows on this page
-  changed to it; the result card, the leaderboard, the stats and the in-game notes keep "·" for now). The record (`word.challenges[id]`) keeps every score (`scores`, oldest first; the finish
+  changed to it; on 2 Jan the rest followed the same rule: a bullet between separate facts or figures set side by
+  side (the result card's lines, split and re-joined on " • " in `showResult`; the marathon badge; the share title;
+  the leaderboard's heading, status and tooltips; the Stats rows and subtitles; the bag panel's title; the rule line
+  over the board; the goal bar's retry; the shop and relics sheet subtitles; GridBot's figure; the walk-through's
+  turn notes), the middle dot where it joins a name to its description or sits inside a hint in small type (the
+  rulebook's lists, the legend, the tile menu's Draw sub, the Buy button, the slide and rotate notes, toasts, a
+  relic's kind label and placement text, a word card's extras)). The record (`word.challenges[id]`) keeps every score (`scores`, oldest first; the finish
   in js/wordui.js pushes each total); the average and the share won are over those, so a changed target re-reads the
   share as it does the pass. A record from before has no list: `challengeScores(word, id)` reads the challenge's
   boards still in the game history (the last 200 boards, so fewer than its plays for a well-played challenge) and adds

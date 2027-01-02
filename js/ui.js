@@ -244,7 +244,7 @@ function syncPerksSeg() {
 function syncTwistSeg() {
   const pick = ui.store.settings.freeTwist || null;
   $(pick ? '#opt-twist-on' : '#opt-twist-base').checked = true;
-  $('#opt-twist-sub').textContent = pick ? `${pick === 'random' ? 'Random' : TWIST_BY_ID[pick].name} · tap to change` : 'one twist on the board';
+  $('#opt-twist-sub').textContent = pick ? `${pick === 'random' ? 'Random' : TWIST_BY_ID[pick].name} • tap to change` : 'one twist on the board';
 }
 
 /** The twist picker over the Free Play sheet: Random, then the catalogue with each twist's rule for the board size chosen; the current choice marked. */
@@ -453,7 +453,7 @@ function renderDailyArchive() {
     const what = spec ? ` (${spec.size}×${spec.size}${tw ? `, ${tw.name}` : ''})` : '';
     const label = `${dayPossessive(key, today)} grid${what}: ${state === 'played' ? `${r.score} points` : state === 'open' ? 'open to play' : state === 'live' ? 'in progress' : state === 'future' ? 'not yet' : 'before the first grid'}`;
     const cls = `cal-day ${state}${key === today ? ' today' : ''}${tw ? ' twisted' : ''}`;
-    const title = tw ? ` title="${spec.size}×${spec.size} · ${tw.name}"` : spec ? ` title="${spec.size}×${spec.size}"` : '';
+    const title = tw ? ` title="${spec.size}×${spec.size} • ${tw.name}"` : spec ? ` title="${spec.size}×${spec.size}"` : '';
     return tappable
       ? `<button type="button" class="${cls}" data-day="${key}" data-state="${state}" aria-label="${label}"${title}><b>${day}</b><small>${sub}</small></button>`
       : `<span class="${cls}" aria-label="${label}"${title}><b>${day}</b><small>${sub}</small></span>`;
@@ -1282,14 +1282,14 @@ function tilesHtml(sum, { top = false, cards = null } = {}) {
 
 /** The twists played, folded away like the recent boards: each with its best score and its games under the size and kind filters. */
 function twistsHtml(rows) {
-  const items = rows.map((r) => `<li><span>${escapeHtml(r.name)}</span><span>${r.best == null ? '–' : `best ${r.best}`} · ${r.games} game${r.games === 1 ? '' : 's'}</span></li>`).join('');
+  const items = rows.map((r) => `<li><span>${escapeHtml(r.name)}</span><span>${r.best == null ? '–' : `best ${r.best}`} • ${r.games} game${r.games === 1 ? '' : 's'}</span></li>`).join('');
   return `<details class="stats-recent stats-twists"${stats.twistsOpen ? ' open' : ''}><summary><span>Twists</span><small>${rows.length ? `${rows.length} played` : 'none'}</small></summary>${items ? `<ul class="stat-list">${items}</ul>` : '<p class="stats-empty">No boards with a twist yet.</p>'}</details>`;
 }
 
 /** The recent boards, folded away until asked for, so the sheet opens at the same size whatever the filter. */
 function recentHtml(entries) {
   const rows = entries.slice(0, 40)
-    .map((g) => `<li><span>${g.size === 6 ? '6×6 · ' : ''}${g.perks ? '◆ ' : g.relics ? '✦ ' : ''}${g.twist && TWIST_BY_ID[g.twist] ? `${escapeHtml(TWIST_BY_ID[g.twist].name)} · ` : ''}${g.mode === 'levels' ? `L${g.level} ${g.passed ? '✓' : '✗'} ` : g.mode === 'daily' ? 'Daily ' : g.mode === 'challenge' ? `${CHALLENGE_BY_ID[g.challenge] ? CHALLENGE_BY_ID[g.challenge].name : 'Challenge'}${g.passed ? ' ✓' : g.trophy ? ` ${g.trophy.charAt(0).toUpperCase()}${g.trophy.slice(1)}` : ' ✗'} ` : ''}${g.score}${g.goal ? ` / ${g.goal}` : ''} · ${g.words.length ? g.words.map((x) => escapeHtml(x.word)).join(', ') : 'no words'}</span><span>${new Date(g.at).toLocaleDateString()}</span></li>`)
+    .map((g) => `<li><span>${g.size === 6 ? '6×6 • ' : ''}${g.perks ? '◆ ' : g.relics ? '✦ ' : ''}${g.twist && TWIST_BY_ID[g.twist] ? `${escapeHtml(TWIST_BY_ID[g.twist].name)} • ` : ''}${g.mode === 'levels' ? `L${g.level} ${g.passed ? '✓' : '✗'} ` : g.mode === 'daily' ? 'Daily ' : g.mode === 'challenge' ? `${CHALLENGE_BY_ID[g.challenge] ? CHALLENGE_BY_ID[g.challenge].name : 'Challenge'}${g.passed ? ' ✓' : g.trophy ? ` ${g.trophy.charAt(0).toUpperCase()}${g.trophy.slice(1)}` : ' ✗'} ` : ''}${g.score}${g.goal ? ` / ${g.goal}` : ''} • ${g.words.length ? g.words.map((x) => escapeHtml(x.word)).join(', ') : 'no words'}</span><span>${new Date(g.at).toLocaleDateString()}</span></li>`)
     .join('');
   return `<details class="stats-recent"${stats.recentOpen ? ' open' : ''}><summary><span>Recent games</span><small>${entries.length ? `${Math.min(entries.length, 40)} of ${entries.length}` : 'none'}</small></summary>${rows ? `<ul class="stat-list">${rows}</ul>` : '<p class="stats-empty">No boards match.</p>'}</details>`;
 }
@@ -1325,7 +1325,7 @@ function renderStats() {
   const entries = statsEntries();
   const sum = statsSummary(entries.filter((g) => g.mode !== 'challenge'), stats); // challenges keep their own records; they stay in the recent list
   const gold = multi && stats.run !== 'relics';
-  let html = !multi && TWIST_BY_ID[stats.twist] ? `<p class="stats-scope">${escapeHtml(TWIST_BY_ID[stats.twist].name)} boards · tap Twist for another</p>` : ''; // the twist chosen is named here, not on the switch (a long name would push the switch off the size switch's row)
+  let html = !multi && TWIST_BY_ID[stats.twist] ? `<p class="stats-scope">${escapeHtml(TWIST_BY_ID[stats.twist].name)} boards • tap Twist for another</p>` : ''; // the twist chosen is named here, not on the switch (a long name would push the switch off the size switch's row)
   html += tilesHtml(sum, { top: multi, cards: gold ? entries.some((g) => g.perks) : null });
   if (!multi && stats.twist === 'all') html += twistsHtml(twistRows()); // each twist's own figures, when every twist is on show
   html += recentHtml(entries);
@@ -1356,14 +1356,14 @@ function openStatsCards() {
 function renderStatsCards() {
   const { rows, runs, boards } = cardRows(statsEntries());
   const size = stats.size === 'all' ? '' : ` on ${stats.size}×${stats.size}`;
-  $('#stats-cards-sub').textContent = `${runs} run${runs === 1 ? '' : 's'} with cards${size} · ${boards} board${boards === 1 ? '' : 's'}`;
+  $('#stats-cards-sub').textContent = `${runs} run${runs === 1 ? '' : 's'} with cards${size} • ${boards} board${boards === 1 ? '' : 's'}`;
   const list = $('#stats-cards-list');
   if (!rows.length) {
     list.innerHTML = '<p class="stats-empty">No cards played yet.</p>';
     return;
   }
   list.innerHTML = rows
-    .map((r) => `<div class="stats-card"><span class="name">${escapeHtml(r.name)}</span><span class="bar"><i style="width:${Math.round(100 * r.share)}%"></i></span><span class="use">${Math.round(100 * r.share)}% of runs · ${r.uses} use${r.uses === 1 ? '' : 's'}</span><span class="pts${r.avg === null ? ' none' : ''}">${r.avg === null ? '–' : `+${r.avg.toFixed(1)}`}<small>${r.avg === null ? 'no points' : 'per use'}</small></span></div>`)
+    .map((r) => `<div class="stats-card"><span class="name">${escapeHtml(r.name)}</span><span class="bar"><i style="width:${Math.round(100 * r.share)}%"></i></span><span class="use">${Math.round(100 * r.share)}% of runs • ${r.uses} use${r.uses === 1 ? '' : 's'}</span><span class="pts${r.avg === null ? ' none' : ''}">${r.avg === null ? '–' : `+${r.avg.toFixed(1)}`}<small>${r.avg === null ? 'no points' : 'per use'}</small></span></div>`)
     .join('');
 }
 

@@ -542,7 +542,7 @@ export function initLeaderboard(ctx) {
   function describe() {
     if (view.kind === 'daily') return `${dayLabel(viewDay())} daily grid`;
     const tw = shownTwist();
-    return `${view.size}×${view.size} · ${tw ? tw.name.toLowerCase() : modeName().toLowerCase()} · ${view.kind === 'score' ? 'high scores' : 'top level'}`;
+    return `${view.size}×${view.size} • ${tw ? tw.name.toLowerCase() : modeName().toLowerCase()} • ${view.kind === 'score' ? 'high scores' : 'top level'}`;
   }
 
   /** The second mode: Twist on the score boards (boards played with a twist), Advanced on the level boards (runs with perk cards); Base is the other. */
@@ -601,7 +601,7 @@ export function initLeaderboard(ctx) {
       const what = spec ? ` (${spec.size}×${spec.size}${tw ? `, ${tw.name}` : ''})` : '';
       const label = `${dayPossessive(key, today)} grid${what}${played ? `: ${recs[key].score} points` : out === 'future' ? ': not yet' : out === 'before' ? ': before the first grid' : ''}`;
       const cls = `cal-day ${out || 'day'}${played ? ' played' : ''}${key === today ? ' today' : ''}${tw ? ' twisted' : ''}${key === shown ? ' picked' : ''}`;
-      const title = spec ? ` title="${spec.size}×${spec.size}${tw ? ` · ${tw.name}` : ''}"` : '';
+      const title = spec ? ` title="${spec.size}×${spec.size}${tw ? ` • ${tw.name}` : ''}"` : '';
       return out
         ? `<span class="${cls}" aria-label="${label}"><b>${day}</b><small></small></span>`
         : `<button type="button" class="${cls}" data-day="${key}" aria-label="${label}" aria-pressed="${key === shown}"${title}><b>${day}</b><small>${played ? recs[key].score : ''}</small></button>`;
@@ -680,7 +680,7 @@ export function initLeaderboard(ctx) {
       rows = await fetchBoard(key, player);
     } catch {
       if (token !== view.loadToken) return;
-      status.textContent = had ? 'Showing the last list loaded · couldn’t reach the leaderboard just now' : 'Couldn’t reach the leaderboard. Check your connection and try again';
+      status.textContent = had ? 'Showing the last list loaded • couldn’t reach the leaderboard just now' : 'Couldn’t reach the leaderboard. Check your connection and try again';
       return;
     }
     if (token !== view.loadToken) return;
@@ -738,10 +738,10 @@ export function initLeaderboard(ctx) {
     }
     if (view.kind === 'daily') {
       const spec = dailySpec(dayKey);
-      const parts = [`${spec.size}×${spec.size}${spec.twist && TWIST_BY_ID[spec.twist] ? ` · ${TWIST_BY_ID[spec.twist].name}` : ''}`]; // the size and the twist; the day is in the title or the day row
+      const parts = [`${spec.size}×${spec.size}${spec.twist && TWIST_BY_ID[spec.twist] ? ` • ${TWIST_BY_ID[spec.twist].name}` : ''}`]; // the size and the twist; the day is in the title or the day row
       if (!rows || !rows.length) parts.push('no scores yet');
       else if (id.status !== 'named') parts.push('join to post your own');
-      status.textContent = parts.join(' · ');
+      status.textContent = parts.join(' • ');
     } else if (!rows || !rows.length) status.textContent = `No ${shownTwist() ? shownTwist().name : modeName()} ${view.kind === 'score' ? 'scores' : 'levels'} on the ${view.size}×${view.size} board yet`;
     else if (id.status !== 'named') status.textContent = 'Join to post your own results';
     else status.textContent = '';
